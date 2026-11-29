@@ -155,6 +155,9 @@ telegram:
 internal:
   api-key: ${INTERNAL_API_KEY:local-internal-secret-key-2026}
 
+ticketmaster:
+  api-key: ${TICKETMASTER_API_KEY:}
+
 app:
   urls:
     api-base-url: ${APP_API_BASE_URL:http://localhost:8085}
