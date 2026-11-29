@@ -2,7 +2,11 @@ package com.aneto.registo_horas_service.controller;
 
 
 import com.aneto.registo_horas_service.dto.request.PlanoRequestDTO;
+import com.aneto.registo_horas_service.dto.response.ExerciseCatalogItemDTO;
 import com.aneto.registo_horas_service.dto.response.PlanoResponseDTO;
+import com.aneto.registo_horas_service.models.Training.Exercises;
+import com.aneto.registo_horas_service.repository.ExerciseRepository;
+import com.aneto.registo_horas_service.service.ExerciseVideoService;
 import com.aneto.registo_horas_service.service.PlanoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +29,8 @@ import java.util.stream.Collectors;
 public class PlanoController {
 
     private final PlanoService planoService;
+    private final ExerciseRepository exerciseRepository;
+    private final ExerciseVideoService exerciseVideoService;
 
     @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or hasRole('USER') or (hasRole('ESTAGIARIO') and #username == authentication.name)")
     @PostMapping
@@ -103,4 +109,55 @@ public class PlanoController {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
+
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
+    @GetMapping("/exercicios/alternativas")
+    public ResponseEntity<List<ExerciseCatalogItemDTO>> getExerciseAlternatives(
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String subcategory,
+            @RequestParam(required = false) String excludeName,
+            @RequestParam(defaultValue = "3") int limit
+    ) {
+        if (category == null || category.isBlank()) {
+            return ResponseEntity.ok(List.of());
+        }
+
+        int targetCount = Math.max(1, Math.min(limit, 10));
+        java.util.LinkedHashMap<String, Exercises> picked = new java.util.LinkedHashMap<>();
+
+        if (subcategory != null && !subcategory.isBlank()) {
+            List<Exercises> subMatches = new java.util.ArrayList<>(
+                    exerciseRepository.findByCategoryAndSubcategoryExcludingName(category, subcategory, excludeName)
+            );
+            java.util.Collections.shuffle(subMatches);
+            for (Exercises ex : subMatches) {
+                if (picked.size() >= targetCount) break;
+                picked.putIfAbsent(ex.getName().trim().toLowerCase(), ex);
+            }
+        }
+
+        if (picked.size() < targetCount) {
+            List<Exercises> catMatches = new java.util.ArrayList<>(
+                    exerciseRepository.findByCategoryExcludingName(category, excludeName)
+            );
+            java.util.Collections.shuffle(catMatches);
+            for (Exercises ex : catMatches) {
+                if (picked.size() >= targetCount) break;
+                picked.putIfAbsent(ex.getName().trim().toLowerCase(), ex);
+            }
+        }
+
+        List<ExerciseCatalogItemDTO> dtos = picked.values().stream()
+                .map(e -> new ExerciseCatalogItemDTO(
+                        e.getName(),
+                        e.getCategory(),
+                        exerciseVideoService.getVideoUrl(e.getName()),
+                        e.getSubcategory()
+                ))
+                .toList();
+
+        return ResponseEntity.ok(dtos);
+    }
+
 }

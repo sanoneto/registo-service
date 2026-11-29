@@ -151,6 +151,9 @@ telegram:
 internal:
   api-key: ${INTERNAL_API_KEY}
 
+ticketmaster:
+  api-key: ${TICKETMASTER_API_KEY:} -- deve adiciona essa varia no collify
+
 migracao:
   s3:
     ativa: true
