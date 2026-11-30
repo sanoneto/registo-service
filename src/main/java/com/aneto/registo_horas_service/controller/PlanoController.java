@@ -1,6 +1,5 @@
 package com.aneto.registo_horas_service.controller;
 
-
 import com.aneto.registo_horas_service.dto.request.PlanoRequestDTO;
 import com.aneto.registo_horas_service.dto.response.ExerciseCatalogItemDTO;
 import com.aneto.registo_horas_service.dto.response.PlanoResponseDTO;
@@ -37,8 +36,6 @@ public class PlanoController {
     public ResponseEntity<?> create(@RequestBody @Valid PlanoRequestDTO request) {
         planoService.createPlano(request);
 
-        // Teste: Retornar um mapa de Strings simples
-        // Se o erro continuar aqui, o problema está no seu Spring Security/Filter
         Map<String, String> ok = new HashMap<>();
         ok.put("status", "success");
         ok.put("message", "Plano criado");
@@ -49,7 +46,6 @@ public class PlanoController {
     @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or hasRole('USER') or (hasRole('ESTAGIARIO') and #username == authentication.name)")
     @GetMapping("/{id}")
     public ResponseEntity<PlanoResponseDTO> getPlanId(@PathVariable UUID id) {
-        // Nome ajustado para bater com o Service
         PlanoResponseDTO response = planoService.getByPlanoById(id);
         return ResponseEntity.ok(response);
     }
@@ -68,26 +64,21 @@ public class PlanoController {
             @PageableDefault(size = 8, sort = "nomeAluno") Pageable pageable,
             Authentication authentication) {
 
-        // O uso de Collectors.toCollection(ArrayList::new) que você fez é excelente
-        // para evitar listas imutáveis do Spring Security.
         List<String> roles = authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .collect(Collectors.toCollection(ArrayList::new));
 
         String username = authentication.getName();
 
-        // Certifique-se que o service retorna um Page<PlanoResponseDTO>
-        // e NÃO um Page<Plano> (a entidade)
         Page<PlanoResponseDTO> lista = planoService.listAllOrName(nomeAluno, estadoPlano, pageable, roles, username);
 
         return ResponseEntity.ok(lista);
     }
 
-
     @PatchMapping("/{id}/atualizar-status")
     public ResponseEntity<?> updateStatusParaProcessando(
             @RequestHeader(value = "Authorization", required = false) String token,
-            @RequestBody Map<String, String> body,        // Recebe o JSON como um Mapa
+            @RequestBody Map<String, String> body,
             @PathVariable String id,
             Authentication authentication) {
         try {
@@ -97,7 +88,6 @@ public class PlanoController {
                     .map(GrantedAuthority::getAuthority)
                     .toList();
             String username = authentication.getName();
-
 
             planoService.changeOfProgress(id, username, estadoPedido);
 
@@ -109,7 +99,6 @@ public class PlanoController {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
-
 
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
     @GetMapping("/exercicios/alternativas")
@@ -124,13 +113,13 @@ public class PlanoController {
         }
 
         int targetCount = Math.max(1, Math.min(limit, 10));
-        java.util.LinkedHashMap<String, Exercises> picked = new java.util.LinkedHashMap<>();
+        LinkedHashMap<String, Exercises> picked = new LinkedHashMap<>();
 
         if (subcategory != null && !subcategory.isBlank()) {
-            List<Exercises> subMatches = new java.util.ArrayList<>(
+            List<Exercises> subMatches = new ArrayList<>(
                     exerciseRepository.findByCategoryAndSubcategoryExcludingName(category, subcategory, excludeName)
             );
-            java.util.Collections.shuffle(subMatches);
+            Collections.shuffle(subMatches);
             for (Exercises ex : subMatches) {
                 if (picked.size() >= targetCount) break;
                 picked.putIfAbsent(ex.getName().trim().toLowerCase(), ex);
@@ -138,10 +127,10 @@ public class PlanoController {
         }
 
         if (picked.size() < targetCount) {
-            List<Exercises> catMatches = new java.util.ArrayList<>(
+            List<Exercises> catMatches = new ArrayList<>(
                     exerciseRepository.findByCategoryExcludingName(category, excludeName)
             );
-            java.util.Collections.shuffle(catMatches);
+            Collections.shuffle(catMatches);
             for (Exercises ex : catMatches) {
                 if (picked.size() >= targetCount) break;
                 picked.putIfAbsent(ex.getName().trim().toLowerCase(), ex);
@@ -152,12 +141,12 @@ public class PlanoController {
                 .map(e -> new ExerciseCatalogItemDTO(
                         e.getName(),
                         e.getCategory(),
+                        e.getSubcategory(),
                         exerciseVideoService.getVideoUrl(e.getName()),
-                        e.getSubcategory()
+                        e.getClinicalIndications()
                 ))
                 .toList();
 
         return ResponseEntity.ok(dtos);
     }
-
 }
