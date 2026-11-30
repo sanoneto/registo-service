@@ -140,7 +140,8 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
                         e.getName(),
                         e.getCategory(),
                         getVideoUrl(e.getName()),
-                        e.getSubcategory()
+                        e.getSubcategory(),
+                        e.getClinicalIndications()
                 ))
                 .sorted(Comparator.comparing(ExerciseCatalogItemDTO::category)
                         .thenComparing(ExerciseCatalogItemDTO::name))
