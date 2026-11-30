@@ -6,6 +6,9 @@ import com.aneto.registo_horas_service.models.Plano;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Named;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Mapper(componentModel = "spring")
@@ -14,6 +17,7 @@ public interface PlanoMapper {
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "dataCreate", ignore = true)
     @Mapping(target = "dataUpdate", ignore = true)
+    @Mapping(target = "dataFechado", ignore = true)
     Plano toEntity(PlanoRequestDTO requestDTO);
 
     // Mapeamentos explícitos para garantir que o Jackson receba Strings puras
@@ -22,6 +26,11 @@ public interface PlanoMapper {
     @Mapping(target = "estadoPedido", source = "estadoPedido", qualifiedByName = "enumToString")
     @Mapping(target = "dataCreate", source = "dataCreate", qualifiedByName = "dateToString")
     @Mapping(target = "dataUpdate", source = "dataUpdate", qualifiedByName = "dateToString")
+    @Mapping(target = "dataInicio", source = "dataInicio", qualifiedByName = "dateToString")
+    @Mapping(target = "dataFim", source = "dataFim", qualifiedByName = "dateToString")
+    @Mapping(target = "dataFechado", source = "dataFechado", qualifiedByName = "dateTimeToString")
+    @Mapping(target = "diasRestantes", expression = "java(plano.calcularDiasRestantes())")
+    @Mapping(target = "prestesATerminar", expression = "java(plano.isPrestesATerminar(5))")
     PlanoResponseDTO toResponse(Plano plano);
 
     @Named("uuidToString")
@@ -35,7 +44,12 @@ public interface PlanoMapper {
     }
 
     @Named("dateToString")
-    default String dateToString(java.time.LocalDate date) {
+    default String dateToString(LocalDate date) {
         return date != null ? date.toString() : null;
+    }
+
+    @Named("dateTimeToString")
+    default String dateTimeToString(LocalDateTime dateTime) {
+        return dateTime != null ? dateTime.toString() : null;
     }
 }

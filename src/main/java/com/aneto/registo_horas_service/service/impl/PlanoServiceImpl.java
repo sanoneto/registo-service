@@ -7,6 +7,7 @@ import com.aneto.registo_horas_service.models.Enum.EstadoPedido;
 import com.aneto.registo_horas_service.models.Enum.EstadoPlano;
 import com.aneto.registo_horas_service.models.Plano;
 import com.aneto.registo_horas_service.repository.PlanoRepository;
+import com.aneto.registo_horas_service.service.PlanoNotificacaoService;
 import com.aneto.registo_horas_service.service.PlanoService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -14,26 +15,53 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/**
- * Convenção de logs:
- * - DEBUG: diagnóstico detalhado (desligado por defeito em produção; liga-se por logger).
- * - INFO : eventos de escrita relevantes (criar/apagar/atualizar).
- * - WARN / ERROR: falhas reais, sempre visíveis.
- */
 @Service
 @RequiredArgsConstructor
 public class PlanoServiceImpl implements PlanoService {
     private static final Logger log = LoggerFactory.getLogger(PlanoServiceImpl.class);
+    private static final int DIAS_AVISO_EXPIRACAO = 5;
 
     private final PlanoRepository repository;
     private final PlanoMapper mapper;
+    private final PlanoNotificacaoService planoNotificacaoService;
 
+    private PlanoResponseDTO toEnrichedResponse(Plano plano) {
+        PlanoResponseDTO dto = mapper.toResponse(plano);
+        dto.setDataInicio(plano.getDataInicio() != null ? plano.getDataInicio().toString() : null);
+        dto.setDataFim(plano.getDataFim() != null ? plano.getDataFim().toString() : null);
+        dto.setDataFechado(plano.getDataFechado() != null ? plano.getDataFechado().toString() : null);
+        dto.setDiasRestantes(plano.calcularDiasRestantes());
+        dto.setPrestesATerminar(plano.isPrestesATerminar(DIAS_AVISO_EXPIRACAO));
+        return dto;
+    }
+
+    private void sincronizarCicloEFecho(Plano plano, boolean estavaFechado) {
+        boolean agoraFechado = plano.isFechado();
+
+        if (agoraFechado && !estavaFechado) {
+            plano.setDataFechado(LocalDateTime.now());
+            plano.setEstadoPlano(EstadoPlano.INATIVO);
+        } else if (!agoraFechado && estavaFechado) {
+            plano.setDataFechado(null);
+        }
+
+        if (plano.getEstadoPlano() == EstadoPlano.ATIVO && plano.getDataInicio() == null) {
+            LocalDate hoje = LocalDate.now();
+            plano.setDataInicio(hoje);
+            plano.setDataFim(hoje.plusMonths(1));
+        }
+    }
+
+    @Override
     @Transactional
     public PlanoResponseDTO createPlano(PlanoRequestDTO request) {
         log.debug("[createPlano] nomeAluno='{}' | especialista='{}' | estadoPlano={} | estadoPedido={} | link='{}' | semanaCiclo={} | deload={} | contaAssociada={} | alunoTempId='{}'",
@@ -42,25 +70,25 @@ public class PlanoServiceImpl implements PlanoService {
                 request.isDeload(), request.isContaAssociada(), request.getAlunoTempId());
 
         Plano plano = mapper.toEntity(request);
+        sincronizarCicloEFecho(plano, false);
         Plano salvo = repository.save(plano);
-        log.info("[createPlano] Plano criado | id={} | nomeAluno='{}'", salvo.getId(), salvo.getNomeAluno());
-        return mapper.toResponse(salvo);
+        log.info("[createPlano] Plano criado | id={} | nomeAluno='{}' | dataFim={}", salvo.getId(), salvo.getNomeAluno(), salvo.getDataFim());
+        return toEnrichedResponse(salvo);
     }
 
+    @Override
     @Transactional(readOnly = true)
     public PlanoResponseDTO getByPlanoById(UUID id) {
         log.debug("[getByPlanoById] id={}", id);
         Plano plano = repository.findById(id)
                 .orElseThrow(() -> {
-                    // WARN: é este o caso "plano não existe nesta BD" (ex.: ID vindo de outro ambiente)
                     log.warn("[getByPlanoById] Plano NÃO encontrado na BD | id={}", id);
                     return new NoSuchElementException("Plano não encontrado com o ID: " + id);
                 });
-        log.debug("[getByPlanoById] encontrado | id={} | nomeAluno='{}' | estadoPlano={} | estadoPedido={} | link='{}'",
-                plano.getId(), plano.getNomeAluno(), plano.getEstadoPlano(), plano.getEstadoPedido(), plano.getLink());
-        return mapper.toResponse(plano);
+        return toEnrichedResponse(plano);
     }
 
+    @Override
     @Transactional
     public void deletePlano(UUID id) {
         log.debug("[deletePlano] id={}", id);
@@ -72,17 +100,11 @@ public class PlanoServiceImpl implements PlanoService {
         log.info("[deletePlano] Plano apagado | id={}", id);
     }
 
+    @Override
     @Transactional(readOnly = true)
     public Page<PlanoResponseDTO> listAllOrName(String nomeAluno, String estadoPlanoStr, Pageable pageable, List<String> roles, String usernameLogado) {
-        log.debug("[listAllOrName] ENTRADA | nomeAluno='{}' | estadoPlano='{}' | page={} | size={} | roles={} | usernameLogado='{}'",
-                nomeAluno, estadoPlanoStr,
-                pageable != null ? pageable.getPageNumber() : null,
-                pageable != null ? pageable.getPageSize() : null,
-                roles, usernameLogado);
-
         Page<Plano> entidadePage;
 
-        // CORREÇÃO: Sanitiza o filtro nomeAluno (converte "" ou "   " para null)
         String nomeFiltro = (nomeAluno != null && !nomeAluno.trim().isEmpty()) ? nomeAluno.trim() : null;
         boolean temNome = nomeFiltro != null;
 
@@ -95,10 +117,8 @@ public class PlanoServiceImpl implements PlanoService {
             }
         }
         boolean temEstado = estadoPlano != null;
-        log.debug("[listAllOrName] filtros efetivos | nome='{}' | estado={}", nomeFiltro, estadoPlano);
 
         if (roles.contains("ROLE_ADMIN")) {
-            log.debug("[listAllOrName] ramo ADMIN");
             if (temNome && temEstado) {
                 entidadePage = repository.findByNomeAlunoContainingIgnoreCaseAndEstadoPlano(nomeFiltro, estadoPlano, pageable);
             } else if (temNome) {
@@ -110,12 +130,10 @@ public class PlanoServiceImpl implements PlanoService {
                 entidadePage = repository.findAll(pageable);
             }
         } else if (roles.contains("ROLE_ESPECIALISTA")) {
-            log.debug("[listAllOrName] ramo ESPECIALISTA");
             entidadePage = temEstado
                     ? repository.findForEspecialista(usernameLogado, estadoPlano, nomeFiltro, pageable)
                     : repository.findForEspecialista(usernameLogado, nomeFiltro, pageable);
         } else {
-            log.debug("[listAllOrName] ramo ESTAGIARIO/outro (roles={})", roles);
             entidadePage = temEstado
                     ? repository.findForEstagiario(usernameLogado, estadoPlano, pageable)
                     : repository.findForEstagiario(usernameLogado, pageable);
@@ -123,10 +141,9 @@ public class PlanoServiceImpl implements PlanoService {
 
         List<PlanoResponseDTO> dtoList = entidadePage.getContent()
                 .stream()
-                .map(mapper::toResponse)
+                .map(this::toEnrichedResponse)
                 .collect(Collectors.toCollection(ArrayList::new));
 
-        log.debug("[listAllOrName] RESULTADO | {} na página | total={}", dtoList.size(), entidadePage.getTotalElements());
         assert pageable != null;
         return new PageImpl<>(dtoList, pageable, entidadePage.getTotalElements());
     }
@@ -134,41 +151,21 @@ public class PlanoServiceImpl implements PlanoService {
     @Override
     @Transactional(readOnly = true)
     public Optional<PlanoResponseDTO> findAtivoAndConcluidoByUsername(String username) {
-        log.debug("[findAtivoAndConcluidoByUsername] username='{}'", username);
-        try {
-            Optional<PlanoResponseDTO> resultado = repository.findByNomeAlunoContainingAndEstadoPlanoAndEstadoPedido(
-                    username,
-                    EstadoPlano.ATIVO,
-                    EstadoPedido.FINALIZADO
-            ).map(mapper::toResponse);
-
-            log.debug("[findAtivoAndConcluidoByUsername] username='{}' -> {} | id={} | link='{}'",
-                    username,
-                    resultado.isPresent() ? "ENCONTRADO" : "NENHUM",
-                    resultado.map(PlanoResponseDTO::getId).orElse(null),
-                    resultado.map(PlanoResponseDTO::getLink).orElse(null));
-            return resultado;
-        } catch (Exception e) {
-            // Ex.: IncorrectResultSizeDataAccessException se a query (Containing) devolver mais de 1 plano.
-            log.error("[findAtivoAndConcluidoByUsername] ERRO na query | username='{}'", username, e);
-            throw e;
-        }
+        return repository.findByNomeAlunoContainingAndEstadoPlanoAndEstadoPedido(
+                username,
+                EstadoPlano.ATIVO,
+                EstadoPedido.FINALIZADO
+        ).map(this::toEnrichedResponse);
     }
 
     @Override
     @Transactional
     public void updatePlano(String uuid, PlanoRequestDTO requestDTO) {
-        log.debug("[updatePlano] uuid='{}' | nomeAluno='{}' | especialista='{}' | estadoPlano={} | estadoPedido={} | link='{}' | semanaCiclo={} | deload={} | contaAssociada={} | alunoTempId='{}'",
-                uuid, requestDTO.getNomeAluno(), requestDTO.getEspecialista(), requestDTO.getEstadoPlano(),
-                requestDTO.getEstadoPedido(), requestDTO.getLink(), requestDTO.getSemanaCiclo(),
-                requestDTO.isDeload(), requestDTO.isContaAssociada(), requestDTO.getAlunoTempId());
-
         UUID id = UUID.fromString(uuid);
         Plano plano = repository.findById(id)
-                .orElseThrow(() -> {
-                    log.warn("[updatePlano] Plano NÃO encontrado | id={}", uuid);
-                    return new RuntimeException("Plano não encontrado com o ID: " + uuid);
-                });
+                .orElseThrow(() -> new RuntimeException("Plano não encontrado com o ID: " + uuid));
+
+        boolean estavaFechado = plano.isFechado();
 
         plano.setNomeAluno(requestDTO.getNomeAluno());
         plano.setObjetivo(requestDTO.getObjetivo());
@@ -178,83 +175,107 @@ public class PlanoServiceImpl implements PlanoService {
         plano.setLink(requestDTO.getLink());
         plano.setSemanaCiclo(requestDTO.getSemanaCiclo());
         plano.setDeload(requestDTO.isDeload());
-        // >>> NOVO
         plano.setContaAssociada(requestDTO.isContaAssociada());
         plano.setAlunoTempId(requestDTO.getAlunoTempId());
 
+        sincronizarCicloEFecho(plano, estavaFechado);
+
         repository.save(plano);
-        log.info("[updatePlano] Plano atualizado | id={}", uuid);
+        log.info("[updatePlano] Plano atualizado | id={} | dataFechado={}", uuid, plano.getDataFechado());
     }
 
     @Override
     @Transactional
     public void changeOfProgress(String planId, String username, String newStatus) {
-        log.debug("[changeOfProgress] planId='{}' | username='{}' | newStatus='{}'", planId, username, newStatus);
-
         Plano plano = repository.findById(UUID.fromString(planId))
-                .orElseThrow(() -> {
-                    log.warn("[changeOfProgress] Plano NÃO encontrado | id={}", planId);
-                    return new RuntimeException("Plano não encontrado");
-                });
+                .orElseThrow(() -> new RuntimeException("Plano não encontrado"));
 
         if (plano.getEstadoPedido() == EstadoPedido.PENDENTE) {
-
-            EstadoPedido proximoEstado = EstadoPedido.fromDescricao(newStatus);
-            log.debug("[changeOfProgress] Estado mantido: {} | novo status informado: {} | especialista='{}'",
-                    plano.getEstadoPedido(), proximoEstado, username);
-
-            // Apenas atualiza o especialista, mantendo o estado atual intacto
             plano.setEspecialista(username);
             repository.save(plano);
-
             log.info("[changeOfProgress] Plano {} associado a '{}' (estado mantido em {})",
                     planId, username, plano.getEstadoPedido());
-        } else {
-            log.debug("[changeOfProgress] IGNORADO: estado atual {} não permite alteração | planId='{}'",
-                    plano.getEstadoPedido(), planId);
         }
     }
 
     @Override
     @Transactional
     public void prepararNovoPlanoAtivo(String username) {
-        log.debug("[prepararNovoPlanoAtivo] a inativar planos ativos de username='{}'", username);
         repository.inativarPlanosAtivosPorAluno(username);
     }
 
-    // >>> NOVO
     @Override
     @Transactional(readOnly = true)
     public Optional<PlanoResponseDTO> findAtivoAndConcluidoByAlunoTempId(String alunoTempId) {
-        log.debug("[findAtivoAndConcluidoByAlunoTempId] alunoTempId='{}'", alunoTempId);
         if (alunoTempId == null || alunoTempId.isBlank()) {
-            log.debug("[findAtivoAndConcluidoByAlunoTempId] alunoTempId vazio -> Optional.empty()");
             return Optional.empty();
         }
-        try {
-            Optional<PlanoResponseDTO> resultado = repository.findByAlunoTempIdAndEstadoPlanoAndEstadoPedido(
-                    alunoTempId,
-                    EstadoPlano.ATIVO,
-                    EstadoPedido.FINALIZADO
-            ).map(mapper::toResponse);
-
-            log.debug("[findAtivoAndConcluidoByAlunoTempId] alunoTempId='{}' -> {} | id={}",
-                    alunoTempId,
-                    resultado.isPresent() ? "ENCONTRADO" : "NENHUM",
-                    resultado.map(PlanoResponseDTO::getId).orElse(null));
-            return resultado;
-        } catch (Exception e) {
-            log.error("[findAtivoAndConcluidoByAlunoTempId] ERRO na query | alunoTempId='{}'", alunoTempId, e);
-            throw e;
-        }
+        return repository.findByAlunoTempIdAndEstadoPlanoAndEstadoPedido(
+                alunoTempId,
+                EstadoPlano.ATIVO,
+                EstadoPedido.FINALIZADO
+        ).map(this::toEnrichedResponse);
     }
 
-    // >>> NOVO
     @Override
     @Transactional
     public void prepararNovoPlanoAtivoPorAlunoTempId(String alunoTempId) {
-        log.debug("[prepararNovoPlanoAtivoPorAlunoTempId] a inativar planos ativos de alunoTempId='{}'", alunoTempId);
         repository.inativarPlanosAtivosPorAlunoTempId(alunoTempId);
     }
 
+    @Override
+    @Transactional
+    public PlanoResponseDTO reativarPlanoAposPagamento(UUID planId, int meses) {
+        Plano plano = repository.findById(planId)
+                .orElseThrow(() -> new NoSuchElementException("Plano não encontrado com o ID: " + planId));
+
+        int duracao = Math.max(1, meses);
+        LocalDate baseInicio = (plano.getDataFim() != null && plano.getDataFim().isAfter(LocalDate.now()))
+                ? plano.getDataFim()
+                : LocalDate.now();
+
+        plano.setDataInicio(LocalDate.now());
+        plano.setDataFim(baseInicio.plusMonths(duracao));
+        plano.setDataFechado(null);
+        plano.setEstadoPlano(EstadoPlano.ATIVO);
+        plano.setEstadoPedido(EstadoPedido.FINALIZADO);
+
+        Plano salvo = repository.save(plano);
+        log.info("[reativarPlanoAposPagamento] Plano reativado | id={} | aluno='{}' | validoAte={}",
+                salvo.getId(), salvo.getNomeAluno(), salvo.getDataFim());
+        return toEnrichedResponse(salvo);
+    }
+
+    /**
+     * Job diário (02:00) para avisar expiração próxima e fechar planos vencidos sem pagamento.
+     */
+    @Scheduled(cron = "0 0 2 * * *", zone = "Europe/Lisbon")
+    @Transactional
+    public void verificarPlanosMensais() {
+        LocalDate hoje = LocalDate.now();
+        List<Plano> todos = repository.findAll();
+
+        for (Plano plano : todos) {
+            if (plano.getDataFim() == null || plano.isFechado()) continue;
+
+            if (plano.getDataFim().isBefore(hoje)) {
+                plano.setEstadoPlano(EstadoPlano.INATIVO);
+                plano.setEstadoPedido(EstadoPedido.FECHADO);
+                plano.setDataFechado(LocalDateTime.now());
+                repository.save(plano);
+                log.warn("[verificarPlanosMensais] Plano FECHADO por fim de mensalidade | id={} | aluno='{}' | dataFim={} | dataFechado={}",
+                        plano.getId(), plano.getNomeAluno(), plano.getDataFim(), plano.getDataFechado());
+
+                planoNotificacaoService.notificarPlanoFechado(plano);
+            } else if (plano.isPrestesATerminar(DIAS_AVISO_EXPIRACAO)) {
+                Long diasRestantes = plano.calcularDiasRestantes();
+                log.info("[verificarPlanosMensais] Plano prestes a terminar ({} dias) | id={} | aluno='{}' | dataFim={}",
+                        diasRestantes, plano.getId(), plano.getNomeAluno(), plano.getDataFim());
+
+                if (diasRestantes != null) {
+                    planoNotificacaoService.notificarPlanoPrestesATerminar(plano, diasRestantes);
+                }
+            }
+        }
+    }
 }
