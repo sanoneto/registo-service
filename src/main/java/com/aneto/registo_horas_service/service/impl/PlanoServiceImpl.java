@@ -249,7 +249,7 @@ public class PlanoServiceImpl implements PlanoService {
     /**
      * Job diário (02:00) para avisar expiração próxima e fechar planos vencidos sem pagamento.
      */
-    @Scheduled(initialDelay = 15000, fixedDelay = Long.MAX_VALUE)
+    @Scheduled(cron = "0 0 2 * * *", zone = "Europe/Lisbon")
     @Transactional
     public void verificarPlanosMensais() {
         LocalDate hoje = LocalDate.now();
