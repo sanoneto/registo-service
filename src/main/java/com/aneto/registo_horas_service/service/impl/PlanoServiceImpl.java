@@ -7,6 +7,7 @@ import com.aneto.registo_horas_service.models.Enum.EstadoPedido;
 import com.aneto.registo_horas_service.models.Enum.EstadoPlano;
 import com.aneto.registo_horas_service.models.Plano;
 import com.aneto.registo_horas_service.repository.PlanoRepository;
+import com.aneto.registo_horas_service.service.PlanoNotificacaoService;
 import com.aneto.registo_horas_service.service.PlanoService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -31,6 +32,7 @@ public class PlanoServiceImpl implements PlanoService {
 
     private final PlanoRepository repository;
     private final PlanoMapper mapper;
+    private final PlanoNotificacaoService planoNotificacaoService;
 
     private PlanoResponseDTO toEnrichedResponse(Plano plano) {
         PlanoResponseDTO dto = mapper.toResponse(plano);
@@ -221,9 +223,7 @@ public class PlanoServiceImpl implements PlanoService {
         repository.inativarPlanosAtivosPorAlunoTempId(alunoTempId);
     }
 
-    /**
-     * Reativa um plano fechado ou renova mais 1 mês após confirmação de pagamento.
-     */
+    @Override
     @Transactional
     public PlanoResponseDTO reativarPlanoAposPagamento(UUID planId, int meses) {
         Plano plano = repository.findById(planId)
@@ -249,7 +249,7 @@ public class PlanoServiceImpl implements PlanoService {
     /**
      * Job diário (02:00) para avisar expiração próxima e fechar planos vencidos sem pagamento.
      */
-    @Scheduled(cron = "0 0 2 * * *")
+    @Scheduled(initialDelay = 15000, fixedDelay = Long.MAX_VALUE)
     @Transactional
     public void verificarPlanosMensais() {
         LocalDate hoje = LocalDate.now();
@@ -265,10 +265,16 @@ public class PlanoServiceImpl implements PlanoService {
                 repository.save(plano);
                 log.warn("[verificarPlanosMensais] Plano FECHADO por fim de mensalidade | id={} | aluno='{}' | dataFim={} | dataFechado={}",
                         plano.getId(), plano.getNomeAluno(), plano.getDataFim(), plano.getDataFechado());
-                // Aqui podes disparar notificação para o ADMIN (Telegram / Resend)
+
+                planoNotificacaoService.notificarPlanoFechado(plano);
             } else if (plano.isPrestesATerminar(DIAS_AVISO_EXPIRACAO)) {
+                Long diasRestantes = plano.calcularDiasRestantes();
                 log.info("[verificarPlanosMensais] Plano prestes a terminar ({} dias) | id={} | aluno='{}' | dataFim={}",
-                        plano.calcularDiasRestantes(), plano.getId(), plano.getNomeAluno(), plano.getDataFim());
+                        diasRestantes, plano.getId(), plano.getNomeAluno(), plano.getDataFim());
+
+                if (diasRestantes != null) {
+                    planoNotificacaoService.notificarPlanoPrestesATerminar(plano, diasRestantes);
+                }
             }
         }
     }
