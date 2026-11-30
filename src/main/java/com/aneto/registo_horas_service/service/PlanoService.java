@@ -29,5 +29,6 @@ public interface PlanoService {
     Optional<PlanoResponseDTO> findAtivoAndConcluidoByAlunoTempId(String alunoTempId);
 
     void prepararNovoPlanoAtivoPorAlunoTempId(String alunoTempId);
+    PlanoResponseDTO reativarPlanoAposPagamento(UUID planId, int meses);
 
 }

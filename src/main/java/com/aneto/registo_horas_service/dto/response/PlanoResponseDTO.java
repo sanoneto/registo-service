@@ -12,26 +12,28 @@ import java.io.Serializable;
 @NoArgsConstructor
 @AllArgsConstructor
 public class PlanoResponseDTO implements Serializable {
-    private String id;              // String pura
+    private String id;
     private String nomeAluno;
     private String objetivo;
     private String especialista;
     private String estadoPlano;
     private String estadoPedido;
     private String link;
-    private String dataCreate;      // String pura
-    private String dataUpdate;      // String pura
+    private String dataCreate;
+    private String dataUpdate;
     private String recommended;
 
-    // >>> NOVO: periodização de treino
     private int semanaCiclo;
     private boolean deload;
 
     private boolean contaAssociada;
     private String alunoTempId;
 
-    // >>> NOVO (fluxo assíncrono): espelha PlanoRequestDTO.erroMensagem, para o
-    // endpoint de status (GET /plan/{planId}/status) poder devolver a causa da
-    // falha ao cliente quando estadoPedido = "ERRO".
     private String erroMensagem;
+
+    private String dataInicio;
+    private String dataFim;
+    private String dataFechado;
+    private Long diasRestantes;
+    private boolean prestesATerminar;
 }
