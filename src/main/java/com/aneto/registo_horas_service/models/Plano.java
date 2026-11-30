@@ -11,7 +11,10 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+
 @Data
 @Entity
 @Table(name = "planos", schema = "REGISTOS")
@@ -53,12 +56,33 @@ public class Plano {
     @Column(name = "deload")
     private boolean deload;
 
-    // >>> NOVO: distingue plano de conta real vs aluno sem registo
     @Column(name = "conta_associada")
     private boolean contaAssociada = true;
 
-    // >>> NOVO: identificador estável do aluno fictício (UUID em texto).
-    // Null quando contaAssociada = true (aí usa-se nomeAluno/username normalmente).
     @Column(name = "aluno_temp_id")
     private String alunoTempId;
+
+    @Column(name = "data_inicio")
+    private LocalDate dataInicio;
+
+    @Column(name = "data_fim")
+    private LocalDate dataFim;
+
+    @Column(name = "data_fechado")
+    private LocalDateTime dataFechado;
+
+    public boolean isFechado() {
+        return (estadoPlano != null && "FECHADO".equalsIgnoreCase(estadoPlano.name()))
+                || (estadoPedido != null && "FECHADO".equalsIgnoreCase(estadoPedido.name()));
+    }
+
+    public Long calcularDiasRestantes() {
+        if (dataFim == null) return null;
+        return ChronoUnit.DAYS.between(LocalDate.now(), dataFim);
+    }
+
+    public boolean isPrestesATerminar(int diasAviso) {
+        Long dias = calcularDiasRestantes();
+        return dias != null && dias >= 0 && dias <= diasAviso && !isFechado();
+    }
 }

@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -31,6 +32,18 @@ public class PlanoController {
     private final ExerciseRepository exerciseRepository;
     private final ExerciseVideoService exerciseVideoService;
 
+    private boolean hasPrivilegedRole(Authentication authentication) {
+        if (authentication == null) return false;
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(auth -> "ROLE_ADMIN".equals(auth) || "ROLE_ESPECIALISTA".equals(auth));
+    }
+
+    private boolean isPlanoFechado(PlanoResponseDTO plano) {
+        return "FECHADO".equalsIgnoreCase(plano.getEstadoPlano())
+                || "FECHADO".equalsIgnoreCase(plano.getEstadoPedido());
+    }
+
     @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or hasRole('USER') or (hasRole('ESTAGIARIO') and #username == authentication.name)")
     @PostMapping
     public ResponseEntity<?> create(@RequestBody @Valid PlanoRequestDTO request) {
@@ -45,9 +58,21 @@ public class PlanoController {
 
     @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or hasRole('USER') or (hasRole('ESTAGIARIO') and #username == authentication.name)")
     @GetMapping("/{id}")
-    public ResponseEntity<PlanoResponseDTO> getPlanId(@PathVariable UUID id) {
+    public ResponseEntity<PlanoResponseDTO> getPlanId(@PathVariable UUID id, Authentication authentication) {
         PlanoResponseDTO response = planoService.getByPlanoById(id);
+        if (isPlanoFechado(response) && !hasPrivilegedRole(authentication)) {
+            throw new AccessDeniedException("Plano fechado. Apenas ESPECIALISTA ou ADMIN pode abrir.");
+        }
         return ResponseEntity.ok(response);
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA')")
+    @PostMapping("/{id}/reativar")
+    public ResponseEntity<PlanoResponseDTO> reativarPlano(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "1") int meses) {
+        PlanoResponseDTO atualizado = planoService.reativarPlanoAposPagamento(id, meses);
+        return ResponseEntity.ok(atualizado);
     }
 
     @DeleteMapping("/{id}")
