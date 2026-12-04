@@ -9,6 +9,7 @@ import com.aneto.registo_horas_service.models.Plano;
 import com.aneto.registo_horas_service.repository.PlanoRepository;
 import com.aneto.registo_horas_service.service.PlanoNotificacaoService;
 import com.aneto.registo_horas_service.service.PlanoService;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +34,7 @@ public class PlanoServiceImpl implements PlanoService {
     private final PlanoRepository repository;
     private final PlanoMapper mapper;
     private final PlanoNotificacaoService planoNotificacaoService;
+    private final EntityManager entityManager;
 
     private PlanoResponseDTO toEnrichedResponse(Plano plano) {
         PlanoResponseDTO dto = mapper.toResponse(plano);
@@ -156,6 +158,29 @@ public class PlanoServiceImpl implements PlanoService {
                 EstadoPlano.ATIVO,
                 EstadoPedido.FINALIZADO
         ).map(this::toEnrichedResponse);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> resolveUserPublicIdByUsername(String username) {
+        if (username == null || username.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            List<?> rows = entityManager.createNativeQuery(
+                            "SELECT CAST(public_id AS varchar) FROM auth.tb_users WHERE username = :username LIMIT 1"
+                    )
+                    .setParameter("username", username.trim())
+                    .getResultList();
+            if (rows.isEmpty() || rows.get(0) == null) {
+                return Optional.empty();
+            }
+            String val = String.valueOf(rows.get(0)).trim();
+            return val.isEmpty() ? Optional.empty() : Optional.of(val);
+        } catch (Exception e) {
+            log.warn("[resolveUserPublicIdByUsername] Erro ao consultar public_id para '{}': {}", username, e.getMessage());
+            return Optional.empty();
+        }
     }
 
     @Override

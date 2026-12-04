@@ -20,6 +20,8 @@ public interface PlanoService {
 
     Optional<PlanoResponseDTO> findAtivoAndConcluidoByUsername(String username);
 
+    Optional<String> resolveUserPublicIdByUsername(String username);
+
     void updatePlano(String uuid, PlanoRequestDTO requestDTO);
 
     void changeOfProgress(String planId, String username, String newStatus);
@@ -29,6 +31,6 @@ public interface PlanoService {
     Optional<PlanoResponseDTO> findAtivoAndConcluidoByAlunoTempId(String alunoTempId);
 
     void prepararNovoPlanoAtivoPorAlunoTempId(String alunoTempId);
-    PlanoResponseDTO reativarPlanoAposPagamento(UUID planId, int meses);
 
+    PlanoResponseDTO reativarPlanoAposPagamento(UUID planId, int meses);
 }
