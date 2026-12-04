@@ -28,6 +28,7 @@ public class OrcamentoMensalEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @JdbcTypeCode(SqlTypes.UUID)
     @Column(name = "user_public_id", nullable = false, length = 64)
     private String userPublicId;
 
