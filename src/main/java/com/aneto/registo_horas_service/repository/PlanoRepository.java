@@ -81,5 +81,7 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
             "WHERE p.alunoTempId = :alunoTempId AND p.estadoPlano = 'ATIVO'")
     void inativarPlanosAtivosPorAlunoTempId(@Param("alunoTempId") String alunoTempId);
 
+
+
 }
 

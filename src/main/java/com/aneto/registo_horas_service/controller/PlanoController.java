@@ -7,6 +7,9 @@ import com.aneto.registo_horas_service.models.Training.Exercises;
 import com.aneto.registo_horas_service.repository.ExerciseRepository;
 import com.aneto.registo_horas_service.service.ExerciseVideoService;
 import com.aneto.registo_horas_service.service.PlanoService;
+import com.aneto.registo_horas_service.service.impl.SubscriptionPackageValidator;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -20,7 +23,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @RestController
@@ -28,9 +33,15 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PlanoController {
 
+    private static final Pattern UUID_PATTERN =
+            Pattern.compile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", Pattern.CASE_INSENSITIVE);
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
     private final PlanoService planoService;
     private final ExerciseRepository exerciseRepository;
     private final ExerciseVideoService exerciseVideoService;
+    private final SubscriptionPackageValidator subscriptionPackageValidator;
 
     private boolean hasPrivilegedRole(Authentication authentication) {
         if (authentication == null) return false;
@@ -44,9 +55,75 @@ public class PlanoController {
                 || "FECHADO".equalsIgnoreCase(plano.getEstadoPedido());
     }
 
+    private List<String> extractRoles(Authentication authentication) {
+        if (authentication == null) return List.of();
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    private String extractUuidFromJwtPayload(String authHeader) {
+        if (authHeader == null || authHeader.isBlank()) return null;
+        String raw = authHeader.trim();
+        if (raw.toLowerCase(Locale.ROOT).startsWith("bearer ")) {
+            raw = raw.substring(7).trim();
+        }
+        String[] parts = raw.split("\\.");
+        if (parts.length != 3) return null;
+
+        try {
+            byte[] decoded = Base64.getUrlDecoder().decode(parts[1]);
+            String json = new String(decoded, StandardCharsets.UTF_8);
+            Map<String, Object> claims = OBJECT_MAPPER.readValue(json, new TypeReference<>() {});
+            for (String key : List.of("userPublicId", "publicId", "userId", "sub")) {
+                Object val = claims.get(key);
+                if (val != null) {
+                    String candidate = String.valueOf(val).trim();
+                    if (UUID_PATTERN.matcher(candidate).matches()) {
+                        return candidate;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private String resolveUserPublicId(Authentication authentication, String headerPublicId, String authHeader) {
+        if (headerPublicId != null && !headerPublicId.isBlank()) {
+            String trimmed = headerPublicId.trim();
+            if (UUID_PATTERN.matcher(trimmed).matches()) {
+                return trimmed;
+            }
+        }
+
+        String fromJwt = extractUuidFromJwtPayload(authHeader);
+        if (fromJwt != null) {
+            return fromJwt;
+        }
+
+        if (authentication != null && authentication.getName() != null && !authentication.getName().isBlank()) {
+            return planoService.resolveUserPublicIdByUsername(authentication.getName().trim()).orElse(null);
+        }
+
+        return null;
+    }
+
     @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or hasRole('USER') or (hasRole('ESTAGIARIO') and #username == authentication.name)")
     @PostMapping
-    public ResponseEntity<?> create(@RequestBody @Valid PlanoRequestDTO request) {
+    public ResponseEntity<?> create(
+            @RequestBody @Valid PlanoRequestDTO request,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "X-User-Public-Id", required = false) String userPublicIdHeader,
+            Authentication authentication
+    ) {
+        String userPublicId = resolveUserPublicId(authentication, userPublicIdHeader, authHeader);
+        subscriptionPackageValidator.requirePlanosTreinosAccess(
+                userPublicId,
+                authHeader,
+                extractRoles(authentication)
+        );
+
         planoService.createPlano(request);
 
         Map<String, String> ok = new HashMap<>();
@@ -58,7 +135,19 @@ public class PlanoController {
 
     @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or hasRole('USER') or (hasRole('ESTAGIARIO') and #username == authentication.name)")
     @GetMapping("/{id}")
-    public ResponseEntity<PlanoResponseDTO> getPlanId(@PathVariable UUID id, Authentication authentication) {
+    public ResponseEntity<PlanoResponseDTO> getPlanId(
+            @PathVariable UUID id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "X-User-Public-Id", required = false) String userPublicIdHeader,
+            Authentication authentication
+    ) {
+        String userPublicId = resolveUserPublicId(authentication, userPublicIdHeader, authHeader);
+        subscriptionPackageValidator.requirePlanosTreinosAccess(
+                userPublicId,
+                authHeader,
+                extractRoles(authentication)
+        );
+
         PlanoResponseDTO response = planoService.getByPlanoById(id);
         if (isPlanoFechado(response) && !hasPrivilegedRole(authentication)) {
             throw new AccessDeniedException("Plano fechado. Apenas ESPECIALISTA ou ADMIN pode abrir.");
@@ -86,12 +175,14 @@ public class PlanoController {
     public ResponseEntity<Page<PlanoResponseDTO>> listarPlanos(
             @RequestParam(required = false) String nomeAluno,
             @RequestParam(required = false) String estadoPlano,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "X-User-Public-Id", required = false) String userPublicIdHeader,
             @PageableDefault(size = 8, sort = "nomeAluno") Pageable pageable,
             Authentication authentication) {
 
-        List<String> roles = authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .collect(Collectors.toCollection(ArrayList::new));
+        List<String> roles = extractRoles(authentication);
+        String userPublicId = resolveUserPublicId(authentication, userPublicIdHeader, authHeader);
+        subscriptionPackageValidator.requirePlanosTreinosAccess(userPublicId, authHeader, roles);
 
         String username = authentication.getName();
 
