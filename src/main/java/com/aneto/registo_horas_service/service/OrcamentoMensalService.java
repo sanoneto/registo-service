@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,14 +23,14 @@ public class OrcamentoMensalService {
 
     @Transactional(readOnly = true)
     public Optional<?> obterPorMes(String userPublicId, String mesReferencia) {
-        String safeUser = normalizeUser(userPublicId);
+        UUID safeUser = normalizeUser(userPublicId);
         return repository.findByUserPublicIdAndMesReferencia(safeUser, mesReferencia)
                 .map(this::toSnapshotPayload);
     }
 
     @Transactional(readOnly = true)
     public List<?> listarMeses(String userPublicId) {
-        String safeUser = normalizeUser(userPublicId);
+        UUID safeUser = normalizeUser(userPublicId);
         return repository.findAllByUserPublicIdOrderByMesReferenciaDesc(safeUser)
                 .stream()
                 .map(this::toSnapshotPayload)
@@ -42,7 +43,7 @@ public class OrcamentoMensalService {
             String mesReferencia,
             Map<String, Object> payload
     ) {
-        String safeUser = normalizeUser(userPublicId);
+        UUID safeUser = normalizeUser(userPublicId);
         Map<String, Object> safePayload = payload != null ? payload : Collections.emptyMap();
 
         int schemaVersion = extractSchemaVersion(safePayload.get("schemaVersion"));
@@ -80,7 +81,7 @@ public class OrcamentoMensalService {
     }
 
     private Map<String, Object> buildNormalizedSnapshot(
-            String userPublicId,
+            UUID userPublicId,
             String mesReferencia,
             int schemaVersion,
             Instant clientUpdatedAt,
@@ -98,7 +99,7 @@ public class OrcamentoMensalService {
 
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("schemaVersion", schemaVersion);
-        snapshot.put("userKey", userPublicId);
+        snapshot.put("userKey", userPublicId.toString());
         snapshot.put("mesReferencia", mesReferencia);
         snapshot.put("receitas", receitas);
         snapshot.put("despesas", despesas);
@@ -125,7 +126,7 @@ public class OrcamentoMensalService {
             result.putAll(entity.getSnapshotJson());
         }
         result.put("schemaVersion", entity.getSchemaVersion());
-        result.put("userKey", entity.getUserPublicId());
+        result.put("userKey", entity.getUserPublicId() != null ? entity.getUserPublicId().toString() : null);
         result.put("mesReferencia", entity.getMesReferencia());
         if (entity.getClientUpdatedAt() != null) {
             result.put("updatedAt", entity.getClientUpdatedAt().toString());
@@ -155,10 +156,14 @@ public class OrcamentoMensalService {
         return Instant.now();
     }
 
-    private String normalizeUser(String userPublicId) {
+    private UUID normalizeUser(String userPublicId) {
         if (userPublicId == null || userPublicId.isBlank()) {
             throw new IllegalArgumentException("Identificador de utilizador inválido.");
         }
-        return userPublicId.trim();
+        try {
+            return UUID.fromString(userPublicId.trim());
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Identificador de utilizador UUID inválido: " + userPublicId, ex);
+        }
     }
 }
