@@ -9,11 +9,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class OrcamentoMensalService {
+
+    private static final Pattern MES_REFERENCIA_PATTERN = Pattern.compile("^\\d{4}-(0[1-9]|1[0-2])$");
 
     private final OrcamentoMensalRepository repository;
 
@@ -24,7 +27,8 @@ public class OrcamentoMensalService {
     @Transactional(readOnly = true)
     public Optional<?> obterPorMes(String userPublicId, String mesReferencia) {
         UUID safeUser = normalizeUser(userPublicId);
-        return repository.findByUserPublicIdAndMesReferencia(safeUser, mesReferencia)
+        String safeMes = normalizeMesReferencia(mesReferencia);
+        return repository.findByUserPublicIdAndMesReferencia(safeUser, safeMes)
                 .map(this::toSnapshotPayload);
     }
 
@@ -44,17 +48,18 @@ public class OrcamentoMensalService {
             Map<String, Object> payload
     ) {
         UUID safeUser = normalizeUser(userPublicId);
+        String safeMes = normalizeMesReferencia(mesReferencia);
         Map<String, Object> safePayload = payload != null ? payload : Collections.emptyMap();
 
         int schemaVersion = extractSchemaVersion(safePayload.get("schemaVersion"));
         Instant incomingClientUpdatedAt = extractClientUpdatedAt(safePayload.get("updatedAt"));
 
         OrcamentoMensalEntity entity = repository
-                .findByUserPublicIdAndMesReferencia(safeUser, mesReferencia)
+                .findByUserPublicIdAndMesReferencia(safeUser, safeMes)
                 .orElseGet(() -> {
                     OrcamentoMensalEntity novo = new OrcamentoMensalEntity();
                     novo.setUserPublicId(safeUser);
-                    novo.setMesReferencia(mesReferencia);
+                    novo.setMesReferencia(safeMes);
                     return novo;
                 });
 
@@ -66,7 +71,7 @@ public class OrcamentoMensalService {
 
         Map<String, Object> normalizedSnapshot = buildNormalizedSnapshot(
                 safeUser,
-                mesReferencia,
+                safeMes,
                 schemaVersion,
                 incomingClientUpdatedAt,
                 safePayload
@@ -154,6 +159,17 @@ public class OrcamentoMensalService {
             }
         }
         return Instant.now();
+    }
+
+    private String normalizeMesReferencia(String mesReferencia) {
+        if (mesReferencia == null || mesReferencia.isBlank()) {
+            throw new IllegalArgumentException("Mês de referência inválido.");
+        }
+        String trimmed = mesReferencia.trim();
+        if (!MES_REFERENCIA_PATTERN.matcher(trimmed).matches()) {
+            throw new IllegalArgumentException("Formato de mês de referência inválido (esperado YYYY-MM): " + mesReferencia);
+        }
+        return trimmed;
     }
 
     private UUID normalizeUser(String userPublicId) {
