@@ -1,14 +1,5 @@
 package com.aneto.registo_horas_service.config;
 
-import jakarta.annotation.PostConstruct;
-import org.bouncycastle.jce.provider.BouncyCastleProvider;
-import org.springframework.context.annotation.Configuration;
-
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.Security;
-import java.security.spec.ECGenParameterSpec;
-import java.util.Base64;
 /*
 @Configuration
 public class VapidKeyConfig {
