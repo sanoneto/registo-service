@@ -11,6 +11,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -29,8 +30,8 @@ public class OrcamentoMensalEntity {
     private Long id;
 
     @JdbcTypeCode(SqlTypes.UUID)
-    @Column(name = "user_public_id", nullable = false, length = 64)
-    private String userPublicId;
+    @Column(name = "user_public_id", nullable = false)
+    private UUID userPublicId;
 
     @Column(name = "mes_referencia", nullable = false, length = 7)
     private String mesReferencia;
@@ -70,8 +71,8 @@ public class OrcamentoMensalEntity {
     }
 
     public Long getId() { return id; }
-    public String getUserPublicId() { return userPublicId; }
-    public void setUserPublicId(String userPublicId) { this.userPublicId = userPublicId; }
+    public UUID getUserPublicId() { return userPublicId; }
+    public void setUserPublicId(UUID userPublicId) { this.userPublicId = userPublicId; }
     public String getMesReferencia() { return mesReferencia; }
     public void setMesReferencia(String mesReferencia) { this.mesReferencia = mesReferencia; }
     public Integer getSchemaVersion() { return schemaVersion; }
