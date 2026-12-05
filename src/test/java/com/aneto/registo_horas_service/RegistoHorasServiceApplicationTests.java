@@ -1,6 +1,7 @@
 package com.aneto.registo_horas_service;
 
-import com.aneto.registo_horas_service.service.RegistosHorasService;
+
+import com.aneto.registo_horas_service.registoHoras.service.RegistosHorasService;
 import org.mockito.Mockito;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
