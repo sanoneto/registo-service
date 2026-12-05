@@ -1,6 +1,6 @@
 package com.aneto.registo_horas_service.exception;
 
-import com.aneto.registo_horas_service.dto.response.ErrorResponse;
+import com.aneto.registo_horas_service.registoHoras.dto.response.ErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
