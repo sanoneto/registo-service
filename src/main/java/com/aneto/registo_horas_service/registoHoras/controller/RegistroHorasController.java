@@ -145,7 +145,7 @@ public class RegistroHorasController {
 
     @Operation(summary = "Listar registos por usuário com paginação")
     @GetMapping("/Pageable/list/{name}")
-    @PreAuthorize("hasRole('ADMIN') or (hasAnyRole('ESPECIALISTA', 'ESTAGIARIO', 'USER') and #name == authentication.name)")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
     public ResponseEntity<PageResponse<RegisterResponse>> getAllRegisterHorasUserPaginated(
             @PathVariable String name,
             @RequestParam(defaultValue = "all") String projectName,
