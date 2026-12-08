@@ -5,7 +5,9 @@ import com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest;
 import com.aneto.registo_horas_service.planos.enums.TrainingProtocol;
 import org.apache.commons.lang3.StringUtils;
 
+import java.text.Normalizer;
 import java.util.*;
+import java.util.stream.Collectors;
 
 public final class TrainingUtils {
 
@@ -66,15 +68,31 @@ public final class TrainingUtils {
                 || objectiveLower.contains("hipertrofia");
     }
 
+    public static String stripAccentsAndNormalize(String text) {
+        if (text == null) return "";
+        String noAccents = Normalizer.normalize(text, Normalizer.Form.NFD)
+                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        return noAccents.toLowerCase(Locale.ROOT)
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+
+    public static String removeParentheses(String text) {
+        if (text == null) return "";
+        return text.replaceAll("\\s*\\([^)]*\\)", "")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+
     public static boolean correspondeAlgumNomeAnterior(String candidato, Set<String> nomesAnteriores) {
         if (candidato == null || nomesAnteriores == null || nomesAnteriores.isEmpty()) return false;
-        String candidatoLower = candidato.trim().toLowerCase();
+        String candidatoNorm = stripAccentsAndNormalize(removeParentheses(candidato));
         for (String existente : nomesAnteriores) {
             if (existente == null) continue;
-            String existenteLower = existente.trim().toLowerCase();
-            if (candidatoLower.equals(existenteLower)) return true;
-            int distancia = StringUtils.getLevenshteinDistance(candidatoLower, existenteLower);
-            if (distancia <= Math.max(3, existenteLower.length() / 4)) return true;
+            String existenteNorm = stripAccentsAndNormalize(removeParentheses(existente));
+            if (candidatoNorm.equals(existenteNorm)) return true;
+            int distancia = StringUtils.getLevenshteinDistance(candidatoNorm, existenteNorm);
+            if (distancia <= Math.max(3, existenteNorm.length() / 4)) return true;
         }
         return false;
     }
@@ -91,8 +109,6 @@ public final class TrainingUtils {
             }
         }
 
-        // Se o protocolo ficar sem nenhuma sugestão livre (aluno já fez todas), não
-        // deixamos a diretriz vazia/quebrada — orientamos a IA a usar o dicionário geral.
         if (filtrados.isEmpty()) {
             return "Nenhuma sugestão específica livre deste protocolo (o aluno já realizou todas) — seleciona exercícios equivalentes do dicionário oficial, evitando repetir os já feitos";
         }
@@ -102,27 +118,94 @@ public final class TrainingUtils {
     public static Set<String> flattenDictionary(Map<String, List<String>> dictionary) {
         return dictionary.values().stream()
                 .flatMap(List::stream)
-                .collect(java.util.stream.Collectors.toCollection(HashSet::new));
+                .collect(Collectors.toCollection(HashSet::new));
     }
 
     public static String normalizeExerciseName(String aiSuggestion, Set<String> validNames) {
+        if (aiSuggestion == null || aiSuggestion.isBlank()) return "";
         String cleanSuggestion = aiSuggestion.trim().replaceAll("[.,!?]$", "");
+
+        // 1. Match exato
         if (validNames.contains(cleanSuggestion)) return cleanSuggestion;
 
-        String mapped = TrainingRuleConstants.EXERCISE_MAP.get(cleanSuggestion.toLowerCase());
+        // 2. Match via EXERCISE_MAP
+        String mapped = TrainingRuleConstants.EXERCISE_MAP.get(cleanSuggestion.toLowerCase(Locale.ROOT));
         if (mapped != null && validNames.contains(mapped)) return mapped;
 
-        String lower = cleanSuggestion.toLowerCase();
+        String suggestionNorm = stripAccentsAndNormalize(cleanSuggestion);
+        String suggestionNoParensNorm = stripAccentsAndNormalize(removeParentheses(cleanSuggestion));
+
+        // 3. Match sem acentos / sem parênteses contra os nomes válidos do catálogo
+        for (String valido : validNames) {
+            String validoNorm = stripAccentsAndNormalize(valido);
+            String validoNoParensNorm = stripAccentsAndNormalize(removeParentheses(valido));
+
+            if (suggestionNorm.equals(validoNorm)
+                    || suggestionNoParensNorm.equals(validoNorm)
+                    || suggestionNoParensNorm.equals(validoNoParensNorm)) {
+                return valido;
+            }
+        }
+
+        // 4. Remove qualificadores que a IA costuma inventar ("com pausa", "slow", etc.)
+        String semQualificadores = suggestionNoParensNorm
+                .replaceAll("\\b(slow|controlado|com pausa|isometrico|isometrica|unilateral|bilateral)\\b", "")
+                .replaceAll("\\s+", " ")
+                .trim();
+
+        if (!semQualificadores.isBlank()) {
+            String mappedSemQualif = TrainingRuleConstants.EXERCISE_MAP.get(semQualificadores);
+            if (mappedSemQualif != null && validNames.contains(mappedSemQualif)) return mappedSemQualif;
+
+            for (String valido : validNames) {
+                String validoNoParensNorm = stripAccentsAndNormalize(removeParentheses(valido));
+                if (semQualificadores.equals(validoNoParensNorm)) {
+                    return valido;
+                }
+            }
+        }
+
+        // 5. Levenshtein sobre a versão normalizada e sem parênteses
         String melhorMatch = null;
         int menorDistancia = Integer.MAX_VALUE;
         for (String valido : validNames) {
-            int distancia = StringUtils.getLevenshteinDistance(lower, valido.toLowerCase());
-            if (distancia < menorDistancia && distancia <= Math.max(3, valido.length() / 4)) {
+            String validoNoParensNorm = stripAccentsAndNormalize(removeParentheses(valido));
+            int distancia = StringUtils.getLevenshteinDistance(suggestionNoParensNorm, validoNoParensNorm);
+            int limite = Math.max(3, validoNoParensNorm.length() / 3);
+            if (distancia < menorDistancia && distancia <= limite) {
                 menorDistancia = distancia;
                 melhorMatch = valido;
             }
         }
-        return (melhorMatch != null) ? melhorMatch : cleanSuggestion;
+        if (melhorMatch != null) return melhorMatch;
+
+        // 6. Match por sobreposição de palavras-chave (>= 75% dos tokens significativos)
+        Set<String> tokensSugestao = extrairTokensSignificativos(suggestionNoParensNorm);
+        if (tokensSugestao.size() >= 2) {
+            String melhorPorTokens = null;
+            double melhorScore = 0.0;
+            for (String valido : validNames) {
+                Set<String> tokensValido = extrairTokensSignificativos(stripAccentsAndNormalize(removeParentheses(valido)));
+                if (tokensValido.isEmpty()) continue;
+
+                long intersecao = tokensSugestao.stream().filter(tokensValido::contains).count();
+                double score = (double) intersecao / Math.max(tokensSugestao.size(), tokensValido.size());
+                if (score >= 0.75 && score > melhorScore) {
+                    melhorScore = score;
+                    melhorPorTokens = valido;
+                }
+            }
+            if (melhorPorTokens != null) return melhorPorTokens;
+        }
+
+        return cleanSuggestion;
+    }
+
+    private static Set<String> extrairTokensSignificativos(String textoNormalizado) {
+        Set<String> stopwords = Set.of("de", "da", "do", "das", "dos", "com", "na", "no", "nas", "nos", "em", "e", "a", "o", "para", "por");
+        return Arrays.stream(textoNormalizado.split("[^a-z0-9]+"))
+                .filter(t -> t.length() > 1 && !stopwords.contains(t))
+                .collect(Collectors.toSet());
     }
 
     public static String encontrarCategoria(String exerciseName, Map<String, List<String>> dictionary) {
@@ -137,8 +220,8 @@ public final class TrainingUtils {
 
     public static String encontrarSubcategoria(String exerciseName, Map<String, Map<String, List<String>>> dictionaryComSub) {
         if (dictionaryComSub == null || exerciseName == null) return null;
-        for (Map<String, List<String>> subs : dictionaryComSub.values()) {
-            for (Map.Entry<String, List<String>> subEntry : subs.entrySet()) {
+        for (Map.Entry<String, Map<String, List<String>>> catEntry : dictionaryComSub.entrySet()) {
+            for (Map.Entry<String, List<String>> subEntry : catEntry.getValue().entrySet()) {
                 if (subEntry.getValue().stream().anyMatch(e -> e.equalsIgnoreCase(exerciseName))) {
                     return subEntry.getKey();
                 }
