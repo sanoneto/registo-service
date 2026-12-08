@@ -23,7 +23,6 @@ import java.util.stream.Collectors;
 import static com.aneto.registo_horas_service.planos.modelos.TrainingRuleConstants.FALLBACK_DICTIONARY;
 import static com.aneto.registo_horas_service.planos.modelos.TrainingUtils.*;
 
-
 @Component
 @Slf4j
 @RequiredArgsConstructor
@@ -35,7 +34,6 @@ public class Training {
     private final TrainingValidator trainingValidator;
     private final TrainingPromptBuilder promptBuilder;
     private final ClinicalPromptBuilder clinicalPromptBuilder;
-
 
     private static final int MAX_RETRIES = 5;
 
@@ -115,13 +113,17 @@ public class Training {
                 .withResponseFormat(ResponseFormat.builder().type(ResponseFormat.Type.JSON_OBJECT).build())
                 .build();
 
-        StringBuilder currentPrompt = new StringBuilder(prompt);
+        String promptBaseSanitizado = sanitizarJsonDecimais(prompt);
+        String ultimoFeedbackErro = "";
 
         for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
             Set<String> nomesUsadosNestaTentativa = new HashSet<>();
             try {
-                String promptSanitizado = sanitizarJsonDecimais(currentPrompt.toString());
-                Prompt promptComJsonMode = new Prompt(new UserMessage(promptSanitizado), jsonModeOptions);
+                String promptFinal = ultimoFeedbackErro.isEmpty()
+                        ? promptBaseSanitizado
+                        : sanitizarJsonDecimais(promptBaseSanitizado + ultimoFeedbackErro);
+
+                Prompt promptComJsonMode = new Prompt(new UserMessage(promptFinal), jsonModeOptions);
 
                 ChatResponse chatResponse = chatModel.call(promptComJsonMode);
                 log.debug("[chatResponse]: {}", chatResponse);
@@ -129,7 +131,6 @@ public class Training {
                 String cleanedJson = cleanMarkdown(chatResponse.getResult().getOutput().getContent());
                 TrainingPlanResponse response = objectMapper.readValue(cleanedJson, TrainingPlanResponse.class);
 
-                // Validações específicas por modo (Clínico vs Convencional)
                 trainingValidator.validarSequenciaDias(response.getPlan(), aplicaFocoGluteoExtremo);
 
                 trainingValidator.validarSegurancaLombarEVisbody(
@@ -142,7 +143,6 @@ public class Training {
                         userRequest.getReportVisbobyText()
                 );
 
-                // Processa e enriquece 'plan' sem duplicação de código
                 List<TrainingDay> updatedPlan = enriquecerListaDeDias(
                         response.getPlan(),
                         TrainingDay::getDay,
@@ -156,7 +156,6 @@ public class Training {
                         nomesUsadosNestaTentativa
                 );
 
-                // Processa e enriquece 'clinicalPlan' reutilizando exatamente a mesma lógica
                 List<ClinicalDay> updatedClinicalPlan = enriquecerListaDeDias(
                         response.getClinicalPlan(),
                         ClinicalDay::getDay,
@@ -188,22 +187,18 @@ public class Training {
                 if (attempt >= MAX_RETRIES) {
                     throw new RuntimeException("Falha crítica na geração do plano de treino após " + (MAX_RETRIES + 1) + " tentativas.", e);
                 }
-                currentPrompt.append(promptBuilder.buildFeedbackDeErro(
+                ultimoFeedbackErro = promptBuilder.buildFeedbackDeErro(
                         e.getMessage(),
                         nomesUsadosNestaTentativa,
                         pathologyEspecifica,
                         exerciseDictionary,
                         nomesAnteriores
-                ));
+                );
             }
         }
         throw new RuntimeException("Falha inesperada na geração do plano.");
     }
 
-    /**
-     * Elimina a duplicação entre o processamento de TrainingDay e ClinicalDay,
-     * enriquecendo cada exercício com metadados/vídeos e anexando a estimativa calórica.
-     */
     private <T> List<T> enriquecerListaDeDias(
             List<T> dias,
             Function<T, String> dayNameExtractor,
@@ -274,10 +269,6 @@ public class Training {
         }
     }
 
-    /**
-     * Avalia se o pedido contém relatórios ou diagnósticos clínicos ativos
-     * que exigem uma estrutura de treino clínica de reabilitação.
-     */
     public boolean isPlanoClinico(UserProfileRequest userRequest) {
         if (userRequest == null) return false;
 
@@ -303,10 +294,6 @@ public class Training {
         return DESVIOS_CLINICOS_KEYWORDS.stream().anyMatch(lower::contains);
     }
 
-    /**
-     * Filtra o texto do prompt substituindo vírgulas entre dígitos por ponto (ex: 72,0 -> 72.0).
-     * Evita que valores numéricos em exemplos de JSON quebrem a validação da OpenAI API.
-     */
     private String sanitizarJsonDecimais(String text) {
         if (text == null) return "";
         return text.replaceAll("(?<=:\\s*\\d+),(\\d+)", ".$1");

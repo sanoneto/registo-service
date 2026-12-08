@@ -12,7 +12,6 @@ import java.util.stream.Collectors;
 
 import static com.aneto.registo_horas_service.planos.modelos.TrainingUtils.defaultIfEmpty;
 
-
 @Component
 @AllArgsConstructor
 public class ClinicalPromptBuilder {
@@ -29,35 +28,35 @@ public class ClinicalPromptBuilder {
         return switch (freqSemanal) {
             case 1, 2 -> buildDiretrizTreino(
                     List.of(
-                            "Dia A (Full Body - Estabilidade Pélvica, Cadeia Posterior Controlada & Empurrar Horizontal)",
-                            "Dia B (Full Body - Estabilidade Escapular, Cadeia Anterior & Carregamento Anti-Cisalhamento)"
+                            "Dia A - FULLBODY: Estabilidade Pélvica, Cadeia Posterior Controlada & Empurrar Horizontal",
+                            "Dia B - FULLBODY: Estabilidade Escapular, Cadeia Anterior & Carregamento Anti-Cisalhamento"
                     ),
                     durationText, volumeIdeal
             );
             case 3 -> buildDiretrizTreino(
                     List.of(
-                            "Dia A (Membros Superiores - Peitoral, Dorsal & Estabilidade Escapular)",
-                            "Dia B (Membros Inferiores - Quadríceps, Glúteos & Controlo de Anca)",
-                            "Dia C (Cadeia Posterior, Mobilidade Global & Core Anti-Rotação)"
+                            "Dia A - UPPER: Peitoral, Dorsal & Estabilidade Escapular",
+                            "Dia B - LOWER: Quadríceps, Glúteos & Controlo de Anca",
+                            "Dia C - FULLBODY: Cadeia Posterior, Mobilidade Global & Core Anti-Rotação"
                     ),
                     durationText, volumeIdeal
             );
             case 4 -> buildDiretrizTreino(
                     List.of(
-                            "Dia A (Superiores - Empurrar & Puxar Horizontal/Vertical)",
-                            "Dia B (Inferiores - Dominante de Anca, Glúteo & Cadeia Posterior)",
-                            "Dia C (Estabilidade Postural, Correção Cervico-Torácica & Core)",
-                            "Dia D (Inferiores - Dominante de Joelho & Estabilidade Unilateral)"
+                            "Dia A - UPPER: Empurrar & Puxar Horizontal/Vertical",
+                            "Dia B - LOWER: Dominante de Anca, Glúteo & Cadeia Posterior",
+                            "Dia C - CORE: Estabilidade Postural, Correção Cervico-Torácica & Core",
+                            "Dia D - LOWER: Dominante de Joelho & Estabilidade Unilateral"
                     ),
                     durationText, volumeIdeal
             );
             default -> buildDiretrizTreino(
                     List.of(
-                            "Dia A (Membros Superiores - Foco Empurrar & Estabilidade Escapular)",
-                            "Dia B (Membros Inferiores - Dominante de Joelho & Controlo Articular)",
-                            "Dia C (Membros Superiores - Foco Puxar & Reequilíbrio Postural)",
-                            "Dia D (Membros Inferiores - Cadeia Posterior & Glúteos)",
-                            "Dia E (Condicionamento Metabólico, Mobilidade Global & Core)"
+                            "Dia A - UPPER: Foco Empurrar & Estabilidade Escapular",
+                            "Dia B - LOWER: Dominante de Joelho & Controlo Articular",
+                            "Dia C - UPPER: Foco Puxar & Reequilíbrio Postural",
+                            "Dia D - LOWER: Cadeia Posterior & Glúteos",
+                            "Dia E - CORE: Condicionamento Metabólico, Mobilidade Global & Core"
                     ),
                     durationText, volumeIdeal
             );
@@ -85,11 +84,11 @@ public class ClinicalPromptBuilder {
 
         return String.format(Locale.US, """
                 Para CADA DIA (%d Minutos totais / %d exercícios), divide a sessão obrigatoriamente nestes 4 blocos:
-                1. BLOCO 1: LIBERTAÇÃO, MOBILIDADE & ATIVAÇÃO NEURAL (%d Minutos | ~%d exercícios) -> Intensidade alvo: RPE 4-5
-                2. BLOCO 2: ESTABILIZAÇÃO DO CORE & COLUNA ANTI-CISALHAMENTO (%d Minutos | ~%d exercícios) -> Intensidade alvo: RPE 6-7 (RIR 3-4)
-                3. BLOCO 3: FORTALECIMENTO ESPECÍFICO & HIPERTROFIA PROTEGIDA (%d Minutos | ~%d exercícios) -> Intensidade alvo: RPE 7-8.5 (RIR 1.5-3)
-                4. BLOCO 4: RETORNO À CALMA & DESCOMPRESSÃO NEURAL (%d Minutos | %d exercício) -> Intensidade alvo: RPE 3-4
-                NOTA: A soma de 'totalExerciseTime' de todos os exercícios de cada dia TEM de totalizar exatamente "%d Minutos".""",
+1. BLOCO 1: LIBERTAÇÃO, MOBILIDADE & ATIVAÇÃO NEURAL (%d Minutos | ~%d exercícios) -> Intensidade alvo: RPE 4-5
+2. BLOCO 2: ESTABILIZAÇÃO DO CORE & COLUNA ANTI-CISALHAMENTO (%d Minutos | ~%d exercícios) -> Intensidade alvo: RPE 6-7 (RIR 3-4)
+3. BLOCO 3: FORTALECIMENTO ESPECÍFICO & HIPERTROFIA PROTEGIDA (%d Minutos | ~%d exercícios) -> Intensidade alvo: RPE 7-8.5 (RIR 1.5-3)
+4. BLOCO 4: RETORNO À CALMA & DESCOMPRESSÃO NEURAL (%d Minutos | %d exercício) -> Intensidade alvo: RPE 3-4
+                NOTA: Ajusta 'totalExerciseTime' de cada exercício de forma coerente com a duração total de "%d Minutos" e com o número de exercícios do dia.""",
                 totalMin, volumeIdeal,
                 b1Min, b1Ex,
                 b2Min, b2Ex,
@@ -144,10 +143,10 @@ public class ClinicalPromptBuilder {
             ATUAÇÃO: Especialista Sénior em Prescrição de Exercício Clínico, Reabilitação Neuromuscular e Biomecânica Aplicada em Portugal.
 
             PERFIL DO UTENTE:
-            - Nome: {{STUDENT_NAME}}
-            - Idade: {{AGE}} anos
-            - Peso: {{WEIGHT}} kg | Altura: {{HEIGHT}} cm
-            - Frequência Semanal: {{FREQ}} dias/semana
+- Nome: {{STUDENT_NAME}}
+- Idade: {{AGE}} anos
+- Peso: {{WEIGHT}} kg | Altura: {{HEIGHT}} cm
+- Frequência Semanal: {{FREQ}} dias/semana
 
             DIRETRIZ DE PLANEAMENTO DO TREINO:
             {{DIRETRIZ_TREINO}}
@@ -167,21 +166,24 @@ public class ClinicalPromptBuilder {
             {{ESTRUTURA_BLOCOS}}
 
             REGRAS CLÍNICAS, SEGURANÇA E CONTROLO DE INTENSIDADE (RPE / RIR):
-            1. SELEÇÃO DE EXERCÍCIOS: Escolher OBRIGATORIAMENTE apenas exercícios existentes no Catálogo Oficial acima ('exerciseId' e 'name' exatos).
-            2. CONTROLO DE ESFORÇO (RPE E RIR):
-               - Prescrever obrigatoriamente o campo 'rpe' (escala 1-10) e refletir a relação RPE/RIR em 'cargaAtual' e no 'progressionProtocol' (ex: RPE 7-8 corresponde a RIR 2-3).
-               - Nunca prescrever RPE 9.5-10 (falha concêntrica) em exercícios que envolvam estabilidade da coluna, ombro ou joelho com desvio postural.
-            3. RESTRIÇÕES BIOMECÂNICAS DINÂMICAS:
-               - Analisa rigorosamente o Relatório Médico e o Visbody acima.
-               - Se existir listese, discopatia, hérnia/protrusão ou conflito radicular: proíbe cargas axiais compressivas sobre a coluna (agachamento livre com barra, good morning, desenvolvimento militar em pé) e movimentos que agravem o cisalhamento ou estiramento neural.
-               - Se existirem desvios posturais no Visbody (ex: hiperextensão de joelho, anteversão pélvica, protração escapular, anteriorização da cabeça): adapta a seleção e escreve cuidados específicos nas 'notas' de cada exercício.
-            4. QUALIDADE DO TEXTO CLÍNICO:
-               - Nos campos 'details' e 'notas', escreve instruções técnicas precisas e justificadas biomecanicamente (COMO executar e PORQUÊ protege a estrutura lesionada ou corrige a postura).
-            5. PLANO ALIMENTAR ('dietPlan.meals'):
-               - Preenche o array 'meals' com 4 a 5 refeições diárias equilibradas (ex: Pequeno-Almoço, Almoço, Lanche, Jantar, Ceia), utilizando alimentos comuns em Portugal e com quantidades em gramas no array 'ingredients'.
-               - A soma das calorias e macronutrientes ('calories', 'protein', 'carbs', 'fats') das refeições deve aproximar-se de {{DAILY_CALORIES}} kcal ({{PROTEIN}}g P, {{CARBS}}g HC, {{FATS}}g G).
-            6. EXERCÍCIOS A EVITAR REPETIR DO CICLO ANTERIOR: {{LISTA_ANTERIORES}}.
-            7. PREENCHIMENTO DE CAMPOS: Preenche TODOS os campos obrigatórios do esquema JSON. Responde APENAS com JSON válido, sem markdown ou texto extra.
+1. SELEÇÃO DE EXERCÍCIOS: Escolher OBRIGATORIAMENTE apenas exercícios existentes no Catálogo Oficial acima. Copia o 'name' EXATO letra por letra (incluindo parênteses ou maiúsculas quando existirem) e o 'exerciseId' correspondente. NÃO inventes variações, sufixos como "(Slow)" ou "com Pausa" nem traduções alternativas.
+2. PADRONIZAÇÃO DE 'muscleGroup': Usa exclusivamente o grupo oficial do catálogo (MOBILIDADE, PEITO, COSTAS, OMBROS, PERNAS, BRAÇOS, CORE, ALONGAMENTO, REABILITAÇÃO, CARDIO, FINALIZADOR). Nunca uses "Mobilidade Global" ou "Mobilidade Geral".
+3. CONTROLO DE ESFORÇO (RPE E RIR):
+  - Prescrever obrigatoriamente o campo 'rpe' (escala 1-10) e refletir a relação RPE/RIR em 'cargaAtual' e no 'progressionProtocol' (ex: RPE 7-8 corresponde a RIR 2-3).
+  - Nunca prescrever RPE 9.5-10 (falha concêntrica) em exercícios que envolvam estabilidade da coluna, ombro ou joelho com desvio postural.
+4. RESTRIÇÕES BIOMECÂNICAS DINÂMICAS:
+  - Analisa rigorosamente o Relatório Médico e o Visbody acima.
+  - Se existir listese, discopatia, hérnia/protrusão ou conflito radicular: proíbe cargas axiais compressivas sobre a coluna (agachamento livre com barra, good morning, desenvolvimento militar em pé) e movimentos que agravem o cisalhamento ou estiramento neural.
+  - Se existirem desvios posturais no Visbody (ex: hiperextensão de joelho, anteversão pélvica, protração escapular, anteriorização da cabeça): adapta a seleção e escreve cuidados específicos nas 'notas' de cada exercício.
+5. QUALIDADE DO TEXTO CLÍNICO:
+  - Nos campos 'details' e 'notas', escreve instruções técnicas precisas e justificadas biomecanicamente (COMO executar e PORQUÊ protege a estrutura lesionada ou corrige a postura).
+6. PLANO ALIMENTAR ('dietPlan.meals'):
+  - Preenche o array 'meals' com 4 a 5 refeições diárias equilibradas (ex.: Pequeno-Almoço, Almoço, Lanche, Jantar, Ceia), utilizando alimentos comuns em Portugal.
+  - Em cada refeição, 'description' deve indicar a refeição e a função/composição nutricional, e CADA item de 'ingredients' DEVE conter quantidade exata (em gramas, ml ou unidade), alimento e detalhe/preparo (ex.: "150g de peito de frango grelhado com ervas e limão", "180g de arroz basmati cozido", "100g de brócolos cozidos a vapor com 1 colher de chá de azeite virgem extra").
+  - NUNCA uses nomes genéricos soltos sem quantidade e detalhe (ex.: evitar "Ovos", "Aveia", "Fruta" isolados).
+  - A soma das calorias e macronutrientes ('calories', 'protein', 'carbs', 'fats') das refeições deve aproximar-se de {{DAILY_CALORIES}} kcal ({{PROTEIN}}g P, {{CARBS}}g HC, {{FATS}}g G).
+7. EXERCÍCIOS A EVITAR REPETIR DO CICLO ANTERIOR: {{LISTA_ANTERIORES}}.
+8. PREENCHIMENTO DE CAMPOS: Preenche TODOS os campos obrigatórios do esquema JSON. Responde APENAS com JSON válido, sem markdown ou texto extra.
 
             FORMATO JSON OBRIGATÓRIO:
             {
@@ -262,11 +264,11 @@ public class ClinicalPromptBuilder {
                 "meals": [
                   {
                     "time": "08:00",
-                    "description": "Pequeno-Almoço",
+                    "description": "Pequeno-Almoço — Fonte proteica, hidratos de absorção moderada e fibra",
                     "ingredients": [
-                      "2 ovos inteiros mexidos",
-                      "50g de pão integral",
-                      "1 peça de fruta"
+                      "2 ovos inteiros mexidos com 100ml de claras (160g total)",
+                      "60g de flocos de aveia demolhados em 150ml de bebida vegetal sem açúcar",
+                      "1 banana média fatiada (110g)"
                     ],
                     "calories": 420,
                     "protein": 22,

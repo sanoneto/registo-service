@@ -131,6 +131,7 @@ public class TrainingPromptBuilder {
 
         String diretrizTreino = buildDiretrizTreino(sequenciaDias, durationText, volumeIdeal);
         String diretrizAlimentar = buildDiretrizAlimentar(macros);
+        String diretrizDetalheAlimentos = buildDiretrizDetalheAlimentos();
 
         boolean permiteFinalizador = !isSedentary && !pathologyEspecifica && !isDeloadWeek && isObjetivoCompativel(objectiveText) && totalMinutos >= 40;
         String diretrizFinalizador = permiteFinalizador ? """
@@ -158,7 +159,7 @@ public class TrainingPromptBuilder {
                         diretrizSegurancaIniciante, diretrizProtocolo, diretrizBiomecanica,
                         diretrizTreino, diretrizFinalizador, diretrizPeriodizacao,
                         diretrizNomenclaturaDias, diretrizCardioCore, diretrizDicionario,
-                        diretrizAlimentar, diretrizRelatorioMedico, diretrizRelatorioVisbody
+                        diretrizAlimentar, diretrizDetalheAlimentos, diretrizRelatorioMedico, diretrizRelatorioVisbody
                 )
                 .filter(s -> s != null && !s.isBlank())
                 .collect(Collectors.joining("\n"));
@@ -169,6 +170,7 @@ public class TrainingPromptBuilder {
 2. DURAÇÃO E VOLUME: O treino deve durar %d minutos. Gera EXATAMENTE %d exercícios por dia.
 3. INTENSIDADE & RITMO: Respeitar a escala RPE (%s), Ritmo %s e Descanso %s segundos.
 4. TOTAIS DIETA: %d kcal, %dg Prot, %dg Carbs, %dg Fats.
+5. NOMES EXATOS: Usa EXCLUSIVAMENTE os nomes exatamente como estão escritos no DICIONÁRIO OFICIAL DE EXERCÍCIOS, sem adicionar "(Slow)", "com Pausa" ou alterações de texto.
                         """,
                 dias, dias, totalMinutos, volumeIdeal, rpeEfetivo, protocol.getTempo(), descansoEfetivo, macros.dailyCalories(), macros.protein(), macros.carbs(), macros.fats());
 
@@ -192,7 +194,18 @@ public class TrainingPromptBuilder {
                 "dietPlan": {
                     "dailyCalories": %d, "imc": %.2f, "imcCategory": "%s",
                     "macroDistribution": { "protein": "%dg", "carbs": "%dg", "fats": "%dg" },
-                    "meals": [{"time": "HH:mm", "description": "...", "ingredients": ["..."], "calories": 0, "protein": 0, "carbs": 0, "fats": 0}]
+                    "meals": [
+                      {
+                        "time": "08:00",
+                        "description": "Pequeno-Almoço — Fonte proteica, hidratos complexos e fibra",
+                        "ingredients": [
+                          "2 ovos inteiros mexidos com 100ml de claras (160g total)",
+                          "60g de flocos de aveia demolhados em 150ml de bebida vegetal sem açúcar",
+                          "1 banana média fatiada (110g)"
+                        ],
+                        "calories": 0, "protein": 0, "carbs": 0, "fats": 0
+                      }
+                    ]
                   }
                 }
                 """;
@@ -223,6 +236,16 @@ public class TrainingPromptBuilder {
                     }%s""", i, protocol.getTempo(), rpeEfetivo, descansoEfetivo, (i < dias ? ",\n    " : "")));
         }
         return jsonDaysExample;
+    }
+
+    private String buildDiretrizDetalheAlimentos() {
+        return """
+                [REGRA DE DETALHE DOS ALIMENTOS NO PLANO ALIMENTAR ('dietPlan.meals')]
+- Em cada refeição, o campo 'description' deve identificar a refeição e resumir a função nutricional/composição (ex.: "Almoço — Fonte proteica magra, hidratos complexos e fibra").
+- Cada elemento do array 'ingredients' DEVE incluir obrigatoriamente: quantidade exata (em gramas, ml ou unidade), nome do alimento e detalhe/preparo (ex.: "150g de peito de frango grelhado com ervas e limão", "180g de arroz basmati cozido", "100g de brócolos cozidos a vapor com 1 colher de chá de azeite virgem extra").
+- NUNCA escrevas palavras soltas ou genéricas sem quantidade e descrição (como "Ovos", "Aveia", "Fruta", "Leite", "Peixe").
+- Mantém coerência entre os ingredientes descritos e os valores de 'calories', 'protein', 'carbs' e 'fats' da refeição.
+                """;
     }
 
     private String buildDiretrizRacioVolumePostural(String reportVisbobyText) {
@@ -270,7 +293,7 @@ public class TrainingPromptBuilder {
   - OBRIGATÓRIO incluir exercícios de ativação do Glúteo Máximo e Transverso do Abdómen no dia LOWER.
 2. CORREÇÃO DA CINTURA ESCAPULAR E CERVICAL (PROTRAÇÃO DE OMBROS E CABEÇA PROJETADA):
   - No dia UPPER, priorizar a proporção 2:1 de Puxadas/Remadas (Cadeia Posterior) em relação aos exercícios de Peito (Cadeia Anterior).
-  - Foco obrigatório em retratores da escápula (Rombóides e Trapézio Inferior) e rotadores externos (ex: Wall Slide, Face Pull, Rotação Externa, Libertação e Ativação Escapular com Banda).
+  - Foco obrigatório em retratores da escápula (Rombóides e Trapézio Inferior) e rotadores externos (ex: Wall Slide (Ombro), Face Pull, Rotação Externa, Libertação e Ativação Escapular com Banda).
 3. ADAPTAÇÃO JOELHO ESQUERDO (HIPEREXTENSÃO DETETADA):
   - Instrução obrigatória nas 'notas/details': "Manter um ligeiro flexo funcional (evitar o bloqueio/semiflexão do joelho no final do movimento)".
                 """;
@@ -375,6 +398,49 @@ public class TrainingPromptBuilder {
 
     public String buildFeedbackDeErro(String erro, Set<String> nomesUsadosNoPlano, boolean permiteCustom,
                                       Map<String, List<String>> exerciseDictionary, Set<String> nomesAnteriores) {
-        return "\nERRO NA TENTATIVA ANTERIOR: " + erro + "\nEXERCÍCIOS JÁ USADOS: " + String.join(", ", nomesUsadosNoPlano) + "\nCORRIGE E GERA NOVAMENTE.";
+        String sugestoesCatalogo = sugerirAlternativasDoDicionario(erro, exerciseDictionary, nomesUsadosNoPlano, nomesAnteriores);
+
+        return """
+                
+                [CORREÇÃO OBRIGATÓRIA DA TENTATIVA ANTERIOR]
+- Motivo da rejeição: %s
+- REGRA CRÍTICA: Copia o nome EXATO de cada exercício letra por letra a partir do 'DICIONÁRIO OFICIAL DE EXERCÍCIOS' (incluindo parênteses se existirem). NÃO inventes sufixos como "(Slow)", "com Pausa" ou variações que não estejam escritas no dicionário.
+                %s- Exercícios já usados nesta tentativa (não repetir no plano): %s
+                Regenera o JSON completo corrigindo este erro.
+                """.formatted(
+                erro,
+                sugestoesCatalogo.isBlank() ? "" : "- Sugestões válidas do dicionário relacionadas com o erro: " + sugestoesCatalogo + "\n",
+                nomesUsadosNoPlano.isEmpty() ? "Nenhum" : String.join(", ", nomesUsadosNoPlano)
+        );
+    }
+
+    private String sugerirAlternativasDoDicionario(String erro,
+                                                   Map<String, List<String>> exerciseDictionary,
+                                                   Set<String> nomesUsados,
+                                                   Set<String> nomesAnteriores) {
+        if (erro == null || exerciseDictionary == null || exerciseDictionary.isEmpty()) return "";
+
+        String termoRejeitado = "";
+        int aspa1 = erro.indexOf('"');
+        int aspa2 = erro.indexOf('"', aspa1 + 1);
+        if (aspa1 != -1 && aspa2 > aspa1) {
+            termoRejeitado = stripAccentsAndNormalize(erro.substring(aspa1 + 1, aspa2));
+        }
+        if (termoRejeitado.isBlank()) return "";
+
+        Set<String> palavras = Arrays.stream(termoRejeitado.split("[^a-z0-9]+"))
+                .filter(p -> p.length() > 2)
+                .collect(Collectors.toSet());
+
+        return exerciseDictionary.values().stream()
+                .flatMap(List::stream)
+                .distinct()
+                .filter(nome -> !nomesUsados.contains(nome) && !nomesAnteriores.contains(nome))
+                .filter(nome -> {
+                    String norm = stripAccentsAndNormalize(nome);
+                    return palavras.stream().anyMatch(norm::contains);
+                })
+                .limit(8)
+                .collect(Collectors.joining(", "));
     }
 }
