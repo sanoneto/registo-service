@@ -2,6 +2,7 @@ package com.aneto.registo_horas_service.planos.service.Impl;
 
 import com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO;
 import com.aneto.registo_horas_service.planos.modelos.Exercises;
+import com.aneto.registo_horas_service.planos.modelos.TrainingValidator;
 import com.aneto.registo_horas_service.planos.repository.ExerciseRepository;
 import com.aneto.registo_horas_service.planos.service.ExerciseVideoService;
 import lombok.extern.slf4j.Slf4j;
@@ -45,11 +46,11 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
         this.r2Presigner = r2Presigner;
     }
 
-    /**
-     * ÚNICA fonte de verdade: carrega a tabela inteira UMA vez (cache),
-     * indexada por nome normalizado (upper+trim), para servir tanto
-     * o dicionário do prompt como a resolução de vídeos.
-     */
+    private String normalizeCategory(String rawCategory) {
+        String normalized = TrainingValidator.normalizeMuscleGroup(rawCategory);
+        return (normalized == null || normalized.isBlank()) ? "GERAL" : normalized;
+    }
+
     @Cacheable(value = "allExercises")
     public Map<String, Exercises> loadExerciseMap() {
         log.info("Carregando dicionário de exercícios da BD (cache miss)...");
@@ -70,7 +71,7 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
 
         if (exercise == null || exercise.getVideoUrl() == null || exercise.getVideoUrl().isBlank()) {
             log.warn("[ALERT-VIDEO-MISSING] O exercício '{}' foi prescrito mas NÃO EXISTE na tabela 'exercicio'!", exerciseName);
-            return ""; // Deixa o frontend mostrar o indicador de "Sem Vídeo"
+            return "";
         }
 
         String objectKey = exercise.getVideoUrl();
@@ -103,7 +104,7 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
     public Map<String, List<String>> getExerciseDictionary() {
         return loadExerciseMap().values().stream()
                 .collect(Collectors.groupingBy(
-                        Exercises::getCategory,
+                        e -> normalizeCategory(e.getCategory()),
                         Collectors.mapping(Exercises::getName, Collectors.toList())
                 ));
     }
@@ -138,7 +139,7 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
         return loadExerciseMap().values().stream()
                 .map(e -> new ExerciseCatalogItemDTO(
                         e.getName(),
-                        e.getCategory(),
+                        normalizeCategory(e.getCategory()),
                         getVideoUrl(e.getName()),
                         e.getSubcategory(),
                         e.getClinicalIndications()
@@ -152,10 +153,10 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
     public Map<String, Map<String, List<String>>> getExerciseDictionaryComSubcategoria() {
         return loadExerciseMap().values().stream()
                 .collect(Collectors.groupingBy(
-                        Exercises::getCategory,
+                        e -> normalizeCategory(e.getCategory()),
                         Collectors.groupingBy(
                                 e -> (e.getSubcategory() == null || e.getSubcategory().isBlank())
-                                        ? "GERAL" : e.getSubcategory(),
+                                        ? "GERAL" : e.getSubcategory().trim(),
                                 Collectors.mapping(Exercises::getName, Collectors.toList())
                         )
                 ));

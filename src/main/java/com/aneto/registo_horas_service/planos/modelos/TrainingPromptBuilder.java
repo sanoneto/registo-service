@@ -15,7 +15,6 @@ import java.util.stream.Stream;
 import static com.aneto.registo_horas_service.planos.modelos.TrainingRuleConstants.CARDIO_OBRIGATORIO_POR_DIA_CORE;
 import static com.aneto.registo_horas_service.planos.modelos.TrainingUtils.*;
 
-
 @Component
 public class TrainingPromptBuilder {
 
@@ -49,13 +48,10 @@ public class TrainingPromptBuilder {
         boolean isGluteFocus = isFocoGluteo(userRequest.getObjective());
         boolean isSedentary = "sedentary".equalsIgnoreCase(userRequest.getExerciseHistory());
 
-        // ⚡ FLAG DE SEGURANÇA ARTICULAR & CLINICA:
-        // Considera se existe patologia médica declarada/específica OU relatório postural VisBody anexado
         boolean temVisbody = userRequest.getReportVisbobyText() != null && !userRequest.getReportVisbobyText().isBlank();
         boolean temMedico = userRequest.getMedicalReportText() != null && !userRequest.getMedicalReportText().isBlank();
         boolean temPatologiaOuVisbody = pathologyEspecifica || temMedico || temVisbody;
 
-        // ⚡ RESOLUÇÃO DINÂMICA DO TARGET RPE:
         TargetRpe targetRpe = protocol.resolveTargetRpe(isSedentary, isDeloadWeek, temPatologiaOuVisbody, objectiveText);
         String rpeEfetivo = targetRpe.toPromptString();
 
@@ -76,6 +72,12 @@ public class TrainingPromptBuilder {
         String diretrizPrescricaoVisbody = buildDiretrizPrescricaoVisbody(userRequest.getReportVisbobyText());
         String diretrizAjusteMetabolico = buildDiretrizAjusteMetabolicoVisbody(userRequest.getReportVisbobyText());
         String diretrizPistasMentais = buildDiretrizPistasMentais(userRequest.getReportVisbobyText());
+
+        String diretrizNormalizacaoGrupos = """
+                [PADRONIZAÇÃO DE GRUPOS MUSCULARES NO JSON]
+- O campo 'muscleGroup' DEVE usar sempre o nome exato do grupo no dicionário oficial (MOBILIDADE, PEITO, COSTAS, OMBROS, PERNAS, BRAÇOS, CORE, ALONGAMENTO, REABILITAÇÃO, CARDIO, FINALIZADOR).
+- NUNCA uses "Mobilidade Global" ou "Mobilidade Geral" no campo 'muscleGroup': quando o exercício for de mobilidade, o 'muscleGroup' deve ser sempre "MOBILIDADE".
+                """;
 
         String diretrizFocoEspecial = buildDiretrizFocoEspecial(aplicaFocoGluteoExtremo, isGluteFocus, protocol, exerciseDictionaryComSub);
         String diretrizVariedade = """
@@ -115,9 +117,9 @@ public class TrainingPromptBuilder {
 2. PROIBIDOS: %s.
 3. ADAPTAÇÃO CLÍNICA: Patologia declarada "%s".
 4. PRESCRIÇÃO TRANSVERSAL DE REABILITAÇÃO E MOBILIDADE (NÃO RESTRINGIR A UMA ÚNICA ARTICULAÇÃO):
-   - Exercícios de cintura escapular (ex.: "Libertação e Ativação Escapular com Banda", "Wall Slide (Ombro)", "Wall Angels", "Retração Escapular em Decúbito Ventral", "Ativação do Serrátil Anterior com Banda") NÃO são exclusivos para patologia do ombro: prescreve-os também para cervicalgias, hipercifose torácica, anteriorização da cabeça, prevenção e ativação pré-treino de membro superior.
-   - Exercícios lombo-pélvicos (ex.: "Descompressão Lombo-Pélvica em Supino", "Basculação Pélvica em Supino", "Ponte Pélvica com Isometria", "Cat Cow") NÃO são exclusivos para lombalgias: prescreve-os também para anteversão pélvica/hiperlordose, sobrecarga da anca ou sacroilíaca, e retorno à calma/descompressão axial pós-carga.
-   - Contraindicação real: Em hérnia discal lombar aguda com intolerância à flexão, evitar flexão lombar forçada sob carga e priorizar estabilização neutra ("Estabilização Lombar", "Ponte Pélvica com Isometria").
+  - Exercícios de cintura escapular (ex.: "Libertação e Ativação Escapular com Banda", "Wall Slide (Ombro)", "Wall Angels", "Retração Escapular em Decúbito Ventral", "Ativação do Serrátil Anterior com Banda") NÃO são exclusivos para patologia do ombro: prescreve-os também para cervicalgias, hipercifose torácica, anteriorização da cabeça, prevenção e ativação pré-treino de membro superior.
+  - Exercícios lombo-pélvicos (ex.: "Descompressão Lombo-Pélvica em Supino", "Basculação Pélvica em Supino", "Ponte Pélvica com Isometria", "Cat Cow") NÃO são exclusivos para lombalgias: prescreve-os também para anteversão pélvica/hiperlordose, sobrecarga da anca ou sacroilíaca, e retorno à calma/descompressão axial pós-carga.
+  - Contraindicação real: Em hérnia discal lombar aguda com intolerância à flexão, evitar flexão lombar forçada sob carga e priorizar estabilização neutra ("Estabilização Lombar", "Ponte Pélvica com Isometria").
                 """.formatted(repertorioFiltrado, protocol.getForbiddenExercises(), pathologyText);
 
         String diretrizAquecimento = buildDiretrizAquecimento(temPatologiaOuVisbody, pathologyText);
@@ -151,6 +153,7 @@ public class TrainingPromptBuilder {
                         diretrizAjusteMetabolico,
                         diretrizPistasMentais,
                         diretrizRacioVolumePostural,
+                        diretrizNormalizacaoGrupos,
                         diretrizFocoEspecial, diretrizVariedade, diretrizAquecimento,
                         diretrizSegurancaIniciante, diretrizProtocolo, diretrizBiomecanica,
                         diretrizTreino, diretrizFinalizador, diretrizPeriodizacao,
@@ -211,7 +214,7 @@ public class TrainingPromptBuilder {
                     "exercises": [
                         {
                         "order": 1, "name": "...",
-                        "muscleGroup": "...", "movementPlane": "...", "equipment": "...",
+                        "muscleGroup": "MOBILIDADE", "movementPlane": "...", "equipment": "...",
                         "tempo": "%s", "sets": "3", "reps": "15", "rpe": "%s", "rest": "%s",
                         "weight": "0kg", "cargaAtual": "...", "videoUrl": "",
                         "details": "Instrução técnica biomecânica ajustada à postura do VisBody.", "notas": "Pista mental e proteção lombar/articular.", "date": "Data"
@@ -336,7 +339,8 @@ public class TrainingPromptBuilder {
     private String buildDiretrizDicionario(Map<String, List<String>> dictionary) {
         StringBuilder sb = new StringBuilder("DICIONÁRIO OFICIAL DE EXERCÍCIOS:\n");
         for (Map.Entry<String, List<String>> entry : dictionary.entrySet()) {
-            sb.append("- ").append(entry.getKey()).append(": ").append(String.join(", ", entry.getValue())).append("\n");
+            String normalizedKey = TrainingValidator.normalizeMuscleGroup(entry.getKey());
+            sb.append("- ").append(normalizedKey).append(": ").append(String.join(", ", entry.getValue())).append("\n");
         }
         return sb.toString();
     }
