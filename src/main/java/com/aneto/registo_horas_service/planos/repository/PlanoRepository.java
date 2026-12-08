@@ -1,6 +1,5 @@
 package com.aneto.registo_horas_service.planos.repository;
 
-
 import com.aneto.registo_horas_service.planos.enums.EstadoPedido;
 import com.aneto.registo_horas_service.planos.enums.EstadoPlano;
 import com.aneto.registo_horas_service.planos.modelos.Plano;
@@ -16,10 +15,10 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+
 @Repository
 public interface PlanoRepository extends JpaRepository<Plano, UUID> {
 
-    // Esta query é mais segura para lidar com valores nulos ou vazios
     @Query("SELECT p FROM Plano p WHERE (:nome IS NULL OR :nome = '' OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', :nome, '%')))")
     Page<Plano> findByNomeCustom(@Param("nome") String nome, Pageable pageable);
 
@@ -28,61 +27,67 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
             EstadoPlano estadoPlano,
             EstadoPedido estadoPedido
     );
+
     Page<Plano> findByNomeAlunoContainingIgnoreCase(String nomeAluno, Pageable pageable);
 
-    List<Plano>  findByNomeAlunoAndEstadoPlano (String username, EstadoPlano estadoPlano);
-    @Query("SELECT p FROM Plano p WHERE (p.especialista = :nome " +
+    List<Plano> findByNomeAlunoAndEstadoPlano(String username, EstadoPlano estadoPlano);
+
+    @Query("SELECT p FROM Plano p WHERE (LOWER(p.especialista) = LOWER(:nome) " +
             "OR p.especialista IS NULL " +
             "OR p.especialista = '' " +
-            "OR p.especialista = 'Sem Especialista') " +
+            "OR LOWER(p.especialista) = 'sem especialista') " +
             "AND (:nomeAluno IS NULL OR :nomeAluno = '' OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', :nomeAluno, '%')))")
-    Page<Plano> findForEspecialista(@Param("nome") String nome, @Param("nomeAluno") String nomeAluno, Pageable pageable);
+    Page<Plano> findForEspecialista(
+            @Param("nome") String nome,
+            @Param("nomeAluno") String nomeAluno,
+            Pageable pageable
+    );
 
-
-    @Query("SELECT p FROM Plano p WHERE p.nomeAluno = :nome")
-    Page<Plano>  findForEstagiario(@Param("nome") String nome, Pageable pageable);
-
+    @Query("SELECT p FROM Plano p WHERE LOWER(p.nomeAluno) = LOWER(:nome)")
+    Page<Plano> findForEstagiario(@Param("nome") String nome, Pageable pageable);
 
     @Modifying
     @Transactional
-    @Query("UPDATE Plano p SET p.estadoPlano = 'INATIVO',  p.estadoPedido= 'FECHADO'" +
-            "WHERE p.nomeAluno = :username AND p.estadoPlano = 'ATIVO'")
+    @Query("UPDATE Plano p SET p.estadoPlano = com.aneto.registo_horas_service.planos.enums.EstadoPlano.INATIVO, " +
+            "p.estadoPedido = com.aneto.registo_horas_service.planos.enums.EstadoPedido.FECHADO " +
+            "WHERE LOWER(p.nomeAluno) = LOWER(:username) AND p.estadoPlano = com.aneto.registo_horas_service.planos.enums.EstadoPlano.ATIVO")
     void inativarPlanosAtivosPorAluno(@Param("username") String username);
-
-    /*  3 novos metodo para adicionar o estado doplano   */
 
     Page<Plano> findByNomeAlunoContainingIgnoreCaseAndEstadoPlano(
             String nomeAluno, EstadoPlano estadoPlano, Pageable pageable);
 
     Page<Plano> findByEstadoPlano(EstadoPlano estadoPlano, Pageable pageable);
 
-    @Query("SELECT p FROM Plano p WHERE (p.especialista = :nome " +
+    @Query("SELECT p FROM Plano p WHERE (LOWER(p.especialista) = LOWER(:nome) " +
             "OR p.especialista IS NULL " +
             "OR p.especialista = '' " +
-            "OR p.especialista = 'Sem Especialista') " +
+            "OR LOWER(p.especialista) = 'sem especialista') " +
             "AND p.estadoPlano = :estadoPlano " +
             "AND (:nomeAluno IS NULL OR :nomeAluno = '' OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', :nomeAluno, '%')))")
-    Page<Plano> findForEspecialista(@Param("nome") String nome, @Param("estadoPlano") EstadoPlano estadoPlano, @Param("nomeAluno") String nomeAluno, Pageable pageable);
+    Page<Plano> findForEspecialista(
+            @Param("nome") String nome,
+            @Param("estadoPlano") EstadoPlano estadoPlano,
+            @Param("nomeAluno") String nomeAluno,
+            Pageable pageable
+    );
 
-    @Query("SELECT p FROM Plano p WHERE p.nomeAluno = :nome AND p.estadoPlano = :estadoPlano")
-    Page<Plano> findForEstagiario(@Param("nome") String nome, @Param("estadoPlano") EstadoPlano estadoPlano, Pageable pageable);
+    @Query("SELECT p FROM Plano p WHERE LOWER(p.nomeAluno) = LOWER(:nome) AND p.estadoPlano = :estadoPlano")
+    Page<Plano> findForEstagiario(
+            @Param("nome") String nome,
+            @Param("estadoPlano") EstadoPlano estadoPlano,
+            Pageable pageable
+    );
 
-    // >>> NOVO: busca de plano ativo+concluído para aluno SEM conta, por alunoTempId
     Optional<Plano> findByAlunoTempIdAndEstadoPlanoAndEstadoPedido(
             String alunoTempId,
             EstadoPlano estadoPlano,
             EstadoPedido estadoPedido
     );
 
-    // >>> NOVO: inativação de planos ativos para aluno SEM conta (por alunoTempId,
-    // não por nomeAluno, para evitar colidir com outro aluno fictício de nome igual)
     @Modifying
     @Transactional
-    @Query("UPDATE Plano p SET p.estadoPlano = 'INATIVO', p.estadoPedido = 'FECHADO' " +
-            "WHERE p.alunoTempId = :alunoTempId AND p.estadoPlano = 'ATIVO'")
+    @Query("UPDATE Plano p SET p.estadoPlano = com.aneto.registo_horas_service.planos.enums.EstadoPlano.INATIVO, " +
+            "p.estadoPedido = com.aneto.registo_horas_service.planos.enums.EstadoPedido.FECHADO " +
+            "WHERE p.alunoTempId = :alunoTempId AND p.estadoPlano = com.aneto.registo_horas_service.planos.enums.EstadoPlano.ATIVO")
     void inativarPlanosAtivosPorAlunoTempId(@Param("alunoTempId") String alunoTempId);
-
-
-
 }
-

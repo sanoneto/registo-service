@@ -21,11 +21,21 @@ public class TrainingValidator {
 
     private final ExerciseVideoService exerciseVideoService;
 
-    // Exercícios proibidos para patologias lombares e anteversão pélvica severa
     private static final List<String> EXERCICIOS_PROIBIDOS_LOMBAR = List.of(
             "Agachamento Livre", "Levantamento Terra", "Good Morning", "Good Morning com Barra Z",
             "Agachamento Zercher", "Jefferson Curl", "Thruster", "Agachamento com Barra"
     );
+
+    public static String normalizeMuscleGroup(String rawGroup) {
+        if (rawGroup == null || rawGroup.isBlank()) {
+            return rawGroup;
+        }
+        String trimmed = rawGroup.trim();
+        if (trimmed.toLowerCase(Locale.ROOT).contains("mobilidade")) {
+            return "MOBILIDADE";
+        }
+        return trimmed;
+    }
 
     public void validarSegurancaLombarEVisbody(TrainingPlanResponse response, String medicalReportText, String reportVisbodyText) {
         if (response == null || response.getPlan() == null) return;
@@ -72,15 +82,12 @@ public class TrainingValidator {
             throw new RuntimeException("Exercício fora do inventário: \"" + ex.getName() + "\". Substitui por um nome do dicionário.");
         }
 
-        // NOTA CLÍNICA: Removida a chamada bloqueante validarMobilidadeCondicional(correctedName, pathologyText),
-        // pois exercícios como "Libertação e Ativação Escapular com Banda" e "Descompressão Lombo-Pélvica em Supino"
-        // têm aplicação transversal (postural, preventiva, cervical/torácica/anca) e não apenas na articulação homónima.
-
         String finalUrl = exerciseVideoService.getVideoUrl(correctedName);
+        String normalizedGroup = normalizeMuscleGroup(ex.getMuscleGroup());
 
-        // toBuilder preserva todos os campos devolvidos pela IA (ex: rpe, intensity)
         return ex.toBuilder()
                 .name(correctedName)
+                .muscleGroup(normalizedGroup)
                 .videoUrl(finalUrl)
                 .date(java.time.LocalDate.now().toString())
                 .build();
@@ -128,6 +135,7 @@ public class TrainingValidator {
                                         || e.getMuscleGroup().equalsIgnoreCase("Costas / Cintura Escapular")
                                         || e.getMuscleGroup().equalsIgnoreCase("Ombros")
                                         || e.getMuscleGroup().equalsIgnoreCase("Reabilitação")
+                                        || e.getMuscleGroup().equalsIgnoreCase("MOBILIDADE")
                                         || e.getMuscleGroup().toLowerCase().contains("escapul")))
                         .count();
 
