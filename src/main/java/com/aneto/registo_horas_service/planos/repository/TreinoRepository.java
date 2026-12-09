@@ -1,6 +1,6 @@
 package com.aneto.registo_horas_service.planos.repository;
 
-import com.aneto.registo_horas_service.planos.modelos.RegistoTreino;
+import com.aneto.registo_horas_service.planos.modelos.Treino;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,13 +12,13 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface RegistroTreinoRepository extends JpaRepository<RegistoTreino, Long> {
+public interface TreinoRepository extends JpaRepository<Treino, Long> {
 
     long countByPlanoPagamentoId(Long planoPagamentoId);
 
-    List<RegistoTreino> findByPlanoPagamentoIdOrderByIdAsc(Long planoPagamentoId);
+    List<Treino> findByPlanoPagamentoIdOrderByIdAsc(Long planoPagamentoId);
 
-    Page<RegistoTreino> findByNoSocioContainingIgnoreCaseOrPlanoPagamentoNomeSocioContainingIgnoreCase(
+    Page<Treino> findByNoSocioContainingIgnoreCaseOrPlanoPagamentoNomeSocioContainingIgnoreCase(
             String noSocio, String nomeSocio, Pageable pageable);
 
     // Fallback direto na tabela auth.tb_users caso o emailSocio não tenha sido preenchido no plano

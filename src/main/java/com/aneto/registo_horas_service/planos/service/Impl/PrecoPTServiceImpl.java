@@ -2,7 +2,7 @@ package com.aneto.registo_horas_service.planos.service.Impl;
 
 
 import com.aneto.registo_horas_service.planos.modelos.PrecoPT;
-import com.aneto.registo_horas_service.planos.repository.PrecoPTRepository;
+import com.aneto.registo_horas_service.planos.repository.PrecoPtRepository;
 import com.aneto.registo_horas_service.planos.service.IPrecoPTService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -14,7 +14,7 @@ import java.util.Optional;
 public class PrecoPTServiceImpl implements IPrecoPTService {
 
     @Autowired
-    private PrecoPTRepository repository;
+    private PrecoPtRepository repository;
 
     @Override
     public List<PrecoPT> listarTodos() {

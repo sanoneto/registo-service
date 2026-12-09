@@ -2,24 +2,33 @@ package com.aneto.registo_horas_service.planos.mapper;
 
 import com.aneto.registo_horas_service.planos.dto.PlanoPagamentoDTO;
 import com.aneto.registo_horas_service.planos.modelos.PlanoPagamento;
+import org.mapstruct.AfterMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
 
-// 1. Defina como componente Spring para usar injeção de dependência (@Autowired)
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 @Mapper(componentModel = "spring")
-public interface PlanoPagamentoMapper { // 2. Mude de 'class' para 'interface'
+public interface PlanoPagamentoMapper {
 
-    // 3. Remova a instância manual INSTANCE se estiver usando componentModel = "spring"
+    Pattern PACK_AULAS_PATTERN = Pattern.compile("(\\d+)\\s*x", Pattern.CASE_INSENSITIVE);
 
-    // Mapeia da Entidade para o DTO
     PlanoPagamentoDTO toPlanoPagamentoDTO(PlanoPagamento planoPagamento);
 
-    // Mapeia do DTO para a Entidade
     PlanoPagamento toPlanoPagamento(PlanoPagamentoDTO planoPagamentoDTO);
 
-    // Método para atualizar uma entidade existente com dados de um DTO (útil para PUT)
     @Mapping(target = "id", ignore = true)
-    // Não atualizar o ID
     void updatePlanoFromDto(PlanoPagamentoDTO dto, @MappingTarget PlanoPagamento entity);
+
+    @AfterMapping
+    default void preencherAulasPackSeZero(PlanoPagamento source, @MappingTarget PlanoPagamentoDTO target) {
+        if (target != null && target.getAulasPack() <= 0 && source != null && source.getPackName() != null) {
+            Matcher matcher = PACK_AULAS_PATTERN.matcher(source.getPackName());
+            if (matcher.find()) {
+                target.setAulasPack(Integer.parseInt(matcher.group(1)));
+            }
+        }
+    }
 }
