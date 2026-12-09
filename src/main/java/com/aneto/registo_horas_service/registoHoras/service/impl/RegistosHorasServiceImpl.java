@@ -146,39 +146,34 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
 
     }
 
+    @Override
     @Transactional(readOnly = true)
     public List<PerfilResponse> findTotalHoursAndRequiredHoursByUserName(String username) {
-
-        // 1. Cria a Native Query
         Query nativeQuery = entityManager.createNativeQuery(userRequiredVsTotalHoursQuery);
-
-        // 2. Define o parâmetro
         nativeQuery.setParameter("username", username);
 
-        // 3. Obtém o resultado como Object[] e mapeia manualmente para o DTO
         @SuppressWarnings("unchecked")
         List<Object[]> results = nativeQuery.getResultList();
 
         return results.stream()
                 .map(row -> {
-                    // 1. Tratamento de Números (BigDecimal para Double)
-                    java.math.BigDecimal totalHorasBd = (java.math.BigDecimal) row[4];
-                    Double totalHorasDouble = (totalHorasBd != null) ? totalHorasBd.doubleValue() : 0.0;
-
-                    // 2. Tratamento do UUID (row[6] - u.public_id)
-                    // Usamos String.valueOf ou .toString() para evitar o ClassCastException
+                    Double requiredHours = (row[3] instanceof Number n) ? n.doubleValue() : 0.0;
+                    Double totalHorasDouble = (row[4] instanceof Number n) ? n.doubleValue() : 0.0;
                     String publicId = (row[6] != null) ? row[6].toString() : null;
+                    boolean mfaEnabled = row[8] != null && (
+                            row[8] instanceof Boolean b ? b : Boolean.parseBoolean(row[8].toString())
+                    );
 
                     return new PerfilResponse(
-                            (String) row[0],         // username
-                            (String) row[1],         // project_name
-                            (String) row[2],         // email
-                            (Double) row[3],         // required_hours
-                            totalHorasDouble,        // Total_horas_trabalhadas
-                            (String) row[5],         // profile_picture_url
-                            publicId,                 // public_id (Agora convertido corretamente)
-                            (String) row[7],
-                            (boolean) row[8]
+                            row[0] != null ? row[0].toString() : username, // username
+                            row[1] != null ? row[1].toString() : "Sem Projeto", // project_name
+                            row[2] != null ? row[2].toString() : null, // email
+                            requiredHours,                             // required_hours
+                            totalHorasDouble,                          // Total_horas_trabalhadas
+                            row[5] != null ? row[5].toString() : null, // profile_picture_url
+                            publicId,                                  // public_id
+                            row[7] != null ? row[7].toString() : null, // telegram_chat_id
+                            mfaEnabled                                 // mfa_enabled
                     );
                 })
                 .collect(Collectors.toList());

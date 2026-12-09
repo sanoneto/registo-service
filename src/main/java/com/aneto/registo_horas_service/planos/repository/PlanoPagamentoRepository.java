@@ -11,9 +11,9 @@ import java.util.Optional;
 @Repository
 public interface PlanoPagamentoRepository extends JpaRepository<PlanoPagamento, Long> {
 
-    @Query("SELECT SUM(p.aulasPack) FROM PlanoPagamento p WHERE p.noSocio = :noSocio")
+    @Query("SELECT COALESCE(SUM(p.aulasPack), 0) FROM PlanoPagamento p WHERE LOWER(TRIM(p.noSocio)) = LOWER(TRIM(:noSocio))")
     Integer sumAulasByNoSocio(@Param("noSocio") String noSocio);
 
-
-    Optional<PlanoPagamento> findFirstByNoSocioOrderByIdDesc(String noSocio);
+    @Query("SELECT p FROM PlanoPagamento p WHERE LOWER(TRIM(p.noSocio)) = LOWER(TRIM(:noSocio)) ORDER BY p.id DESC")
+    Optional<PlanoPagamento> findFirstByNoSocioOrderByIdDesc(@Param("noSocio") String noSocio);
 }

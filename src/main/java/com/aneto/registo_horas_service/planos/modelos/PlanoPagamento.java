@@ -31,5 +31,5 @@ public class PlanoPagamento {
     private String emailSocio;
     // Relacionamento: Um Plano tem vários Registos de Treino
     @OneToMany(mappedBy = "planoPagamento", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private List<RegistoTreino> registosTreino;
+    private List<Treino> registosTreino;
 }

@@ -1,18 +1,17 @@
 package com.aneto.registo_horas_service.planos.service.Impl;
 
-
 import com.aneto.registo_horas_service.planos.dto.ComplexTrainingSaveDTO;
 import com.aneto.registo_horas_service.planos.dto.PlanoPagamentoDTO;
-import com.aneto.registo_horas_service.planos.dto.RegistoTreinoDTO;
+import com.aneto.registo_horas_service.planos.dto.TreinoDTO;
 import com.aneto.registo_horas_service.planos.mapper.PlanoPagamentoMapper;
-import com.aneto.registo_horas_service.planos.mapper.RegistoTreinoMapper;
+import com.aneto.registo_horas_service.planos.mapper.TreinoMapper;
 import com.aneto.registo_horas_service.planos.modelos.PlanoPagamento;
-import com.aneto.registo_horas_service.planos.modelos.RegistoTreino;
+import com.aneto.registo_horas_service.planos.modelos.Treino;
 import com.aneto.registo_horas_service.planos.queue.EmailProducer;
 import com.aneto.registo_horas_service.planos.repository.PlanoPagamentoRepository;
-import com.aneto.registo_horas_service.planos.repository.RegistroTreinoRepository;
+import com.aneto.registo_horas_service.planos.repository.TreinoRepository;
 import com.aneto.registo_horas_service.planos.service.ComprovativoAssinaturaPdfService;
-import com.aneto.registo_horas_service.planos.service.RegistroTreinoService;
+import com.aneto.registo_horas_service.planos.service.TreinoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -28,25 +27,29 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class RegistroTreinoServiceImpl implements RegistroTreinoService {
+public class TreinoServiceImpl implements TreinoService {
+
     private static final Set<String> ROLES_PERMITIDAS_ENVIO_COMPROVATIVO = Set.of(
-            "ROLE_ADMIN",
-            "ROLE_PERSONAL_TRAINER",
-            "ROLE_GINASIO"
+            "ADMIN",
+            "PERSONAL_TRAINER",
+            "GINASIO",
+            "ESPECIALISTA"
     );
-    private final RegistroTreinoRepository treinoRepo;
+
+    private final TreinoRepository treinoRepo;
     private final PlanoPagamentoRepository planoRepo;
 
     private final PlanoPagamentoMapper planoMapper;
-    private final RegistoTreinoMapper treinoMapper;
+    private final TreinoMapper treinoMapper;
 
     private final ComprovativoAssinaturaPdfService comprovativoPdfService;
     private final EmailProducer emailProducer;
 
-    public List<RegistoTreino> salvarLista(List<RegistoTreino> registros) {
+    public List<Treino> salvarLista(List<Treino> registros) {
         if (registros == null || registros.isEmpty()) {
             throw new IllegalArgumentException("A lista de registros não pode estar vazia.");
         }
@@ -75,7 +78,7 @@ public class RegistroTreinoServiceImpl implements RegistroTreinoService {
 
         // 2. Processar registos de treino
         if (dto.getTrainings() != null && !dto.getTrainings().isEmpty()) {
-            List<RegistoTreino> treinosParaSalvar = new ArrayList<>();
+            List<Treino> treinosParaSalvar = new ArrayList<>();
             int aulasAcumuladasNoLote = 0;
 
             for (var treinoDTO : dto.getTrainings()) {
@@ -87,7 +90,7 @@ public class RegistroTreinoServiceImpl implements RegistroTreinoService {
                     emailInformado = treinoDTO.getEmailSocio();
                 }
 
-                RegistoTreino t = treinoMapper.toRegistoTreino(treinoDTO);
+                Treino t = treinoMapper.ToTreino(treinoDTO);
 
                 PlanoPagamento planoAtual = planoRepo.findFirstByNoSocioOrderByIdDesc(t.getNoSocio())
                         .orElseThrow(() -> new RuntimeException("Não existe plano ativo para o sócio " + t.getNoSocio()));
@@ -131,7 +134,7 @@ public class RegistroTreinoServiceImpl implements RegistroTreinoService {
     @Transactional(readOnly = true)
     public void reenviarComprovativoAssinaturas(Long planoPagamentoId) {
         if (!podeEnviarComprovativoAssinaturas()) {
-            throw new AccessDeniedException("Apenas Administradores, Personal Trainers ou Ginásios podem enviar comprovativos de assinaturas por e-mail.");
+            throw new AccessDeniedException("Apenas Administradores, Personal Trainers, Ginásios ou Especialistas podem enviar comprovativos de assinaturas por e-mail.");
         }
 
         if (planoPagamentoId == null) {
@@ -146,13 +149,14 @@ public class RegistroTreinoServiceImpl implements RegistroTreinoService {
 
     private boolean podeEnviarComprovativoAssinaturas() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()) {
+        if (authentication == null || !authentication.isAuthenticated() || authentication.getAuthorities() == null) {
             return false;
         }
 
         return authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
-                .map(String::toUpperCase)
+                .filter(auth -> auth != null && !auth.isBlank())
+                .map(auth -> auth.trim().toUpperCase().replaceFirst("^ROLE_", ""))
                 .anyMatch(ROLES_PERMITIDAS_ENVIO_COMPROVATIVO::contains);
     }
 
@@ -165,9 +169,9 @@ public class RegistroTreinoServiceImpl implements RegistroTreinoService {
                 return;
             }
 
-            List<RegistoTreinoDTO> treinosDoPlano = treinoRepo.findByPlanoPagamentoIdOrderByIdAsc(plano.getId())
+            List<TreinoDTO> treinosDoPlano = treinoRepo.findByPlanoPagamentoIdOrderByIdAsc(plano.getId())
                     .stream()
-                    .map(treinoMapper::toRegistoTreinoDTO)
+                    .map(treinoMapper::toTreinoDTO)
                     .collect(Collectors.toList());
 
             PlanoPagamentoDTO planoDTO = planoMapper.toPlanoPagamentoDTO(plano);
@@ -205,7 +209,7 @@ public class RegistroTreinoServiceImpl implements RegistroTreinoService {
     }
 
     @Transactional(readOnly = true)
-    public Page<RegistoTreino> listarTodosPaginado(String termo, Pageable paginacao) {
+    public Page<Treino> listarTodosPaginado(String termo, Pageable paginacao) {
         if (termo == null || termo.trim().isEmpty()) {
             return treinoRepo.findAll(paginacao);
         }

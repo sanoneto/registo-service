@@ -5,7 +5,7 @@ import lombok.Data;
 import java.time.LocalDate;
 
 @Data
-public class RegistoTreinoDTO {
+public class TreinoDTO {
     private Long id;
     private String noSocio;
     private String nomeSocio;

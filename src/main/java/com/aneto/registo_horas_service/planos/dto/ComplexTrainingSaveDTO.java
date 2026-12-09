@@ -8,5 +8,5 @@ import java.util.List;
 public class ComplexTrainingSaveDTO {
     // Aqui DEVEM ser DTOs, pois vêm do JSON do Front-end
     private List<PlanoPagamentoDTO> payments;
-    private List<RegistoTreinoDTO> trainings;
+    private List<TreinoDTO> trainings;
 }

@@ -1,7 +1,7 @@
 package com.aneto.registo_horas_service.planos.service.Impl;
 
 import com.aneto.registo_horas_service.planos.dto.PlanoPagamentoDTO;
-import com.aneto.registo_horas_service.planos.dto.RegistoTreinoDTO;
+import com.aneto.registo_horas_service.planos.dto.TreinoDTO;
 import com.aneto.registo_horas_service.planos.service.ComprovativoAssinaturaPdfService;
 import com.lowagie.text.*;
 import com.lowagie.text.Font;
@@ -23,7 +23,7 @@ import java.util.List;
 public class ComprovativoAssinaturaPdfServiceImpl implements ComprovativoAssinaturaPdfService {
 
     @Override
-    public byte[] gerarComprovativoPdf(PlanoPagamentoDTO plano, List<RegistoTreinoDTO> treinos) {
+    public byte[] gerarComprovativoPdf(PlanoPagamentoDTO plano, List<TreinoDTO> treinos) {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Document document = new Document(PageSize.A4, 36, 36, 36, 36);
             PdfWriter.getInstance(document, out);
@@ -96,7 +96,7 @@ public class ComprovativoAssinaturaPdfServiceImpl implements ComprovativoAssinat
                     table.addCell(cell);
                 }
 
-                for (RegistoTreinoDTO t : treinos) {
+                for (TreinoDTO t : treinos) {
                     PdfPCell cData = new PdfPCell(new Phrase(String.valueOf(t.getData()), valueFont));
                     cData.setPadding(5);
                     table.addCell(cData);

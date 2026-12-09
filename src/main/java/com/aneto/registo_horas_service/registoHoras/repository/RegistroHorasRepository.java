@@ -25,13 +25,6 @@ public interface RegistroHorasRepository extends JpaRepository<RegistosHoras, Lo
             @Param("projectName") String projectName
     );
 
-    // 4. Nativa: Injetada do YAML (monthly-summary-by-user)
-    @Query(
-            value = "${app.queries.monthly-summary-by-user}",
-            nativeQuery = true
-    )
-    List<MonthlySummary> findMonthlySummaryByUsername(@Param("username") String username);
-
     // Métodos Spring Data JPA (Mantidos)
     List<RegistosHoras> findByUserName(String estagiarioUsername);
 
