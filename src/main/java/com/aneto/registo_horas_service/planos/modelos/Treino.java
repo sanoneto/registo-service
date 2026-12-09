@@ -16,7 +16,7 @@ import java.time.LocalDate;
 @Builder
 @Table(name = "registo_treino", schema = "REGISTOS")
 @JsonIgnoreProperties({"planoPagamento"})
-public class RegistoTreino {
+public class Treino {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

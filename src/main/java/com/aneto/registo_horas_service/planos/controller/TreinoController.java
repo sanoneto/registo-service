@@ -1,11 +1,10 @@
 package com.aneto.registo_horas_service.planos.controller;
 
-
 import com.aneto.registo_horas_service.planos.dto.ComplexTrainingSaveDTO;
-import com.aneto.registo_horas_service.planos.dto.RegistoTreinoDTO;
-import com.aneto.registo_horas_service.planos.mapper.RegistoTreinoMapper;
-import com.aneto.registo_horas_service.planos.modelos.RegistoTreino;
-import com.aneto.registo_horas_service.planos.service.Impl.RegistroTreinoServiceImpl;
+import com.aneto.registo_horas_service.planos.dto.TreinoDTO;
+import com.aneto.registo_horas_service.planos.mapper.TreinoMapper;
+import com.aneto.registo_horas_service.planos.modelos.Treino;
+import com.aneto.registo_horas_service.planos.service.Impl.TreinoServiceImpl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -24,10 +23,10 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/registros-treino")
 @RequiredArgsConstructor
 @Slf4j
-public class RegistoTreinoController {
+public class TreinoController {
 
-    private final RegistroTreinoServiceImpl service;
-    private final RegistoTreinoMapper mapper;
+    private final TreinoServiceImpl service;
+    private final TreinoMapper mapper;
 
     @PostMapping("/save-complex")
     public ResponseEntity<String> saveComplex(@RequestBody ComplexTrainingSaveDTO dto) {
@@ -36,7 +35,7 @@ public class RegistoTreinoController {
     }
 
     @PostMapping("/plano/{planoId}/enviar-comprovativo")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PERSONAL_TRAINER', 'GINASIO')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PERSONAL_TRAINER', 'GINASIO', 'ESPECIALISTA', 'ESTAGIARIO')")
     public ResponseEntity<String> enviarComprovativoAssinaturas(@PathVariable("planoId") Long planoId) {
         log.info("Pedido manual de envio de comprovativo PDF para o plano ID: {}", planoId);
         service.reenviarComprovativoAssinaturas(planoId);
@@ -44,14 +43,14 @@ public class RegistoTreinoController {
     }
 
     @PostMapping("/salvar-lista")
-    public ResponseEntity<Page<RegistoTreinoDTO>> salvarLista(
-            @RequestBody List<RegistoTreino> registros,
+    public ResponseEntity<Page<TreinoDTO>> salvarLista(
+            @RequestBody List<Treino> registros,
             @PageableDefault(sort = "id", direction = Sort.Direction.ASC, size = 10) Pageable paginacao) {
 
-        List<RegistoTreino> salvos = service.salvarLista(registros);
+        List<Treino> salvos = service.salvarLista(registros);
 
-        List<RegistoTreinoDTO> dtos = salvos.stream()
-                .map(mapper::toRegistoTreinoDTO)
+        List<TreinoDTO> dtos = salvos.stream()
+                .map(mapper::toTreinoDTO)
                 .collect(Collectors.toList());
 
         int start = (int) paginacao.getOffset();
@@ -61,7 +60,7 @@ public class RegistoTreinoController {
             return ResponseEntity.ok(new PageImpl<>(List.of(), paginacao, dtos.size()));
         }
 
-        Page<RegistoTreinoDTO> pagina = new PageImpl<>(
+        Page<TreinoDTO> pagina = new PageImpl<>(
                 dtos.subList(start, end),
                 paginacao,
                 dtos.size()
@@ -71,12 +70,12 @@ public class RegistoTreinoController {
     }
 
     @GetMapping("/todos")
-    public ResponseEntity<Page<RegistoTreinoDTO>> listarTodos(
+    public ResponseEntity<Page<TreinoDTO>> listarTodos(
             @RequestParam(required = false, defaultValue = "") String termo,
             @PageableDefault(sort = "data", direction = Sort.Direction.DESC, size = 1000) Pageable paginacao) {
 
-        Page<RegistoTreinoDTO> pagina = service.listarTodosPaginado(termo, paginacao)
-                .map(mapper::toRegistoTreinoDTO);
+        Page<TreinoDTO> pagina = service.listarTodosPaginado(termo, paginacao)
+                .map(mapper::toTreinoDTO);
         log.info("Registos de treino listados: {}", pagina.getContent());
         return ResponseEntity.ok(pagina);
     }
