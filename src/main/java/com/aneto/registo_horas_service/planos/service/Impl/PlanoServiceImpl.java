@@ -1,6 +1,5 @@
 package com.aneto.registo_horas_service.planos.service.Impl;
 
-
 import com.aneto.registo_horas_service.planos.dto.request.PlanoRequestDTO;
 import com.aneto.registo_horas_service.planos.dto.response.PlanoResponseDTO;
 import com.aneto.registo_horas_service.planos.enums.EstadoPedido;
@@ -31,6 +30,7 @@ import java.util.stream.Collectors;
 public class PlanoServiceImpl implements PlanoService {
     private static final Logger log = LoggerFactory.getLogger(PlanoServiceImpl.class);
     private static final int DIAS_AVISO_EXPIRACAO = 5;
+    private static final String UUID_REGEX = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
 
     private final PlanoRepository repository;
     private final PlanoMapper mapper;
@@ -137,9 +137,26 @@ public class PlanoServiceImpl implements PlanoService {
                     ? repository.findForEspecialista(usernameLogado, estadoPlano, nomeFiltro, pageable)
                     : repository.findForEspecialista(usernameLogado, nomeFiltro, pageable);
         } else {
-            entidadePage = temEstado
-                    ? repository.findForEstagiario(usernameLogado, estadoPlano, pageable)
-                    : repository.findForEstagiario(usernameLogado, pageable);
+            String logadoTrimmed = (usernameLogado != null && !usernameLogado.isBlank()) ? usernameLogado.trim() : null;
+            boolean logadoEhUuid = logadoTrimmed != null && logadoTrimmed.matches(UUID_REGEX);
+
+            String alunoTempIdFiltro = logadoEhUuid ? logadoTrimmed : null;
+            String nomeAlunoFiltro = null;
+
+            if (temNome && !nomeFiltro.matches(UUID_REGEX)) {
+                nomeAlunoFiltro = nomeFiltro;
+            } else if (!logadoEhUuid && logadoTrimmed != null) {
+                nomeAlunoFiltro = logadoTrimmed;
+                if (alunoTempIdFiltro == null) {
+                    alunoTempIdFiltro = resolveUserPublicIdByUsername(nomeAlunoFiltro).orElse(null);
+                }
+            }
+
+            if (logadoEhUuid && nomeAlunoFiltro == null) {
+                nomeAlunoFiltro = resolveUsernameByPublicId(alunoTempIdFiltro).orElse(null);
+            }
+
+            entidadePage = repository.findForAluno(nomeAlunoFiltro, alunoTempIdFiltro, estadoPlano, pageable);
         }
 
         List<PlanoResponseDTO> dtoList = entidadePage.getContent()
@@ -180,6 +197,27 @@ public class PlanoServiceImpl implements PlanoService {
             return val.isEmpty() ? Optional.empty() : Optional.of(val);
         } catch (Exception e) {
             log.warn("[resolveUserPublicIdByUsername] Erro ao consultar public_id para '{}': {}", username, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private Optional<String> resolveUsernameByPublicId(String publicId) {
+        if (publicId == null || publicId.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            List<?> rows = entityManager.createNativeQuery(
+                            "SELECT username FROM auth.tb_users WHERE CAST(public_id AS varchar) = :publicId LIMIT 1"
+                    )
+                    .setParameter("publicId", publicId.trim())
+                    .getResultList();
+            if (rows.isEmpty() || rows.get(0) == null) {
+                return Optional.empty();
+            }
+            String val = String.valueOf(rows.get(0)).trim();
+            return val.isEmpty() ? Optional.empty() : Optional.of(val);
+        } catch (Exception e) {
+            log.warn("[resolveUsernameByPublicId] Erro ao consultar username para '{}': {}", publicId, e.getMessage());
             return Optional.empty();
         }
     }
