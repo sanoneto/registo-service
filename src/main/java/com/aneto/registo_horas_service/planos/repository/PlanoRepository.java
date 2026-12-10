@@ -90,4 +90,21 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
             "p.estadoPedido = com.aneto.registo_horas_service.planos.enums.EstadoPedido.FECHADO " +
             "WHERE p.alunoTempId = :alunoTempId AND p.estadoPlano = com.aneto.registo_horas_service.planos.enums.EstadoPlano.ATIVO")
     void inativarPlanosAtivosPorAlunoTempId(@Param("alunoTempId") String alunoTempId);
+
+
+    @Query("""
+    SELECT p FROM Plano p
+    WHERE (
+        (:nomeAluno IS NOT NULL AND :nomeAluno <> '' AND LOWER(p.nomeAluno) = LOWER(:nomeAluno))
+        OR
+        (:alunoTempId IS NOT NULL AND :alunoTempId <> '' AND p.alunoTempId = :alunoTempId)
+    )
+    AND (:estadoPlano IS NULL OR p.estadoPlano = :estadoPlano)
+    """)
+    Page<Plano> findForAluno(
+            @Param("nomeAluno") String nomeAluno,
+            @Param("alunoTempId") String alunoTempId,
+            @Param("estadoPlano") EstadoPlano estadoPlano,
+            Pageable pageable
+    );
 }
