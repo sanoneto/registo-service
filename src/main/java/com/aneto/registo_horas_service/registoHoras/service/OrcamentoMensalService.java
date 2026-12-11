@@ -85,7 +85,6 @@ public class OrcamentoMensalService {
         OrcamentoMensalEntity saved = repository.save(entity);
         return toSnapshotPayload(saved);
     }
-
     private Map<String, Object> buildNormalizedSnapshot(
             UUID userPublicId,
             String mesReferencia,
@@ -93,23 +92,30 @@ public class OrcamentoMensalService {
             Instant clientUpdatedAt,
             Map<String, Object> source
     ) {
-        List<?> receitas = source.get("receitas") instanceof List<?> list
-                ? list
-                : Collections.emptyList();
-        List<?> despesas = source.get("despesas") instanceof List<?> list
-                ? list
-                : Collections.emptyList();
-        Object metaPoupanca = source.get("metaPoupanca") != null
-                ? source.get("metaPoupanca")
-                : 0;
-
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("schemaVersion", schemaVersion);
         snapshot.put("userKey", userPublicId.toString());
         snapshot.put("mesReferencia", mesReferencia);
-        snapshot.put("receitas", receitas);
-        snapshot.put("despesas", despesas);
-        snapshot.put("metaPoupanca", metaPoupanca);
+        snapshot.put("monthKey", mesReferencia);
+
+        snapshot.put("currency", source.getOrDefault("currency", "EUR"));
+        snapshot.put("eurToGbpRate", source.getOrDefault("eurToGbpRate", 0.85));
+
+        snapshot.put("incomes", source.get("incomes") instanceof List<?> list ? list : Collections.emptyList());
+        snapshot.put("mealAllowance", source.get("mealAllowance") instanceof Map<?, ?> map ? map : Collections.emptyMap());
+        snapshot.put("savings", source.get("savings") instanceof List<?> list ? list : Collections.emptyList());
+        snapshot.put("fixedExpenses", source.get("fixedExpenses") instanceof List<?> list ? list : Collections.emptyList());
+        snapshot.put("variableExpenses", source.get("variableExpenses") instanceof List<?> list ? list : Collections.emptyList());
+
+        if (source.containsKey("receitas")) {
+            snapshot.put("receitas", source.get("receitas"));
+        }
+        if (source.containsKey("despesas")) {
+            snapshot.put("despesas", source.get("despesas"));
+        }
+        if (source.containsKey("metaPoupanca")) {
+            snapshot.put("metaPoupanca", source.get("metaPoupanca"));
+        }
 
         if (source.get("uiState") instanceof Map<?, ?> uiStateMap) {
             Map<String, Object> safeUiState = new LinkedHashMap<>();
@@ -125,6 +131,7 @@ public class OrcamentoMensalService {
         snapshot.put("syncStatus", "synced");
         return snapshot;
     }
+
 
     private Map<String, Object> toSnapshotPayload(OrcamentoMensalEntity entity) {
         Map<String, Object> result = new LinkedHashMap<>();
