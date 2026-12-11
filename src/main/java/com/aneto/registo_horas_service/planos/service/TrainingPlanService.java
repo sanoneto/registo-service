@@ -21,6 +21,8 @@ public interface TrainingPlanService {
     TrainingPlanResponse getOrGeneratePlan(UserProfileRequest request, String username, String planId);
 
     void updatePlan(TrainingPlanResponse plan, String username, String planId);
+    PlanoResponseDTO createReviewedPlan(TrainingPlanResponse plan, String reviewer);
+    void publishReviewedPlan(TrainingPlanResponse plan, String reviewer, String planId);
 
 
     void saveProgressLogs(List<TrainingExercise> logs, String username, String planId);
@@ -29,9 +31,8 @@ public interface TrainingPlanService {
 
     void associarPlanoAConta(String planId, String novoUsername);
 
-    boolean isPedidoDeGeracaoCompleto(UserProfileRequest request);
 
-    PlanoResponseDTO iniciarGeracaoAssincrona(UserProfileRequest request, String username, String planId);
+    PlanoResponseDTO iniciarGeracaoAssincrona(UserProfileRequest request, String username, String planId, String specialist);
 
     PlanoStatusResponse getStatusDoPlano(String planId);
 }

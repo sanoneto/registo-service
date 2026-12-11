@@ -63,6 +63,14 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(body, HttpStatus.INTERNAL_SERVER_ERROR);
     }
     // Captura erros de argumentos inválidos enviados pelo cliente
+    @ExceptionHandler(com.aneto.registo_horas_service.planos.exception.ClinicalReviewRequiredException.class)
+    public ResponseEntity<Map<String, String>> handleClinicalReviewRequired(
+            com.aneto.registo_horas_service.planos.exception.ClinicalReviewRequiredException e) {
+        return ResponseEntity.unprocessableEntity().body(Map.of(
+                "code", "CLINICAL_REVIEW_REQUIRED",
+                "message", e.getMessage()));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgumentException(IllegalArgumentException e) {
         log.error("Argumento inválido: {}", e.getMessage());

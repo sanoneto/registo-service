@@ -4,6 +4,7 @@ import com.aneto.registo_horas_service.planos.dto.*;
 import com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest;
 import com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse;
 import com.aneto.registo_horas_service.planos.service.ExerciseVideoService;
+import com.aneto.registo_horas_service.planos.service.ClinicalEligibilityService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +21,6 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.aneto.registo_horas_service.planos.modelos.TrainingRuleConstants.FALLBACK_DICTIONARY;
 import static com.aneto.registo_horas_service.planos.modelos.TrainingUtils.*;
 
 @Component
@@ -33,25 +33,15 @@ public class Training {
     private final ExerciseVideoService exerciseVideoService;
     private final TrainingValidator trainingValidator;
     private final TrainingPromptBuilder promptBuilder;
-    private final ClinicalPromptBuilder clinicalPromptBuilder;
+    private final ClinicalEligibilityService clinicalEligibilityService;
 
     private static final int MAX_RETRIES = 5;
 
-    private static final List<String> DESVIOS_CLINICOS_KEYWORDS = List.of(
-            "anteversão", "anteversao",
-            "protração", "protracao",
-            "assimetria",
-            "hiperextensão", "hiperextensao",
-            "défice", "defice",
-            "sequestrado",
-            "compressão", "compressao"
-    );
-
     public TrainingPlanResponse generateTrainingPlan(UserProfileRequest userRequest, List<String> exerciciosDoS3, int weekNumber) {
 
-        boolean ehClinico = isPlanoClinico(userRequest);
+        clinicalEligibilityService.requireAutomaticEligibility(userRequest);
 
-        log.info("[TrainingPlan] Início da geração. Semana: {} | Modo Clínico Ativo? {}", weekNumber, ehClinico);
+        log.info("[TrainingPlan] Início da geração. Semana: {}", weekNumber);
 
         String genderText = (userRequest.getGender() != null) ? userRequest.getGender().name() : "MALE";
         String bodyTypeText = (userRequest.getBodyType() != null) ? userRequest.getBodyType().name() : "ECTOMORPH";
@@ -80,9 +70,7 @@ public class Training {
 
         boolean isGluteFocus = isFocoGluteo(userRequest.getObjective());
 
-        String userPrompt = ehClinico
-                ? clinicalPromptBuilder.buildClinicalPrompt(userRequest, macros, exerciciosDoS3, volumeIdeal)
-                : promptBuilder.buildUserPrompt(
+        String userPrompt = promptBuilder.buildUserPrompt(
                 userRequest, weekNumber, isDeloadWeek, volumeIdeal, totalMinutos,
                 pathologyText, pathologyEspecifica, macros, exerciseDictionary,
                 exerciseDictionaryComSub, exerciciosDoS3,
@@ -92,17 +80,18 @@ public class Training {
         TrainingPlanResponse resultado = executeGeneration(
                 userPrompt, totalMinutos, exerciseDictionary,
                 pathologyText, exerciciosDoS3, pathologyEspecifica,
-                userRequest.getWeightKg(), isGluteFocus, userRequest, ehClinico
+                userRequest.getWeightKg(), isDeloadWeek, userRequest
         );
 
         resultado.setSummary(garantirFechoMotivacional(resultado.getSummary(), userRequest, isDeloadWeek, weekNumber));
+        resultado.setReviewRequiredForEdits(false);
         return resultado;
     }
 
     private TrainingPlanResponse executeGeneration(
             String prompt, int totalMinutos, Map<String, List<String>> exerciseDictionary,
             String pathologyText, List<String> exerciciosAnteriores, boolean pathologyEspecifica,
-            Double weightKg, boolean aplicaFocoGluteoExtremo, UserProfileRequest userRequest, boolean ehClinico) {
+            Double weightKg, boolean isDeloadWeek, UserProfileRequest userRequest) {
 
         Set<String> validNames = flattenDictionary(exerciseDictionary);
         Set<String> nomesAnteriores = (exerciciosAnteriores == null ? List.<String>of() : exerciciosAnteriores).stream()
@@ -126,7 +115,7 @@ public class Training {
                 Prompt promptComJsonMode = new Prompt(new UserMessage(promptFinal), jsonModeOptions);
 
                 ChatResponse chatResponse = chatModel.call(promptComJsonMode);
-                log.debug("[chatResponse]: {}", chatResponse);
+
 
                 String cleanedJson = cleanMarkdown(chatResponse.getResult().getOutput().getContent());
                 TrainingPlanResponse response = objectMapper.readValue(cleanedJson, TrainingPlanResponse.class);
@@ -144,36 +133,15 @@ public class Training {
                         nomesUsadosNestaTentativa
                 );
 
-                List<ClinicalDay> updatedClinicalPlan = enriquecerListaDeDias(
-                        response.getClinicalPlan(),
-                        ClinicalDay::getDay,
-                        ClinicalDay::getExercises,
-                        ClinicalDay::new,
-                        validNames,
-                        pathologyText,
-                        exerciseDictionary,
-                        weightKg,
-                        totalMinutos,
-                        nomesUsadosNestaTentativa
-                );
-
-                int diasEsperados = ehClinico
-                        ? ClinicalPromptBuilder.numeroDias(userRequest.getFrequencyPerWeek())
-                        : userRequest.getFrequencyPerWeek();
-                trainingValidator.validarPlanoGerado(updatedPlan, updatedClinicalPlan, diasEsperados,
-                        ehClinico, aplicaFocoGluteoExtremo, userRequest.getMedicalReportText(),
-                        userRequest.getReportVisbobyText());
+                trainingValidator.validateForPublication(updatedPlan, userRequest, isDeloadWeek, false, exerciseDictionary);
 
                 return TrainingPlanResponse.builder()
                         .isExistingPlan(false)
                         .userProfile(userRequest)
-                        .summary(response.getSummary())
+                        .summary("Plano de exercício para o objetivo selecionado.")
                         .plan(updatedPlan)
-                        .clinicalPlan(updatedClinicalPlan)
-                        .primaryDiagnosis(response.getPrimaryDiagnosis())
-                        .primaryObjective(response.getPrimaryObjective())
-                        .validationStatus(response.getValidationStatus())
-                        .safetyDirectives(response.getSafetyDirectives())
+                        .primaryObjective(userRequest.getObjective())
+                        .validationStatus("VALIDACAO_TECNICA")
                         .dietPlan(response.getDietPlan())
                         .build();
 
@@ -249,13 +217,11 @@ public class Training {
     }
 
     private Map<String, List<String>> carregarDicionario() {
-        try {
-            Map<String, List<String>> dict = exerciseVideoService.getExerciseDictionary();
-            return (dict != null && !dict.isEmpty()) ? dict : FALLBACK_DICTIONARY;
-        } catch (Exception e) {
-            log.error("Erro ao carregar dicionário do servidor de vídeos. Utilizando fallback.", e);
-            return FALLBACK_DICTIONARY;
+        Map<String, List<String>> dict = exerciseVideoService.getExerciseDictionary();
+        if (dict == null || dict.isEmpty()) {
+            throw new IllegalStateException("Catálogo de exercícios indisponível.");
         }
+        return dict;
     }
 
     private Map<String, Map<String, List<String>>> carregarDicionarioComSubcategoria(Map<String, List<String>> fallback) {
@@ -265,31 +231,6 @@ public class Training {
         } catch (Exception e) {
             return envolverSemSubcategoria(fallback);
         }
-    }
-
-    public boolean isPlanoClinico(UserProfileRequest userRequest) {
-        if (userRequest == null) return false;
-
-        boolean temRelatorioMedico = userRequest.getMedicalReportText() != null
-                && !userRequest.getMedicalReportText().isBlank();
-
-        boolean temRelatorioVisbody = userRequest.getReportVisbobyText() != null
-                && !userRequest.getReportVisbobyText().isBlank();
-
-        boolean temPatologiaDeclarada = userRequest.getPathology() != null
-                && !userRequest.getPathology().isBlank()
-                && !userRequest.getPathology().equalsIgnoreCase("Nenhuma")
-                && !userRequest.getPathology().equalsIgnoreCase("Nenhuma limitação relatada");
-
-        return temRelatorioMedico
-                || temPatologiaDeclarada
-                || (temRelatorioVisbody && contemDesviosClinicos(userRequest.getReportVisbobyText()));
-    }
-
-    private boolean contemDesviosClinicos(String visbodyText) {
-        if (visbodyText == null || visbodyText.isBlank()) return false;
-        String lower = visbodyText.toLowerCase();
-        return DESVIOS_CLINICOS_KEYWORDS.stream().anyMatch(lower::contains);
     }
 
     private String sanitizarJsonDecimais(String text) {

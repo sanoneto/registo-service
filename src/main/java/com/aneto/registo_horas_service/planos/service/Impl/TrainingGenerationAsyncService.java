@@ -27,7 +27,7 @@ public class TrainingGenerationAsyncService {
 
     @Async("trainingTaskExecutor")
     public void gerarEGuardarPlano(UserProfileRequest request, String username, String planId, String key,
-                                   int weekNumber, boolean isDeloadWeek, List<String> exerciciosParaEvitar) {
+                                   int weekNumber, boolean isDeloadWeek, List<String> exerciciosParaEvitar, String specialist) {
         try {
             log.info("[gerarEGuardarPlano] INÍCIO (background) | username='{}' | planId='{}' | semana={}",
                     username, planId, weekNumber);
@@ -45,7 +45,7 @@ public class TrainingGenerationAsyncService {
 
             // 3. Atualiza estado na BD (só depois de o JSON estar gravado)
             planoRegistoHelper.upsert(username, request, key, planId, weekNumber, isDeloadWeek,
-                    EstadoPedido.PENDENTE, null);
+                    EstadoPedido.PENDENTE, null, specialist);
 
             log.info("[gerarEGuardarPlano] CONCLUÍDO com sucesso | username='{}' | planId='{}'", username, planId);
 
@@ -54,7 +54,7 @@ public class TrainingGenerationAsyncService {
                     username, planId, e);
             try {
                 planoRegistoHelper.upsert(username, request, key, planId, weekNumber, isDeloadWeek,
-                        EstadoPedido.ERRO, resumirErro(e));
+                        EstadoPedido.ERRO, resumirErro(e), specialist);
             } catch (Exception erroAoRegistar) {
                 log.error("[gerarEGuardarPlano] Falha ADICIONAL ao tentar registar o estado de erro | username='{}' | planId='{}'",
                         username, planId, erroAoRegistar);

@@ -41,6 +41,11 @@ public class TrainingPlanResponse implements Serializable {
     @JsonProperty("primaryObjective")
     private String primaryObjective;
 
+    private ClinicalReview clinicalReview;
+    private Boolean reviewRequiredForEdits;
+
+    public record ClinicalReview(String reviewer, java.time.Instant reviewedAt, String policyVersion) {}
+
     @JsonProperty("validationStatus")
     private String validationStatus;
 

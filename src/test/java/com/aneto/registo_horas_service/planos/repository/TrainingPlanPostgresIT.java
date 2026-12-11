@@ -1,0 +1,71 @@
+package com.aneto.registo_horas_service.planos.repository;
+
+import com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse;
+import com.aneto.registo_horas_service.planos.enums.EstadoPedido;
+import com.aneto.registo_horas_service.planos.enums.EstadoPlano;
+import com.aneto.registo_horas_service.planos.modelos.Plano;
+import com.aneto.registo_horas_service.planos.modelos.PlanoDados;
+import com.aneto.registo_horas_service.planos.service.Impl.PlanoDbStorage;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.hibernate.cfg.Configuration;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
+
+import java.time.Instant;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class TrainingPlanPostgresIT {
+    @Test
+    void exactOwnershipLookupAndReviewedJsonAreCompatibleWithLegacyStorage() throws Exception {
+        String url = System.getProperty("training.pg.url", "");
+        assertTrue(url.matches("jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/training_phase_one_test"),
+                "Serve um PostgreSQL descartável local com o nome training_phase_one_test.");
+        var mapper = new ObjectMapper().findAndRegisterModules();
+        String key = "planos/aluno/plan/legacy.json";
+        try (var sessions = new Configuration()
+                .addAnnotatedClass(Plano.class).addAnnotatedClass(PlanoDados.class)
+                .setProperty("hibernate.connection.url", url)
+                .setProperty("hibernate.connection.username", "training_test")
+                .setProperty("hibernate.connection.password", "training_local_test")
+                .setProperty("hibernate.hbm2ddl.create_namespaces", "true")
+                .setProperty("hibernate.hbm2ddl.auto", "create-drop")
+                .buildSessionFactory()) {
+            var legacy = mapper.readTree("""
+                    {"userProfile":{"studentName":"Aluno"},"summary":"Plano legado","plan":[]}
+                    """);
+            sessions.inTransaction(session -> {
+                var repositories = new JpaRepositoryFactory(session);
+                var plans = repositories.getRepository(PlanoRepository.class);
+                var contents = repositories.getRepository(PlanoDadosRepository.class);
+                var plan = new Plano();
+                plan.setNomeAluno("aluno");
+                plan.setEstadoPlano(EstadoPlano.ATIVO);
+                plan.setEstadoPedido(EstadoPedido.FINALIZADO);
+                plan.setLink(key);
+                plans.save(plan);
+                contents.save(new PlanoDados(key, legacy, null, "Aluno"));
+            });
+            sessions.inTransaction(session -> {
+                var repositories = new JpaRepositoryFactory(session);
+                var plans = repositories.getRepository(PlanoRepository.class);
+                assertTrue(plans.findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(
+                        "alu", EstadoPlano.ATIVO, EstadoPedido.FINALIZADO).isEmpty());
+                assertEquals(key, plans.findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(
+                        "aluno", EstadoPlano.ATIVO, EstadoPedido.FINALIZADO).orElseThrow().getLink());
+                var storage = new PlanoDbStorage(repositories.getRepository(PlanoDadosRepository.class), mapper);
+                var plan = storage.load(key).orElseThrow();
+                assertEquals("Plano legado", plan.getSummary());
+                assertNull(plan.getClinicalReview());
+                plan.setClinicalReview(new TrainingPlanResponse.ClinicalReview(
+                        "revisor", Instant.parse("2026-03-01T10:00:00Z"), "1"));
+                storage.save(key, plan);
+            });
+            sessions.inTransaction(session -> {
+                var repositories = new JpaRepositoryFactory(session);
+                var storage = new PlanoDbStorage(repositories.getRepository(PlanoDadosRepository.class), mapper);
+                assertEquals("revisor", storage.load(key).orElseThrow().getClinicalReview().reviewer());
+            });
+        }
+    }
+}

@@ -171,7 +171,7 @@ public class PlanoServiceImpl implements PlanoService {
     @Override
     @Transactional(readOnly = true)
     public Optional<PlanoResponseDTO> findAtivoAndConcluidoByUsername(String username) {
-        return repository.findByNomeAlunoContainingAndEstadoPlanoAndEstadoPedido(
+        return repository.findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(
                 username,
                 EstadoPlano.ATIVO,
                 EstadoPedido.FINALIZADO

@@ -1,0 +1,168 @@
+package com.aneto.registo_horas_service.planos.controller;
+
+import com.aneto.registo_horas_service.exception.GlobalExceptionHandler;
+import com.aneto.registo_horas_service.planos.dto.ClinicalScreening;
+import com.aneto.registo_horas_service.planos.dto.TrainingDay;
+import com.aneto.registo_horas_service.planos.dto.TrainingExercise;
+import com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest;
+import com.aneto.registo_horas_service.planos.dto.response.PlanoResponseDTO;
+import com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse;
+import com.aneto.registo_horas_service.planos.mapper.ExerciseHistoryMapper;
+import com.aneto.registo_horas_service.planos.modelos.Training;
+import com.aneto.registo_horas_service.planos.modelos.TrainingValidator;
+import com.aneto.registo_horas_service.planos.repository.ExerciseHistoryRepository;
+import com.aneto.registo_horas_service.planos.repository.GuideProgressRepository;
+import com.aneto.registo_horas_service.planos.repository.WorkoutSessionRepository;
+import com.aneto.registo_horas_service.planos.service.*;
+import com.aneto.registo_horas_service.planos.service.Impl.*;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static com.aneto.registo_horas_service.planos.dto.ClinicalScreening.FunctionalCapacity.INDEPENDENT;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
+
+class TrainingSafetyHttpIntegrationTest {
+    private static final UUID ID = UUID.fromString("12345678-1111-2222-3333-012345678901");
+    private static final String LINK = "planos/aluno/plan/legacy.json";
+    private final ObjectMapper json = new ObjectMapper();
+    private final PlanoService plans = mock(PlanoService.class);
+    private final PlanoStorage storage = mock(PlanoStorage.class);
+    private final Training ai = mock(Training.class);
+    private final TrainingGenerationAsyncService async = mock(TrainingGenerationAsyncService.class);
+    private MockMvc mvc;
+
+    @BeforeEach
+    void configureHttpAndRealPolicies() {
+        var catalog = mock(ExerciseVideoService.class);
+        when(catalog.getExerciseDictionary()).thenReturn(Map.of("PERNAS", List.of("Agachamento assistido")));
+        var service = new TrainingPlanServiceImpl(plans, mock(ExerciseHistoryMapper.class),
+                mock(ExerciseHistoryRepository.class), ai, new ProfileValidationService(),
+                new ClinicalEligibilityService(), new TrainingValidator(catalog), catalog, storage,
+                mock(PlanoRegistoHelper.class), async);
+        var controller = new TrainingController(service, plans, mock(GuideProgressRepository.class),
+                mock(WorkoutSessionRepository.class), new TrainingPlanAccessPolicy(plans));
+        mvc = standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
+        when(plans.getByPlanoById(ID)).thenReturn(PlanoResponseDTO.builder().id(ID.toString())
+                .especialista("revisor").contaAssociada(true).link(LINK).build());
+        authenticate("aluno", "ROLE_USER");
+    }
+
+    @AfterEach
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void invalidGenerationReturnsBadRequestInsteadOfReadingAnExistingPlan() throws Exception {
+        mvc.perform(post("/api/v1/training/plan").param("id", ID.toString())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(storage, async, ai);
+    }
+
+    @Test
+    void declaredLimitationReturnsReviewRequiredBeforeDispatch() throws Exception {
+        var profile = profile();
+        profile.setPathology("Lesão no joelho");
+        mvc.perform(post("/api/v1/training/plan").param("id", ID.toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("CLINICAL_REVIEW_REQUIRED"));
+        verifyNoInteractions(storage, async, ai);
+    }
+
+    @Test
+    void readsLegacyPlanWithoutApplyingNewProfileRequirements() throws Exception {
+        when(storage.load(LINK)).thenReturn(Optional.of(
+                TrainingPlanResponse.builder().summary("Plano legado").build()));
+        mvc.perform(post("/api/v1/training/plan").param("id", ID.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.summary").value("Plano legado"));
+        verifyNoInteractions(async, ai);
+    }
+
+    @Test
+    void replacingWithAnExerciseOutsideCatalogDoesNotWrite() throws Exception {
+        when(storage.load(LINK)).thenReturn(Optional.of(plan("Agachamento assistido")));
+        mvc.perform(put("/api/v1/training/plan").param("id", ID.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(plan("Fora do catálogo"))))
+                .andExpect(status().isBadRequest());
+        verify(storage, never()).save(anyString(), any());
+    }
+
+    @Test
+    void rejectsIntensityOutsideTheProfilesLimitOnEdit() throws Exception {
+        when(storage.load(LINK)).thenReturn(Optional.of(plan("Agachamento assistido")));
+        var submitted = plan("Agachamento assistido");
+        submitted.getPlan().getFirst().getExercises().getFirst().setRpe("8–9");
+        mvc.perform(put("/api/v1/training/plan").param("id", ID.toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(submitted)))
+                .andExpect(status().isBadRequest());
+        verify(storage, never()).save(anyString(), any());
+    }
+
+    @Test
+    void clientCannotReplaceReviewStatusOrDiagnosisThroughOrdinaryEdit() throws Exception {
+        when(storage.load(LINK)).thenReturn(Optional.of(plan("Agachamento assistido")));
+        var submitted = plan("Agachamento assistido");
+        submitted.setValidationStatus("APROVADO");
+        submitted.setPrimaryDiagnosis("Inventado");
+        mvc.perform(put("/api/v1/training/plan").param("id", ID.toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(submitted)))
+                .andExpect(status().isOk());
+        verify(storage).save(eq(LINK), argThat(saved -> saved.getPrimaryDiagnosis() == null
+                && saved.getClinicalReview() == null && "VALIDACAO_TECNICA".equals(saved.getValidationStatus())));
+    }
+
+    @Test
+    void onlyAssignedSpecialistCanPublishClinicalReview() throws Exception {
+        var auth = authenticate("outro", "ROLE_ESPECIALISTA");
+        var review = put("/api/v1/training/plan/{id}/clinical-review", ID)
+                .principal(auth).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(plan("Agachamento assistido")));
+        mvc.perform(review).andExpect(status().isForbidden());
+
+        var stored = plan("Agachamento assistido");
+        stored.getUserProfile().setPathology("Limitação declarada");
+        when(storage.load(LINK)).thenReturn(Optional.of(stored));
+        mvc.perform(put("/api/v1/training/plan/{id}/clinical-review", ID)
+                        .principal(authenticate("revisor", "ROLE_ESPECIALISTA"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(plan("Agachamento assistido"))))
+                .andExpect(status().isNoContent());
+        verify(storage).save(eq(LINK), argThat(saved -> "revisor".equals(saved.getClinicalReview().reviewer())));
+        verifyNoInteractions(ai);
+    }
+
+    private UsernamePasswordAuthenticationToken authenticate(String name, String role) {
+        var authentication = new UsernamePasswordAuthenticationToken(name, "", AuthorityUtils.createAuthorityList(role));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        return authentication;
+    }
+
+    private UserProfileRequest profile() {
+        return UserProfileRequest.builder().age(30).weightKg(70.0).heightCm(170.0).objective("Saúde")
+                .frequencyPerWeek(1).exerciseHistory("sedentary").durationPerSession("30 min")
+                .clinicalScreening(new ClinicalScreening(false, false, false, INDEPENDENT)).build();
+    }
+
+    private TrainingPlanResponse plan(String exercise) {
+        return TrainingPlanResponse.builder().userProfile(profile()).plan(List.of(new TrainingDay("A",
+                List.of(TrainingExercise.builder().name(exercise).sets("2").reps("12").rpe("5").build())))).build();
+    }
+}
