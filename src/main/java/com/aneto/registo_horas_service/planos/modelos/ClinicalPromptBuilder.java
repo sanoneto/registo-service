@@ -24,9 +24,17 @@ public class ClinicalPromptBuilder {
                 + " | Volume Exato: " + volumeIdeal + " exercícios/dia.";
     }
 
+    static int numeroDias(Integer frequencia) {
+        return frequencia == null || frequencia <= 0 ? 3 : Math.min(frequencia, 5);
+    }
+
     private String obterDiretrizPorFrequencia(int freqSemanal, int volumeIdeal, String durationText) {
         return switch (freqSemanal) {
-            case 1, 2 -> buildDiretrizTreino(
+            case 1 -> buildDiretrizTreino(
+                    List.of("Dia A - FULLBODY: Estabilidade Pélvica, Cadeia Posterior Controlada & Empurrar Horizontal"),
+                    durationText, volumeIdeal
+            );
+            case 2 -> buildDiretrizTreino(
                     List.of(
                             "Dia A - FULLBODY: Estabilidade Pélvica, Cadeia Posterior Controlada & Empurrar Horizontal",
                             "Dia B - FULLBODY: Estabilidade Escapular, Cadeia Anterior & Carregamento Anti-Cisalhamento"
@@ -131,8 +139,7 @@ public class ClinicalPromptBuilder {
         double weight = userRequest.getWeightKg() != null ? userRequest.getWeightKg() : 70.0;
         double height = userRequest.getHeightCm() != null ? userRequest.getHeightCm() : 170.0;
         int age = userRequest.getAge() != null ? userRequest.getAge() : 30;
-        int freq = userRequest.getFrequencyPerWeek() > 0 ? userRequest.getFrequencyPerWeek() : 3;
-        int diasAGerar = Math.min(freq, 5);
+        int diasAGerar = numeroDias(userRequest.getFrequencyPerWeek());
         String durationText = defaultIfEmpty(userRequest.getDurationPerSession(), "60 Minutos");
 
         String catalogoDinamico = carregarCatalogoDinamico();
@@ -285,7 +292,7 @@ public class ClinicalPromptBuilder {
                 .replace("{{AGE}}", String.valueOf(age))
                 .replace("{{WEIGHT}}", String.format(Locale.US, "%.1f", weight))
                 .replace("{{HEIGHT}}", String.format(Locale.US, "%.1f", height))
-                .replace("{{FREQ}}", String.valueOf(freq))
+                .replace("{{FREQ}}", String.valueOf(diasAGerar))
                 .replace("{{DIRETRIZ_TREINO}}", diretrizTreino)
                 .replace("{{MEDICAL_REPORT}}", medicalReport)
                 .replace("{{VISBODY_REPORT}}", visbodyReport)

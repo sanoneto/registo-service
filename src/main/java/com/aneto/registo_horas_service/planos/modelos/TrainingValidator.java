@@ -3,7 +3,7 @@ package com.aneto.registo_horas_service.planos.modelos;
 import com.aneto.registo_horas_service.planos.dto.PatologiaInferida;
 import com.aneto.registo_horas_service.planos.dto.TrainingDay;
 import com.aneto.registo_horas_service.planos.dto.TrainingExercise;
-import com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse;
+import com.aneto.registo_horas_service.planos.dto.ClinicalDay;
 import com.aneto.registo_horas_service.planos.service.ExerciseVideoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,8 +37,43 @@ public class TrainingValidator {
         return trimmed;
     }
 
-    public void validarSegurancaLombarEVisbody(TrainingPlanResponse response, String medicalReportText, String reportVisbodyText) {
-        if (response == null || response.getPlan() == null) return;
+    public void validarPlanoGerado(List<TrainingDay> plan, List<ClinicalDay> clinicalPlan,
+                                   int diasEsperados, boolean clinico, boolean focoGluteo,
+                                   String relatorioMedico, String relatorioVisbody) {
+        if (!clinico || !plan.isEmpty()) {
+            validarDias(plan, diasEsperados, false, focoGluteo, relatorioMedico, relatorioVisbody);
+        }
+        if (clinico || !clinicalPlan.isEmpty()) {
+            List<TrainingDay> diasClinicos = clinicalPlan.stream()
+                    .map(dia -> new TrainingDay(dia.getDay(), dia.getExercises()))
+                    .toList();
+            validarDias(diasClinicos, diasEsperados, true, focoGluteo, relatorioMedico, relatorioVisbody);
+        }
+    }
+
+    private void validarDias(List<TrainingDay> dias, int diasEsperados, boolean clinico,
+                             boolean focoGluteo, String relatorioMedico, String relatorioVisbody) {
+        if (diasEsperados < 1 || dias.size() != diasEsperados) {
+            throw new IllegalArgumentException("O plano deve conter exatamente " + diasEsperados + " dias.");
+        }
+
+        Set<String> nomes = new HashSet<>();
+        for (TrainingDay dia : dias) {
+            if (dia.getDay() == null || dia.getDay().isBlank() ||
+                    !nomes.add(dia.getDay().strip().toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("Cada dia deve ter um nome distinto.");
+            }
+            if (dia.getExercises().isEmpty()) {
+                throw new IllegalArgumentException("O dia " + dia.getDay() + " deve conter exercícios.");
+            }
+        }
+
+        validarSequenciaDias(dias, focoGluteo, clinico && diasEsperados == 2);
+        validarSegurancaLombarEVisbody(dias, relatorioMedico, relatorioVisbody);
+        validarProporcaoUpperVisbody(dias, relatorioVisbody);
+    }
+
+    private void validarSegurancaLombarEVisbody(List<TrainingDay> plan, String medicalReportText, String reportVisbodyText) {
 
         String medicoLower = medicalReportText != null ? medicalReportText.toLowerCase() : "";
         String visbodyLower = reportVisbodyText != null ? reportVisbodyText.toLowerCase() : "";
@@ -53,7 +88,7 @@ public class TrainingValidator {
 
         if (!temLesaoLombar) return;
 
-        for (TrainingDay day : response.getPlan()) {
+        for (TrainingDay day : plan) {
             if (day.getExercises() == null) continue;
             for (TrainingExercise ex : day.getExercises()) {
                 if (ex.getName() == null) continue;
@@ -93,12 +128,13 @@ public class TrainingValidator {
                 .build();
     }
 
-    public void validarSequenciaDias(List<TrainingDay> plan, boolean aplicaFocoGluteoExtremo) {
-        if (plan == null) return;
+    private void validarSequenciaDias(List<TrainingDay> plan, boolean aplicaFocoGluteoExtremo,
+                                      boolean permiteFullbodyConsecutivo) {
         String categoriaAnterior = null;
         for (TrainingDay day : plan) {
             String categoriaAtual = extrairCategoriaDia(day.getDay());
-            boolean repeticaoPermitida = aplicaFocoGluteoExtremo && "LEGS".equalsIgnoreCase(categoriaAtual);
+            boolean repeticaoPermitida = (aplicaFocoGluteoExtremo && "LEGS".equalsIgnoreCase(categoriaAtual))
+                    || (permiteFullbodyConsecutivo && "FULLBODY".equalsIgnoreCase(categoriaAtual));
             if (categoriaAtual != null && categoriaAtual.equalsIgnoreCase(categoriaAnterior) && !repeticaoPermitida) {
                 throw new RuntimeException("Repetição de categoria em dias consecutivos: \"" + categoriaAtual + "\" (dia \"" + day.getDay() + "\").");
             }
@@ -114,8 +150,8 @@ public class TrainingValidator {
         return dayLabel.substring(idxTraco + 1, idxDoisPontos).trim();
     }
 
-    public void validarProporcaoUpperVisbody(TrainingPlanResponse response, String reportVisbodyText) {
-        if (response == null || response.getPlan() == null || reportVisbodyText == null || reportVisbodyText.isBlank()) return;
+    private void validarProporcaoUpperVisbody(List<TrainingDay> plan, String reportVisbodyText) {
+        if (reportVisbodyText == null || reportVisbodyText.isBlank()) return;
 
         boolean temProtracaoOmbros = reportVisbodyText.toLowerCase().contains("protração")
                 || reportVisbodyText.toLowerCase().contains("enrolados")
@@ -123,7 +159,7 @@ public class TrainingValidator {
 
         if (!temProtracaoOmbros) return;
 
-        for (TrainingDay day : response.getPlan()) {
+        for (TrainingDay day : plan) {
             if (day.getDay() != null && day.getDay().toUpperCase().contains("UPPER")) {
                 long exPeito = day.getExercises().stream()
                         .filter(e -> e.getMuscleGroup() != null && e.getMuscleGroup().equalsIgnoreCase("Peito"))

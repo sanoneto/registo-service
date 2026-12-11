@@ -24,6 +24,15 @@ Microserviço de backend desenvolvido em **Java 21** e **Spring Boot 3.5**, foca
 
 ---
 
+## Publicação em produção do Guia de Treino
+
+- [ ] Confirmar que a ligação aponta para o PostgreSQL de produção e que a conta tem permissão para criar a tabela.
+- [ ] Antes de actualizar o backend, executar a [migração V3](src/main/resources/db/migration/V3__create_training_guide_progress.sql) e confirmar que a tabela `training_guide_progress` existe. O Flyway está desactivado na [configuração versionada](src/main/resources/application.yaml). Se a migração falhar, interromper a publicação.
+- [ ] Publicar o backend `registo-horas-service` e confirmar que arrancou.
+- [ ] Publicar o frontend da ProAct.
+- [ ] Marcar um exercício como concluído e abrir o Guia de Treino noutra janela com a mesma conta. Confirmar que a marcação aparece e removê-la no fim do teste.
+
+
 ## 🏗️ Configuração do Ambiente
 
 ### Pré-requisitos
