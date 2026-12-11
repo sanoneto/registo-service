@@ -1,5 +1,6 @@
 package com.aneto.registo_horas_service.planos.dto.request;
 
+import com.aneto.registo_horas_service.planos.dto.ClinicalScreening;
 import com.aneto.registo_horas_service.planos.enums.BodyType;
 import com.aneto.registo_horas_service.planos.enums.Gender;
 import com.fasterxml.jackson.annotation.JsonAlias;
@@ -33,6 +34,7 @@ public class UserProfileRequest {
     private Double weightKg;
     private String exerciseHistory;
     private String pathology;
+    private ClinicalScreening clinicalScreening;
 
     @NotNull(message = "A frequência deve ser informada")
     @Min(1) @Max(7)

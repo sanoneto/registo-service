@@ -18,6 +18,12 @@ public enum TrainingProtocol {
             "Supino inclinado com halteres, Leg Press 45, Rosca Direta, Tríceps Pulley, Remada Serrote",
             "Exercícios excessivamente instáveis que limitam a carga (ex: agachamento na bola)"
     ),
+    NASM_FORCA_MAXIMA(
+            "nasm_forca_maxima", "Força Máxima", "3-5 min", "1-5", "4-6", "2-0-X",
+            TargetRpe.FORCA_MAXIMA,
+            "Supino Reto, Remada na Máquina, Leg Press 45",
+            "Variantes instáveis ou sem domínio técnico"
+    ),
     NASM_POTENCIA(
             "nasm_potencia", "NASM OPT Fase 5: Potência Neuromuscular", "3-5 min", "1-5", "3-5", "X-0-X",
             TargetRpe.FORCA_POTENCIA,
@@ -94,40 +100,26 @@ public enum TrainingProtocol {
 
     public static TrainingProtocol fromId(String id) {
         if (id == null || id.isBlank()) return NASM_ESTABILIZACAO;
+        if ("f_st7".equalsIgnoreCase(id.strip())) return FST7_GLUTEOS_HIPERTROFIA;
+        id = id.strip();
         for (TrainingProtocol protocol : values()) {
             if (protocol.id.equalsIgnoreCase(id) || protocol.name().equalsIgnoreCase(id)) {
                 return protocol;
             }
         }
-        return NASM_ESTABILIZACAO;
+        throw new IllegalArgumentException("Protocolo de treino indisponível. Escolha um protocolo suportado.");
     }
 
     /**
      * Resolve o TargetRpe final considerando restrições clínicas, estado do aluno e objetivo.
      */
-    public TargetRpe resolveTargetRpe(boolean isSedentary, boolean isDeloadWeek, boolean temPatologiaOuVisbody, String objectiveText) {
+    public TargetRpe resolveTargetRpe(boolean isSedentary, boolean isDeloadWeek, boolean temPatologiaOuVisbody) {
         if (isSedentary) return TargetRpe.SEDENTARIO;
         if (isDeloadWeek) return TargetRpe.DELOAD;
 
         // Se houver patologia ativa ou correções críticas do VisBody, garante margem de segurança
         if (temPatologiaOuVisbody && (this == REABILITACAO_POSTURAL || this == NASM_ESTABILIZACAO)) {
             return TargetRpe.REABILITACAO_ARTICULAR;
-        }
-
-        if (objectiveText != null) {
-            String objLower = objectiveText.toLowerCase();
-            if (objLower.contains("potência") || objLower.contains("potencia")) {
-                return TargetRpe.FORCA_POTENCIA;
-            }
-            if (objLower.contains("força") || objLower.contains("forca")) {
-                return TargetRpe.FORCA_MAXIMA;
-            }
-            if (objLower.contains("fst-7") || objLower.contains("fst7")) {
-                return TargetRpe.HIPERTROFIA_METABOLICA;
-            }
-            if (objLower.contains("hipertrofia") || objLower.contains("glúteo") || objLower.contains("gluteo")) {
-                return TargetRpe.HIPERTROFIA;
-            }
         }
 
         return this.defaultRpe;

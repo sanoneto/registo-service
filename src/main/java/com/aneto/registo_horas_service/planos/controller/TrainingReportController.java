@@ -29,13 +29,16 @@ public class TrainingReportController {
     private final MedicalReportExtractionService medicalReportExtractionServiceImpl;
     private final MedicalReportExtractionService reportReportVisbodyServiceImpl;
     private final PdfService pdfService;
+    private final TrainingPlanAccessPolicy accessPolicy;
 
     @GetMapping("/plan/{planId}/pdf")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<byte[]> downloadClinicalPdf(
             @PathVariable String planId,
-            @RequestHeader(value = X_USER_ID, required = false) String username) {
+            @RequestHeader(value = X_USER_ID, required = false) String username,
+            org.springframework.security.core.Authentication authentication) {
 
+        accessPolicy.requirePlanAccess(planId, authentication);
         TrainingPlanResponse plan = null;
         PlanoStatusResponse status = trainingPlanService.getStatusDoPlano(planId);
 

@@ -34,26 +34,11 @@ public final class TrainingUtils {
         }
     }
 
-    public static String calcularDescansoCientifico(String objective, String cargaAtual) {
-        double peso = 0;
-        try {
-            peso = Double.parseDouble(cargaAtual.replaceAll("[^0-9.]", ""));
-        } catch (Exception ignored) {
-        }
-
-        if (objective.equalsIgnoreCase("Força")) return (peso > 80) ? "180" : "120";
-        if (objective.equalsIgnoreCase("Hipertrofia")) return (peso > 50) ? "90" : "60";
-        return "60";
-    }
-
-    public static String calcularDescansoDeload(TrainingProtocol protocol, String objective, String cargaAtual) {
-        String base = calcularDescansoCientifico(objective, cargaAtual);
-        try {
-            int segundosBase = Integer.parseInt(base.replaceAll("[^0-9]", ""));
-            return String.valueOf(segundosBase + 30);
-        } catch (Exception e) {
-            return "90";
-        }
+    public static String calcularDescansoDeload(TrainingProtocol protocol) {
+        String rest = protocol.getRest();
+        int lowerBound = Integer.parseInt(rest.split("[^0-9]", 2)[0]);
+        int seconds = rest.contains("min") ? lowerBound * 60 : lowerBound;
+        return (seconds + 30) + "s";
     }
 
     public static boolean isObjetivoCompativel(String objectiveText) {

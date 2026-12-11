@@ -42,15 +42,15 @@ public class PlanoRegistoHelper {
      */
     public PlanoResponseDTO upsert(String username, UserProfileRequest request, String key, String planId,
                                    int semanaCiclo, boolean isDeload, EstadoPedido estadoPedido,
-                                   String erroMensagem) {
+                                   String erroMensagem, String specialist) {
 
         boolean isAlunoSemConta = request.getAlunoTempId() != null && !request.getAlunoTempId().isBlank();
 
         if (planId == null || planId.isEmpty()) {
             boolean temNomeAluno = request.getStudentName() != null && !request.getStudentName().isBlank();
             String nomeNoPlano = temNomeAluno ? request.getStudentName() : username;
-            String especialista = temNomeAluno ? username : "Sem Especialista";
-            String recommended = temNomeAluno ? request.getRecommended() : username;
+            String especialista = specialist == null ? "Sem Especialista" : specialist;
+            String recommended = isAlunoSemConta ? request.getRecommended() : username;
 
             PlanoRequestDTO dto = PlanoRequestDTO.builder()
                     .nomeAluno(nomeNoPlano)
@@ -74,8 +74,7 @@ public class PlanoRegistoHelper {
             throw new RuntimeException("Plano não encontrado para o ID: " + planId);
         }
 
-        boolean temNomeAluno = request.getStudentName() != null && !request.getStudentName().isBlank();
-        String especialistaAtualizado = temNomeAluno ? username : "Sem Especialista";
+        String especialistaAtualizado = planoExistente.getEspecialista();
 
         PlanoRequestDTO dto = PlanoRequestDTO.builder()
                 .nomeAluno(planoExistente.getNomeAluno())

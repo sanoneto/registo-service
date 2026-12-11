@@ -196,10 +196,8 @@ public class ClinicalPromptBuilder {
             {
               "isExistingPlan": false,
               "clientName": "{{STUDENT_NAME}}",
-              "primaryDiagnosis": "<Diagnóstico clínico extraído estritamente do Relatório Médico ou avaliação funcional>",
               "primaryObjective": "<Objetivo principal de reabilitação, estabilidade e recomposição corporal>",
-              "clinicalSummary": "<Síntese clínica detalhada cruzando o Relatório Médico com a bioimpedância e desvios posturais do Visbody>",
-              "validationStatus": "REQUIERE_VALIDACAO_MEDICA",
+              "clinicalSummary": "<Resumo das limitações confirmadas por um profissional>",
               "biomechanicalGuidelines": [
                 "<Diretriz Biomecânica 1: Controlo articular/vertebral específico para as patologias do utente>",
                 "<Diretriz Biomecânica 2: Proteção neural/discal e amplitude segura>",

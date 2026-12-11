@@ -1,6 +1,8 @@
 package com.aneto.registo_horas_service.planos.controller;
 
 import com.aneto.registo_horas_service.planos.dto.Snapshot;
+import com.aneto.registo_horas_service.planos.enums.TrainingProtocol;
+import org.springframework.security.access.AccessDeniedException;
 import com.aneto.registo_horas_service.planos.dto.TrainingExercise;
 import com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest;
 import com.aneto.registo_horas_service.planos.dto.response.ExerciseHistoryResponse;
@@ -21,6 +23,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -37,22 +40,35 @@ public class TrainingController {
     private final PlanoService planoService;
     private final GuideProgressRepository guideProgressRepository;
     private final WorkoutSessionRepository workoutSessionRepository;
+    private final TrainingPlanAccessPolicy accessPolicy;
 
     @PostMapping("/plan")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or (hasRole('ESTAGIARIO') or hasRole('USER') and #username == authentication.name)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or (hasRole('ESTAGIARIO') or hasRole('USER') and (#username == null or #username == authentication.name))")
     public ResponseEntity<?> generatePlan(
             @RequestBody(required = false) UserProfileRequest request,
-            @RequestHeader(X_USER_ID) String username,
+            @RequestHeader(value = X_USER_ID, required = false) String username,
             @RequestParam(value = "id", required = false) String planId) {
 
         long inicio = System.currentTimeMillis();
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        log.info("[generatePlan] ENTRADA | header {}='{}' | auth.name='{}' | roles={} | planId='{}' | body presente? {}",
-                X_USER_ID, username,
-                auth != null ? auth.getName() : null,
-                auth != null ? auth.getAuthorities() : null,
-                planId,
-                request != null);
+        accessPolicy.requirePlanAccess(planId, auth);
+        if (username == null || !accessPolicy.canManagePlans(auth)) username = auth.getName();
+        if (request != null && request.getStudentUsername() != null
+                && !request.getStudentUsername().isBlank()
+                && !request.getStudentUsername().equals(auth.getName()) && !accessPolicy.canManagePlans(auth)) {
+            throw new AccessDeniedException("Não pode prescrever para outro aluno.");
+        }
+
+        if (request != null && !accessPolicy.canManagePlans(auth)) {
+            request.setStudentUsername(auth.getName());
+        }
+        if (request != null && planId != null && !planId.isBlank()
+                && request.getStudentUsername() != null && !request.getStudentUsername().isBlank()) {
+            PlanoResponseDTO stored = planoService.getByPlanoById(UUID.fromString(planId));
+            if (!stored.isContaAssociada() || !accessPolicy.ownsPlan(stored, request.getStudentUsername())) {
+                throw new IllegalArgumentException("Use a associação de conta para alterar o praticante deste plano.");
+            }
+        }
 
         boolean temAlunoComConta = request != null
                 && request.getStudentUsername() != null
@@ -79,9 +95,7 @@ public class TrainingController {
             }
         }
 
-        boolean pedidoDeGeracaoCompleto = request != null && trainingPlanService.isPedidoDeGeracaoCompleto(request);
-
-        if (!pedidoDeGeracaoCompleto) {
+        if (request == null) {
             TrainingPlanResponse response = trainingPlanService.getOrGeneratePlan(request, username, planId);
             log.info("[generatePlan] RESULTADO | response {} | {} ms",
                     response == null ? "NULL" : "OK", System.currentTimeMillis() - inicio);
@@ -91,7 +105,8 @@ public class TrainingController {
             return ResponseEntity.ok(response);
         }
 
-        PlanoResponseDTO planoIniciado = trainingPlanService.iniciarGeracaoAssincrona(request, username, planId);
+        PlanoResponseDTO planoIniciado = trainingPlanService.iniciarGeracaoAssincrona(request, username, planId,
+                accessPolicy.hasRole(auth, "ESPECIALISTA") ? auth.getName() : null);
         log.info("[generatePlan] Geração assíncrona iniciada | planId='{}' | {} ms",
                 planoIniciado.getId(), System.currentTimeMillis() - inicio);
         return ResponseEntity.accepted().body(planoIniciado);
@@ -99,7 +114,8 @@ public class TrainingController {
 
     @GetMapping("/plan/{planId}/status")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<PlanoStatusResponse> getPlanStatus(@PathVariable String planId) {
+    public ResponseEntity<PlanoStatusResponse> getPlanStatus(@PathVariable String planId, Authentication authentication) {
+        accessPolicy.requirePlanAccess(planId, authentication);
         PlanoStatusResponse status = trainingPlanService.getStatusDoPlano(planId);
         if (status == null) {
             return ResponseEntity.notFound().build();
@@ -108,14 +124,58 @@ public class TrainingController {
     }
 
     @PutMapping("/plan")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or (hasRole('ESTAGIARIO') or hasRole('USER') and #username == authentication.name)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or (hasRole('ESTAGIARIO') or hasRole('USER') and (#username == null or #username == authentication.name))")
     public ResponseEntity<?> updatePlan(
             @RequestBody TrainingPlanResponse plan,
-            @RequestHeader(X_USER_ID) String username,
+            @RequestHeader(value = X_USER_ID, required = false) String username,
             @RequestParam(value = "id", required = false) String planId) {
 
-        trainingPlanService.updatePlan(plan, username, planId);
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        accessPolicy.requirePlanAccess(planId, auth);
+        trainingPlanService.updatePlan(plan, auth.getName(), planId);
         return ResponseEntity.ok(Map.of("message", "Plano atualizado com sucesso"));
+    }
+
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    ResponseEntity<Map<String, String>> invalidRequest() {
+        return ResponseEntity.badRequest().body(Map.of("message", "O pedido contém campos com um formato inválido."));
+    }
+
+    @ExceptionHandler({java.util.NoSuchElementException.class, jakarta.persistence.EntityNotFoundException.class})
+    ResponseEntity<Void> planNotFound() {
+        return ResponseEntity.notFound().build();
+    }
+
+    @GetMapping("/protocols")
+    @PreAuthorize("isAuthenticated()")
+    public List<ProtocolOption> getProtocols() {
+        return Arrays.stream(TrainingProtocol.values())
+                .map(protocol -> new ProtocolOption(protocol.getId(), protocol.getLabel()))
+                .toList();
+    }
+
+    public record ProtocolOption(String id, String label) {}
+
+    @PostMapping("/plan/clinical-review")
+    @PreAuthorize("hasRole('ESPECIALISTA')")
+    public ResponseEntity<PlanoResponseDTO> createReviewedPlan(
+            @RequestBody TrainingPlanResponse plan, Authentication authentication) {
+        accessPolicy.requireSpecialist(authentication);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(trainingPlanService.createReviewedPlan(plan, authentication.getName()));
+    }
+
+    @PutMapping("/plan/{planId}/clinical-review")
+    @PreAuthorize("hasRole('ESPECIALISTA')")
+    public ResponseEntity<Void> publishReviewedPlan(
+            @PathVariable String planId, @RequestBody TrainingPlanResponse plan, Authentication authentication) {
+        accessPolicy.requireSpecialist(authentication);
+        PlanoResponseDTO stored = planoService.getByPlanoById(UUID.fromString(planId));
+        if (stored == null || !authentication.getName().equals(stored.getEspecialista())) {
+            throw new AccessDeniedException("Só o especialista responsável pode rever a prescrição.");
+        }
+        trainingPlanService.publishReviewedPlan(plan, authentication.getName(), planId);
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/plan/{planId}/associar-conta")
@@ -124,6 +184,7 @@ public class TrainingController {
             @PathVariable String planId,
             @RequestParam String novoUsername) {
 
+        accessPolicy.requirePlanAccess(planId, SecurityContextHolder.getContext().getAuthentication());
         trainingPlanService.associarPlanoAConta(planId, novoUsername);
         return ResponseEntity.ok(Map.of("message", "Plano associado ao aluno com sucesso"));
     }

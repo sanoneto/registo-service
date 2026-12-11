@@ -52,7 +52,7 @@ public class TrainingPromptBuilder {
         boolean temMedico = userRequest.getMedicalReportText() != null && !userRequest.getMedicalReportText().isBlank();
         boolean temPatologiaOuVisbody = pathologyEspecifica || temMedico || temVisbody;
 
-        TargetRpe targetRpe = protocol.resolveTargetRpe(isSedentary, isDeloadWeek, temPatologiaOuVisbody, objectiveText);
+        TargetRpe targetRpe = protocol.resolveTargetRpe(isSedentary, isDeloadWeek, temPatologiaOuVisbody);
         String rpeEfetivo = targetRpe.toPromptString();
 
         String tempoNASM = protocolId.contains("estabilização") ? "4-2-1" : protocol.getTempo();
@@ -66,7 +66,7 @@ public class TrainingPromptBuilder {
 
         String repsEfetivas = isSedentary ? "12 a 15 (longe da falha)" : protocol.getReps();
         String setsEfetivas = (isSedentary || isDeloadWeek) ? "2" : protocol.getSets();
-        String descansoEfetivo = isDeloadWeek ? calcularDescansoDeload(protocol, objectiveText, weightKg) : calcularDescansoCientifico(objectiveText, weightKg);
+        String descansoEfetivo = isDeloadWeek ? calcularDescansoDeload(protocol) : protocol.getRest();
 
         String diretrizPrioridade = buildDiretrizPrioridadeRelatorios(userRequest.getMedicalReportText(), userRequest.getReportVisbobyText());
         String diretrizPrescricaoVisbody = buildDiretrizPrescricaoVisbody(userRequest.getReportVisbobyText());
@@ -90,9 +90,11 @@ public class TrainingPromptBuilder {
 
         String diretrizProtocolo = """
                 DIRETRIZES TÉCNICAS E FISIOLÓGICAS (%s):
+- Descreve apenas a execução do exercício. Não emitas diagnósticos, avaliações clínicas ou estados de aprovação.
+- Preenche 'rpe' em cada exercício com um valor ou intervalo numérico dentro do limite abaixo.
 - Séries: %s | Repetições: %s
 - INTENSIDADE DE ESFORÇO (RPE / RIR): %s
-- DESCANSO CIENTÍFICO: %s segundos fixos.
+- DESCANSO CIENTÍFICO: %s.
 - RITMO (Tempo): %s
                 """.formatted(protocoloEfetivo, setsEfetivas, repsEfetivas, rpeEfetivo, descansoEfetivo, protocol.getTempo());
 
@@ -133,7 +135,7 @@ public class TrainingPromptBuilder {
         String diretrizAlimentar = buildDiretrizAlimentar(macros);
         String diretrizDetalheAlimentos = buildDiretrizDetalheAlimentos();
 
-        boolean permiteFinalizador = !isSedentary && !pathologyEspecifica && !isDeloadWeek && isObjetivoCompativel(objectiveText) && totalMinutos >= 40;
+        boolean permiteFinalizador = targetRpe.maxRpe() >= 9 && !isSedentary && !pathologyEspecifica && !isDeloadWeek && isObjetivoCompativel(objectiveText) && totalMinutos >= 40;
         String diretrizFinalizador = permiteFinalizador ? """
                 [FINALIZADOR METABÓLICO/ANAERÓBIO]
 - Adiciona UM exercício FINAL de condicionamento metabólico em cada dia, na categoria FINALIZADOR (RPE 8-9).
@@ -168,7 +170,7 @@ public class TrainingPromptBuilder {
                         REGRAS CRÍTICAS DE FECHAMENTO:
 1. FREQUÊNCIA COMPLETA OBRIGATÓRIA: Gera exatamente %d objetos dentro do array 'plan' (Dia 1 até Dia %d).
 2. DURAÇÃO E VOLUME: O treino deve durar %d minutos. Gera EXATAMENTE %d exercícios por dia.
-3. INTENSIDADE & RITMO: Respeitar a escala RPE (%s), Ritmo %s e Descanso %s segundos.
+3. INTENSIDADE & RITMO: Respeitar a escala RPE (%s), Ritmo %s e Descanso %s.
 4. TOTAIS DIETA: %d kcal, %dg Prot, %dg Carbs, %dg Fats.
 5. NOMES EXATOS: Usa EXCLUSIVAMENTE os nomes exatamente como estão escritos no DICIONÁRIO OFICIAL DE EXERCÍCIOS, sem adicionar "(Slow)", "com Pausa" ou alterações de texto.
                         """,

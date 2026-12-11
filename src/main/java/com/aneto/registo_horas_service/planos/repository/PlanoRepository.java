@@ -22,7 +22,7 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     @Query("SELECT p FROM Plano p WHERE (:nome IS NULL OR :nome = '' OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', :nome, '%')))")
     Page<Plano> findByNomeCustom(@Param("nome") String nome, Pageable pageable);
 
-    Optional<Plano> findByNomeAlunoContainingAndEstadoPlanoAndEstadoPedido(
+    Optional<Plano> findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(
             String nomeAluno,
             EstadoPlano estadoPlano,
             EstadoPedido estadoPedido
