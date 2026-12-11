@@ -131,18 +131,6 @@ public class Training {
                 String cleanedJson = cleanMarkdown(chatResponse.getResult().getOutput().getContent());
                 TrainingPlanResponse response = objectMapper.readValue(cleanedJson, TrainingPlanResponse.class);
 
-                trainingValidator.validarSequenciaDias(response.getPlan(), aplicaFocoGluteoExtremo);
-
-                trainingValidator.validarSegurancaLombarEVisbody(
-                        response,
-                        userRequest.getMedicalReportText(),
-                        userRequest.getReportVisbobyText()
-                );
-                trainingValidator.validarProporcaoUpperVisbody(
-                        response,
-                        userRequest.getReportVisbobyText()
-                );
-
                 List<TrainingDay> updatedPlan = enriquecerListaDeDias(
                         response.getPlan(),
                         TrainingDay::getDay,
@@ -168,6 +156,13 @@ public class Training {
                         totalMinutos,
                         nomesUsadosNestaTentativa
                 );
+
+                int diasEsperados = ehClinico
+                        ? ClinicalPromptBuilder.numeroDias(userRequest.getFrequencyPerWeek())
+                        : userRequest.getFrequencyPerWeek();
+                trainingValidator.validarPlanoGerado(updatedPlan, updatedClinicalPlan, diasEsperados,
+                        ehClinico, aplicaFocoGluteoExtremo, userRequest.getMedicalReportText(),
+                        userRequest.getReportVisbobyText());
 
                 return TrainingPlanResponse.builder()
                         .isExistingPlan(false)
@@ -217,6 +212,9 @@ public class Training {
 
         List<T> updatedDays = new ArrayList<>(dias.size());
         for (T day : dias) {
+            if (day == null) {
+                throw new IllegalArgumentException("O plano contém um dia vazio.");
+            }
             List<TrainingExercise> rawExercises = exercisesExtractor.apply(day);
             List<TrainingExercise> enrichedExercises = new ArrayList<>();
 
