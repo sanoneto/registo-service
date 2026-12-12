@@ -41,7 +41,7 @@ public class PlanoController {
         Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "id"));
         Page<PlanoResponseDTO> result = planoService.listAllOrName(nomeAluno, estadoPlanoStr, pageable,
                 authorization.hasRole(auth, "ADMIN"), authorization.hasRole(auth, "ESPECIALISTA"),
-                principal, authorization.verifiedUsername(auth));
+                principal, authorization.verifiedUsername(auth), authorization.accountChangedOn(auth));
         return ResponseEntity.ok(result);
     }
 

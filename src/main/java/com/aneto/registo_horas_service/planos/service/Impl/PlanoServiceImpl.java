@@ -121,7 +121,7 @@ public class PlanoServiceImpl implements PlanoService {
     @Override
     @Transactional(readOnly = true)
     public Page<PlanoResponseDTO> listAllOrName(String nomeAluno, String estadoPlanoStr, Pageable pageable,
-                                              boolean admin, boolean specialist, String principal, String verifiedUsername) {
+                                              boolean admin, boolean specialist, String principal, String verifiedUsername, java.time.LocalDate accountChangedOn) {
         String nomeFiltro = nomeAluno == null || nomeAluno.isBlank() ? null : nomeAluno.trim();
         EstadoPlano estadoPlano = null;
         if (estadoPlanoStr != null && !estadoPlanoStr.isBlank()) {
@@ -131,7 +131,7 @@ public class PlanoServiceImpl implements PlanoService {
                 // Older clients may send a filter value unknown to this backend.
             }
         }
-        return repository.findVisiblePlans(admin, specialist, principal, verifiedUsername, nomeFiltro, estadoPlano,
+        return repository.findVisiblePlans(admin, specialist, principal, verifiedUsername, accountChangedOn, nomeFiltro, estadoPlano,
                 pageable).map(this::toEnrichedResponse);
     }
 

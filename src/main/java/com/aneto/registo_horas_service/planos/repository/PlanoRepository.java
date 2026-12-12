@@ -20,6 +20,23 @@ import java.util.UUID;
 
 @Repository
 public interface PlanoRepository extends JpaRepository<Plano, UUID> {
+    interface VerifiedSession {
+        UUID getPublicId();
+        String getUsername();
+        String getRole();
+        java.time.LocalDate getAccountChangedOn();
+    }
+
+    @Query(value = """
+            SELECT u.public_id AS "publicId", u.username AS username, u.role AS role,
+                   CAST(u.updated_at AS date) AS "accountChangedOn"
+            FROM security.jwt_token_users t JOIN auth.tb_users u ON u.id = t.users_id
+            WHERE NOT t.revoked AND t.expires_at > CURRENT_TIMESTAMP AND u.enabled
+              AND encode(sha256(convert_to(t.token, 'UTF8')), 'hex') = :digest
+            LIMIT 2
+            """, nativeQuery = true)
+    List<VerifiedSession> findVerifiedSession(@Param("digest") String digest);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Plano p WHERE p.id = :id")
     Optional<Plano> findForUpdate(@Param("id") UUID id);
@@ -116,12 +133,13 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     @Query("""
             SELECT p FROM Plano p
             WHERE (:admin = true
-                OR (:specialist = true AND p.especialista IN (:principal, :username))
-                OR (p.contaAssociada = true AND p.nomeAluno IN (:principal, :username)))
+                OR (:specialist = true AND (p.especialista = :principal OR (p.especialista = :username AND p.dataCreate > :changedOn)))
+                OR (p.contaAssociada = true AND (p.nomeAluno = :principal OR (p.nomeAluno = :username AND p.dataCreate > :changedOn))))
             AND (CAST(:nome AS string) IS NULL OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', CAST(:nome AS string), '%')))
             AND (CAST(:estado AS string) IS NULL OR p.estadoPlano = :estado)
             """)
     Page<Plano> findVisiblePlans(@Param("admin") boolean admin, @Param("specialist") boolean specialist,
                                  @Param("principal") String principal, @Param("username") String username,
-                                 @Param("nome") String nome, @Param("estado") EstadoPlano estado, Pageable pageable);
+                                 @Param("changedOn") java.time.LocalDate changedOn, @Param("nome") String nome,
+                                 @Param("estado") EstadoPlano estado, Pageable pageable);
 }

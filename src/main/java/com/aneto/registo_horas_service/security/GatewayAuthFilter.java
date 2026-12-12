@@ -57,7 +57,14 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
 
         if (requiresVerifiedIdentity(request)) {
-            var authentication = trainingIdentity.authenticate(request.getHeader("Authorization"));
+            final org.springframework.security.core.Authentication authentication;
+            try {
+                authentication = trainingIdentity.authenticate(request.getHeader("Authorization"));
+            } catch (org.springframework.dao.DataAccessException unavailable) {
+                SecurityContextHolder.clearContext();
+                response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                return;
+            }
             if (authentication == null) {
                 SecurityContextHolder.clearContext();
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
