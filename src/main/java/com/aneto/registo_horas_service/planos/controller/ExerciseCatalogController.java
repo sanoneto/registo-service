@@ -64,20 +64,34 @@ public class ExerciseCatalogController {
         return (currentSubcategory != null && !currentSubcategory.isBlank()) ? currentSubcategory.trim() : null;
     }
 
+    @GetMapping("/by-id/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
+    public ResponseEntity<ExerciseCatalogItemDTO> getExercise(@PathVariable long id) {
+        return ResponseEntity.of(exerciseVideoService.getCatalogItem(id));
+    }
+
+    @GetMapping("/catalog")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
+    public List<ExerciseCatalogItemDTO> listExercises() {
+        return exerciseVideoService.getExerciseCatalog();
+    }
+
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
     @GetMapping("/alternativas")
     public ResponseEntity<List<ExerciseCatalogItemDTO>> getExerciseAlternatives(
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String subcategory,
             @RequestParam(required = false) String excludeName,
+            @RequestParam(required = false) Long excludeId,
             @RequestParam(defaultValue = "3") int limit
     ) {
         if (category == null || category.isBlank()) {
             return ResponseEntity.ok(List.of());
         }
 
+        String nameToExclude = excludeId == null && excludeName != null ? excludeName : "";
         int targetCount = Math.max(1, Math.min(limit, 10));
-        LinkedHashMap<String, Exercises> picked = new LinkedHashMap<>();
+        LinkedHashMap<Long, Exercises> picked = new LinkedHashMap<>();
 
         String trimmedCategory = category.trim();
         String normalizedCategory = normalizeCategoryForQuery(trimmedCategory);
@@ -85,33 +99,33 @@ public class ExerciseCatalogController {
 
         if (effectiveSubcategory != null && !effectiveSubcategory.isBlank()) {
             List<Exercises> subMatches = new ArrayList<>(
-                    exerciseRepository.findByCategoryAndSubcategoryExcludingName(normalizedCategory, effectiveSubcategory, excludeName)
+                    exerciseRepository.findByCategoryAndSubcategoryExcludingName(normalizedCategory, effectiveSubcategory, nameToExclude)
             );
             if (subMatches.isEmpty() && !normalizedCategory.equalsIgnoreCase(trimmedCategory)) {
                 subMatches = new ArrayList<>(
-                        exerciseRepository.findByCategoryAndSubcategoryExcludingName(trimmedCategory, effectiveSubcategory, excludeName)
+                        exerciseRepository.findByCategoryAndSubcategoryExcludingName(trimmedCategory, effectiveSubcategory, nameToExclude)
                 );
             }
             Collections.shuffle(subMatches);
             for (Exercises ex : subMatches) {
                 if (picked.size() >= targetCount) break;
-                picked.putIfAbsent(ex.getName().trim().toLowerCase(Locale.ROOT), ex);
+                if (!Objects.equals(ex.getId(), excludeId)) picked.putIfAbsent(ex.getId(), ex);
             }
         }
 
         if (picked.size() < targetCount) {
             List<Exercises> catMatches = new ArrayList<>(
-                    exerciseRepository.findByCategoryExcludingName(normalizedCategory, excludeName)
+                    exerciseRepository.findByCategoryExcludingName(normalizedCategory, nameToExclude)
             );
             if (catMatches.isEmpty() && !normalizedCategory.equalsIgnoreCase(trimmedCategory)) {
                 catMatches = new ArrayList<>(
-                        exerciseRepository.findByCategoryExcludingName(trimmedCategory, excludeName)
+                        exerciseRepository.findByCategoryExcludingName(trimmedCategory, nameToExclude)
                 );
             }
             Collections.shuffle(catMatches);
             for (Exercises ex : catMatches) {
                 if (picked.size() >= targetCount) break;
-                picked.putIfAbsent(ex.getName().trim().toLowerCase(Locale.ROOT), ex);
+                if (!Objects.equals(ex.getId(), excludeId)) picked.putIfAbsent(ex.getId(), ex);
             }
         }
 
@@ -122,8 +136,9 @@ public class ExerciseCatalogController {
                             e.getName(),
                             mappedCat.isBlank() ? e.getCategory() : mappedCat,
                             e.getSubcategory(),
-                            exerciseVideoService.getVideoUrl(e.getName()),
-                            e.getClinicalIndications()
+                            exerciseVideoService.getCatalogItem(e.getId()).map(ExerciseCatalogItemDTO::videoUrl).orElse(""),
+                            e.getClinicalIndications(),
+                            e.getId()
                     );
                 })
                 .toList();
