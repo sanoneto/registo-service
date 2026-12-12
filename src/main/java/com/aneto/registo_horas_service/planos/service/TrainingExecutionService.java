@@ -30,7 +30,7 @@ public class TrainingExecutionService {
     @Transactional
     public boolean saveSession(Authentication actor, UUID planId, String day, int revision, String payload) {
         String principal = authorization.requireIdentity(actor);
-        TrainingPlanResponse plan = authorization.requireExecution(plans.lockPlanForUpdate(planId), actor);
+        TrainingPlanResponse plan = authorization.requireExecution(authorization.loadPlan(planId, true), actor);
         if (days(plan).noneMatch(item -> day.equals(item.getDay()))) {
             throw new IllegalArgumentException("O dia indicado não pertence ao plano.");
         }
@@ -40,7 +40,7 @@ public class TrainingExecutionService {
     @Transactional
     public void recordProgress(Authentication actor, UUID planId, List<ExerciseProgressLog> logs) {
         String principal = authorization.requireIdentity(actor);
-        TrainingPlanResponse plan = authorization.requireExecution(plans.lockPlanForUpdate(planId), actor);
+        TrainingPlanResponse plan = authorization.requireExecution(authorization.loadPlan(planId, true), actor);
         var exerciseNames = days(plan).filter(day -> day.getExercises() != null)
                 .flatMap(day -> day.getExercises().stream()).filter(Objects::nonNull).map(TrainingExercise::getName)
                 .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
@@ -53,7 +53,7 @@ public class TrainingExecutionService {
 
     @Transactional
     public PlanoResponseDTO updateMetadata(UUID id, PlanoRequestDTO request, Authentication actor) {
-        var saved = plans.lockPlanForUpdate(id);
+        var saved = authorization.loadPlan(id, true);
         authorization.requirePublisher(saved, actor);
         if (!Objects.equals(saved.getLink(), request.getLink())
                 || !Objects.equals(saved.getNomeAluno(), request.getNomeAluno())
@@ -74,7 +74,7 @@ public class TrainingExecutionService {
 
     @Transactional
     public PlanoResponseDTO reactivate(UUID id, int months, Authentication actor) {
-        var plan = plans.lockPlanForUpdate(id);
+        var plan = authorization.loadPlan(id, true);
         authorization.requirePublisher(plan, actor);
         authorization.requirePublishable(plan);
         return plans.reativarPlanoAposPagamento(id, months);
@@ -83,18 +83,36 @@ public class TrainingExecutionService {
     @Transactional
     public PlanoResponseDTO claim(UUID id, String requestedStatus, Authentication actor) {
         String principal = authorization.requireIdentity(actor);
-        var plan = plans.lockPlanForUpdate(id);
+        var plan = authorization.loadPlan(id, true);
         String assigned = plan.getEspecialista();
         if (assigned != null && !assigned.isBlank() && !"Sem Especialista".equals(assigned)) {
             authorization.requirePublisher(plan, actor);
             // Accept a repeat claim without reassigning the reviewer.
             return plan;
         }
-        if (!authorization.hasRole(actor, "ESPECIALISTA") && !authorization.hasRole(actor, "ADMIN")) {
-            throw new AccessDeniedException("Só um especialista ou administrador pode assumir o plano.");
+        if (!authorization.hasRole(actor, "ADMIN")) {
+            throw authorization.inaccessiblePlan();
         }
         plans.changeOfProgress(id.toString(), principal, requestedStatus);
         return plans.getByPlanoById(id);
+    }
+
+    @Transactional
+    public void editPrescription(UUID id, TrainingPlanResponse prescription, Authentication actor) {
+        authorization.requirePlanAccess(authorization.loadPlan(id, true), actor);
+        trainingPlans.updatePlan(prescription, actor.getName(), id.toString());
+    }
+
+    @Transactional
+    public void associateAccount(UUID id, String username, Authentication actor) {
+        authorization.requirePublisher(authorization.loadPlan(id, true), actor);
+        trainingPlans.associarPlanoAConta(id.toString(), username);
+    }
+
+    @Transactional
+    public void delete(UUID id, Authentication actor) {
+        authorization.requirePublisher(authorization.loadPlan(id, true), actor);
+        plans.deletePlano(id);
     }
 
     private Stream<TrainingDay> days(TrainingPlanResponse plan) {

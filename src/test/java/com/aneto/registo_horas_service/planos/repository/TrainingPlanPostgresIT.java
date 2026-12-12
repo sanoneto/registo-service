@@ -45,10 +45,28 @@ class TrainingPlanPostgresIT {
                 plan.setLink(key);
                 plans.save(plan);
                 contents.save(new PlanoDados(key, legacy, null, "Aluno"));
+                var privatePlan = new Plano();
+                privatePlan.setNomeAluno("outra-conta");
+                privatePlan.setEspecialista("revisor");
+                privatePlan.setEstadoPlano(EstadoPlano.ATIVO);
+                privatePlan.setEstadoPedido(EstadoPedido.PENDENTE);
+                privatePlan.setLink("fixture/private");
+                plans.save(privatePlan);
             });
             sessions.inTransaction(session -> {
                 var repositories = new JpaRepositoryFactory(session);
                 var plans = repositories.getRepository(PlanoRepository.class);
+                var page = org.springframework.data.domain.PageRequest.of(0, 10);
+                assertEquals(1, plans.findVisiblePlans(false, false, "owner-id", "aluno", null, null, page)
+                        .getTotalElements());
+                assertEquals(0, plans.findVisiblePlans(false, false, "owner-id", "aluno", "outra", null, page)
+                        .getTotalElements());
+                assertEquals(1, plans.findVisiblePlans(false, true, "reviewer-id", "revisor", null, null, page)
+                        .getTotalElements());
+                assertEquals(0, plans.findVisiblePlans(false, true, "other-id", "nao-atribuido", null, null, page)
+                        .getTotalElements());
+                assertEquals(2, plans.findVisiblePlans(true, false, "admin-id", "admin", null, null, page)
+                        .getTotalElements());
                 assertTrue(plans.findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(
                         "alu", EstadoPlano.ATIVO, EstadoPedido.FINALIZADO).isEmpty());
                 assertEquals(key, plans.findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(

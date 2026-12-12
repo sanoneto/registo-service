@@ -13,6 +13,8 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.NoSuchElementException;
+import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
@@ -32,12 +34,77 @@ public class TrainingExecutionAuthorization {
         return actor.getName();
     }
 
-    public TrainingPlanResponse requireExecution(PlanoResponseDTO plan, Authentication actor) {
+    public PlanoResponseDTO requirePlanAccess(String planId, Authentication actor) {
         requireIdentity(actor);
-        if (!plan.isContaAssociada()) throw new AccessDeniedException("O plano não tem uma conta associada.");
+        if (planId == null || planId.isBlank()) return null;
+        return requirePlanAccess(loadPlan(UUID.fromString(planId), false), actor);
+    }
+
+    public PlanoResponseDTO requirePlanAccess(PlanoResponseDTO plan, Authentication actor) {
+        requireIdentity(actor);
+        if (!hasRole(actor, "ADMIN") && !isAssignedSpecialist(plan, actor) && !isOwner(plan, actor)) {
+            throw inaccessiblePlan();
+        }
+        return plan;
+    }
+
+    public PlanoResponseDTO loadPlan(UUID id, boolean lock) {
+        try {
+            var plan = lock ? plans.lockPlanForUpdate(id) : plans.getByPlanoById(id);
+            if (plan != null) return plan;
+        } catch (NoSuchElementException | jakarta.persistence.EntityNotFoundException ignored) {
+            // Missing and inaccessible plans share the same response.
+        }
+        throw inaccessiblePlan();
+    }
+
+    public void requireOwner(PlanoResponseDTO plan, Authentication actor) {
+        requireIdentity(actor);
+        if (!isOwner(plan, actor)) throw inaccessiblePlan();
+    }
+
+    private boolean isOwner(PlanoResponseDTO plan, Authentication actor) {
+        if (!plan.isContaAssociada()) return false;
+        if (matchesActor(plan.getNomeAluno(), actor)) return true;
+        String link = plan.getLink();
+        return link != null && storage.loadForExecution(link)
+                .filter(content -> ownsPlan(plan, content, actor)).isPresent();
+    }
+
+    public boolean isAssignedSpecialist(PlanoResponseDTO plan, Authentication actor) {
+        return hasRole(actor, "ESPECIALISTA") && matchesActor(plan.getEspecialista(), actor);
+    }
+
+    public void requireSpecialist(Authentication actor) {
+        requireIdentity(actor);
+        if (!hasRole(actor, "ESPECIALISTA")) throw new AccessDeniedException("A revisão requer um especialista.");
+    }
+
+    public boolean canManagePlans(Authentication actor) {
+        return hasRole(actor, "ADMIN") || hasRole(actor, "ESPECIALISTA");
+    }
+
+    public String verifiedUsername(Authentication actor) {
+        requireIdentity(actor);
+        return ((VerifiedUsername) actor.getDetails()).value();
+    }
+
+    public boolean ownsPlan(PlanoResponseDTO plan, String target) {
+        String owner = plan.getNomeAluno();
+        return plan.isContaAssociada() && (target.equals(owner) || (owner != null
+                && plans.resolveUserPublicIdByUsername(owner).filter(target::equals).isPresent())
+                || plans.resolveUserPublicIdByUsername(target).filter(id -> id.equals(owner)).isPresent());
+    }
+
+    public AccessDeniedException inaccessiblePlan() {
+        return new AccessDeniedException("Plano indisponível.");
+    }
+
+    public TrainingPlanResponse requireExecution(PlanoResponseDTO plan, Authentication actor) {
+        requireOwner(plan, actor);
 
         TrainingPlanResponse content = requireCurrentContent(plan);
-        if (!ownsPlan(plan, content, actor)) throw new AccessDeniedException("O plano não pertence ao praticante.");
+
         String status = plan.getEstadoPedido();
         if (!EstadoPlano.ATIVO.name().equals(plan.getEstadoPlano())
                 || !(EstadoPedido.PENDENTE.getDescricao().equals(status)
@@ -57,8 +124,8 @@ public class TrainingExecutionAuthorization {
     public void requirePublisher(PlanoResponseDTO plan, Authentication actor) {
         requireIdentity(actor);
         if (!hasRole(actor, "ADMIN")
-                && !(hasRole(actor, "ESPECIALISTA") && matchesActor(plan.getEspecialista(), actor))) {
-            throw new AccessDeniedException("Só o especialista responsável ou um administrador pode gerir a publicação.");
+                && !isAssignedSpecialist(plan, actor)) {
+            throw inaccessiblePlan();
         }
     }
 

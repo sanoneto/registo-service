@@ -65,10 +65,10 @@ class TrainingExecutionHttpIntegrationTest {
         var authorization = new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService());
         var execution = new TrainingExecutionService(plans, training, authorization, sessions);
         var controller = new TrainingController(training, plans, mock(GuideProgressRepository.class), sessions,
-                new TrainingPlanAccessPolicy(plans), execution, authorization);
+                execution, authorization);
         var principalFilter = new org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter();
         principalFilter.afterPropertiesSet();
-        mvc = standaloneSetup(controller, new PlanoController(plans, execution))
+        mvc = standaloneSetup(controller, new PlanoController(plans, execution, authorization))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addFilters(new GatewayAuthFilter(new TrainingBearerIdentity(secret)), principalFilter).build();
     }
@@ -179,10 +179,46 @@ class TrainingExecutionHttpIntegrationTest {
         verify(plans, never()).reativarPlanoAposPagamento(any(), anyInt());
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"/api/planos", "/api/v1/planos"})
+    void privatePlanDetailUsesCurrentOwnershipAndAssignment(String prefix) throws Exception {
+        var row = PlanoResponseDTO.builder().id(PLAN.toString()).nomeAluno(OWNER).especialista(REVIEWER)
+                .link(LINK).contaAssociada(true).estadoPlano("ATIVO").estadoPedido("PENDENTE").build();
+        when(plans.getByPlanoById(PLAN)).thenReturn(row);
+        String url = prefix + "/" + PLAN;
+
+        mvc.perform(get(url)).andExpect(status().isUnauthorized());
+        mvc.perform(get(url).header("Authorization", "Bearer invalid")).andExpect(status().isUnauthorized());
+        mvc.perform(get(url).header("Authorization", bearer(OWNER, "USER", -120))).andExpect(status().isUnauthorized());
+
+        for (String state : List.of("PENDENTE", "FINALIZADO")) {
+            row.setEstadoPedido(state);
+            for (String token : List.of(bearer(OWNER, "USER"), bearer(REVIEWER, "ESPECIALISTA"))) {
+                mvc.perform(get(url).header("Authorization", token))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.estadoPedido").value(state));
+            }
+            for (String role : List.of("USER", "ESPECIALISTA")) {
+                mvc.perform(get(url).header("Authorization", bearer(OTHER, role)))
+                        .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Acesso negado: Não tem permissões para esta ação."))
+                        .andExpect(jsonPath("$.nomeAluno").doesNotExist()).andExpect(jsonPath("$.link").doesNotExist());
+            }
+        }
+
+        row.setNomeAluno(OTHER);
+        row.setEspecialista(null);
+        mvc.perform(get(url).header("Authorization", bearer(OWNER, "USER"))).andExpect(status().isForbidden());
+        mvc.perform(get(url).header("Authorization", bearer(REVIEWER, "ESPECIALISTA"))).andExpect(status().isForbidden());
+        mvc.perform(get(url).header("Authorization", bearer(OTHER, "USER"))).andExpect(status().isOk());
+        when(plans.getByPlanoById(PLAN)).thenThrow(new java.util.NoSuchElementException("fixture"));
+        mvc.perform(get(url).header("Authorization", bearer(OTHER, "USER")))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Acesso negado: Não tem permissões para esta ação."));
+    }
+
     private void stored(String status, TrainingPlanResponse prescription) {
         var row = PlanoResponseDTO.builder().id(PLAN.toString()).nomeAluno(OWNER).especialista(REVIEWER)
                 .link(LINK).contaAssociada(true).estadoPlano("ATIVO").estadoPedido(status).build();
         when(plans.lockPlanForUpdate(PLAN)).thenReturn(row);
+        when(plans.getByPlanoById(PLAN)).thenReturn(row);
         when(storage.loadForExecution(LINK)).thenReturn(Optional.of(prescription));
     }
 
@@ -197,8 +233,12 @@ class TrainingExecutionHttpIntegrationTest {
     }
 
     private String bearer(String actor, String role) {
+        return bearer(actor, role, 120);
+    }
+
+    private String bearer(String actor, String role, long seconds) {
         return "Bearer " + Jwts.builder().setSubject("fixture").claim("userPublicId", actor)
-                .claim("roles", List.of(role)).setExpiration(Date.from(Instant.now().plusSeconds(120)))
+                .claim("roles", List.of(role)).setExpiration(Date.from(Instant.now().plusSeconds(seconds)))
                 .signWith(new SecretKeySpec(secret.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"),
                         SignatureAlgorithm.HS256).compact();
     }
