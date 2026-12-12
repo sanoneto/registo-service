@@ -59,7 +59,7 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
             var authentication = trainingIdentity.authenticate(request.getHeader("Authorization"));
             if (authentication == null) {
                 SecurityContextHolder.clearContext();
-                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Token de autenticação inválido.");
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 return;
             }
             SecurityContextHolder.getContext().setAuthentication(authentication);
