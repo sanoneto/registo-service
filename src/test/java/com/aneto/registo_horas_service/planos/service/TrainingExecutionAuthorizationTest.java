@@ -53,11 +53,25 @@ class TrainingExecutionAuthorizationTest {
         plan.setLink("planos/aluno/plan/legacy.json");
         var profile = com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder()
                 .studentUsername("aluno").build();
-        when(storage.loadForExecution(plan.getLink())).thenReturn(Optional.of(TrainingPlanResponse.builder()
+        when(storage.load(plan.getLink())).thenReturn(Optional.of(TrainingPlanResponse.builder()
                 .userProfile(profile).validationStatus("REVISTO_POR_PROFISSIONAL")
                 .clinicalReview(new TrainingPlanResponse.ClinicalReview(
                         "revisor", Instant.EPOCH, ClinicalEligibilityService.POLICY_VERSION)).build()));
         assertThrows(AccessDeniedException.class, () -> authorization.requireExecution(plan, verified("aluno")));
+    }
+
+    @Test
+    void legacyReadRequiresOwnershipFromCurrentDatabaseContentWithoutLocking() {
+        var id = java.util.UUID.randomUUID();
+        plan.setNomeAluno("Nome de apresentação");
+        when(plans.getByPlanoById(id)).thenReturn(plan);
+        var profile = com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder()
+                .studentName("Nome de apresentação").studentUsername("aluno").build();
+        when(storage.load(plan.getLink())).thenReturn(Optional.of(TrainingPlanResponse.builder()
+                .userProfile(profile).build()));
+        assertSame(plan, authorization.requirePlanAccess(id.toString(), verified("aluno")));
+        assertThrows(AccessDeniedException.class, () -> authorization.requirePlanAccess(id.toString(), verified("outro")));
+        verify(storage, never()).loadForExecution(anyString());
     }
 
     private UsernamePasswordAuthenticationToken verified(String account) {

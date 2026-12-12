@@ -67,7 +67,7 @@ public class TrainingExecutionAuthorization {
         if (!plan.isContaAssociada()) return false;
         if (matchesActor(plan.getNomeAluno(), actor)) return true;
         String link = plan.getLink();
-        return link != null && storage.loadForExecution(link)
+        return link != null && storage.load(link)
                 .filter(content -> ownsPlan(plan, content, actor)).isPresent();
     }
 
