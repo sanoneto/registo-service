@@ -44,6 +44,13 @@ public class PrescriptionOrchestrator {
         return result(plan, catalogue, List.of());
     }
 
+    @Transactional(readOnly = true)
+    public Map<Long, Candidate> currentCandidates(Context context) {
+        var rule = registry.require(context.protocolId());
+        return optPolicy.preparationIssues(rule, context.readiness()).isEmpty()
+                ? eligibility.eligible(context, rule) : Map.of();
+    }
+
     private Result result(Plan plan, Map<Long, Candidate> catalogue, List<Selection> selection) {
         var seconds = new EnumMap<DayOfWeek, Integer>(DayOfWeek.class);
         var breakdown = new EnumMap<DayOfWeek, Duration>(DayOfWeek.class);

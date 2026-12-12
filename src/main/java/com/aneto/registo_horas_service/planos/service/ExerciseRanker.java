@@ -43,6 +43,16 @@ public class ExerciseRanker {
         return new Ranked(exercise, factors.stream().mapToInt(Factor::points).sum(), factors);
     }
 
+    List<Candidate> alternatives(Candidate original, Collection<Candidate> eligible, Context context, Set<Long> usedInSession) {
+        return eligible.stream().filter(candidate -> !usedInSession.contains(candidate.id()))
+                .filter(candidate -> !Collections.disjoint(candidate.metadata().patterns(), original.metadata().patterns())
+                        && candidate.metadata().articulation() == original.metadata().articulation()
+                        && candidate.metadata().contractions().equals(original.metadata().contractions()))
+                .map(candidate -> rank(candidate, context, Set.of(), Map.of()))
+                .sorted(Comparator.comparingInt(Ranked::score).reversed().thenComparingLong(item -> item.candidate().id()))
+                .limit(3).map(Ranked::candidate).toList();
+    }
+
     private Factor factor(int index, String criterion, double score, String rationale) {
         return new Factor(criterion, (int) Math.round(100 * policy.weights.get(index) * score), rationale);
     }

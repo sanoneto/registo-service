@@ -25,6 +25,8 @@ public class TrainingProgressionService {
     public record Preview(RecoveryPolicy.Assessment recovery, PhaseTransitionService.Decision transition,
                           Result prescription, List<Recommendation> recommendations, boolean repetitionsAdjusted) {}
 
+    public record Evaluation(Context context, Preview preview) {}
+
     private final TrainingHistoryService history;
     private final RecoveryPolicy recovery;
     private final ProgressionPolicy progression;
@@ -36,6 +38,11 @@ public class TrainingProgressionService {
 
     @Transactional(readOnly = true)
     public Preview preview(UUID planId, Context request, Authentication actor) {
+        return evaluate(planId, request, actor).preview();
+    }
+
+    @Transactional(readOnly = true)
+    public Evaluation evaluate(UUID planId, Context request, Authentication actor) {
         Instant now = Instant.now();
         var sessions = history.recent(planId, actor, now);
         var recoveryDecision = recovery.assess(now, sessions);
@@ -71,7 +78,7 @@ public class TrainingProgressionService {
             recommendations.put(id, new Recommendation(decision, alternatives));
         });
         if (generated.plan() == null) {
-            return new Preview(recoveryDecision, transition, generated, List.copyOf(recommendations.values()), false);
+            return new Evaluation(context, new Preview(recoveryDecision, transition, generated, List.copyOf(recommendations.values()), false));
         }
         for (var session : generated.plan().sessions()) {
             for (var block : session.blocks()) {
@@ -93,10 +100,10 @@ public class TrainingProgressionService {
             if (validation.plan() != null) {
                 var reviewed = new Result(validation.status(), validation.plan(), validation.sessionSeconds(),
                         validation.sessionDuration(), validation.muscleVolume(), generated.selection(), validation.issues());
-                return new Preview(recoveryDecision, transition, reviewed, List.copyOf(recommendations.values()), true);
+                return new Evaluation(context, new Preview(recoveryDecision, transition, reviewed, List.copyOf(recommendations.values()), true));
             }
         }
-        return new Preview(recoveryDecision, transition, generated, List.copyOf(recommendations.values()), false);
+        return new Evaluation(context, new Preview(recoveryDecision, transition, generated, List.copyOf(recommendations.values()), false));
     }
 
     private Context incorporateHistory(Context request, List<TrainingHistory.Session> sessions, RecoveryPolicy.Assessment assessment) {
