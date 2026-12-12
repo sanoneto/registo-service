@@ -16,29 +16,37 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.access.AccessDeniedException;
+
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
+
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
+import java.util.HexFormat;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import com.aneto.registo_horas_service.planos.repository.LegacyTrainingDelegationRepository;
+import com.aneto.registo_horas_service.planos.repository.PrecoPtRepository;
+import com.aneto.registo_horas_service.planos.service.LegacyTrainingAccess;
+import com.aneto.registo_horas_service.planos.service.PlanoPagamentoService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.UUID;
+import com.aneto.registo_horas_service.planos.modelos.LegacyTrainingDelegation.Operation;
+import static com.aneto.registo_horas_service.planos.modelos.LegacyTrainingDelegation.Operation.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class TreinoServiceImpl implements TreinoService {
-
-    private static final Set<String> ROLES_PERMITIDAS_ENVIO_COMPROVATIVO = Set.of(
-            "ADMIN",
-            "PERSONAL_TRAINER",
-            "GINASIO",
-            "ESPECIALISTA"
-    );
 
     private final TreinoRepository treinoRepo;
     private final PlanoPagamentoRepository planoRepo;
@@ -49,127 +57,184 @@ public class TreinoServiceImpl implements TreinoService {
     private final ComprovativoAssinaturaPdfService comprovativoPdfService;
     private final EmailProducer emailProducer;
 
-    public List<Treino> salvarLista(List<Treino> registros) {
-        if (registros == null || registros.isEmpty()) {
-            throw new IllegalArgumentException("A lista de registros não pode estar vazia.");
+    private final LegacyTrainingAccess access;
+    private final LegacyTrainingDelegationRepository delegations;
+    private final PrecoPtRepository prices;
+    private final ObjectMapper json;
+
+    @Transactional
+    public List<Treino> salvarLista(List<Treino> registros, Authentication actor) {
+        if (registros == null || registros.isEmpty()) throw invalid();
+        var scope = access.resolve(actor);
+        var saved = new ArrayList<Treino>();
+        for (Treino input : registros) {
+            if (input.getId() == null) {
+                var dto = treinoMapper.toTreinoDTO(input);
+                lockMember(scope, member(dto.getNoSocio()), CREATE_RECORD);
+                saved.add(record(dto));
+            } else {
+                Treino current = treinoRepo.findById(input.getId()).orElseThrow(LegacyTrainingAccess::denied);
+                String owner = member(current.getNoSocio());
+                if (current.getPlanoPagamento() == null || !owner.equals(current.getPlanoPagamento().getNoSocio())) {
+                    throw LegacyTrainingAccess.denied();
+                }
+                lockMember(scope, owner, EDIT_RECORD);
+                if (!owner.equals(input.getNoSocio())) throw LegacyTrainingAccess.denied();
+                // Editing a signed legacy entry cannot change its financial fields or ownership.
+                current.setAssinatura(input.getAssinatura());
+                saved.add(current);
+            }
         }
-        return treinoRepo.saveAll(registros);
+        return saved;
     }
 
     @Transactional
-    public void salvarTudoComCalculo(ComplexTrainingSaveDTO dto) {
-        if (dto == null) {
-            throw new IllegalArgumentException("Dados de envio não podem ser nulos.");
+    public void salvarTudoComCalculo(ComplexTrainingSaveDTO dto, Authentication actor, UUID key) {
+        var scope = access.resolve(actor);
+        var payments = dto.getPayments() == null ? List.<PlanoPagamentoDTO>of() : dto.getPayments();
+        var trainings = dto.getTrainings() == null ? List.<TreinoDTO>of() : dto.getTrainings();
+        if (payments.size() > 1 || trainings.size() > 100 || (payments.isEmpty() && trainings.isEmpty())) throw invalid();
+
+        String owner = member(payments.isEmpty() ? trainings.getFirst().getNoSocio() : payments.getFirst().getNoSocio());
+        if (trainings.stream().anyMatch(t -> !owner.equals(t.getNoSocio()))) throw invalid();
+        if (!payments.isEmpty()) access.requireWrite(scope, owner, CREATE_PAYMENT);
+        if (!trainings.isEmpty()) access.requireWrite(scope, owner, CREATE_RECORD);
+        lockMember(owner);
+        if (!payments.isEmpty() && isPurchaseReplay(actor, key, dto)) return;
+        if (payments.isEmpty() && dto.getExpectedPackId() != null
+                && planoRepo.findFirstByNoSocioOrderByIdDesc(owner)
+                        .filter(pack -> dto.getExpectedPackId().equals(pack.getId())).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "O pack activo mudou. Actualize o saldo.");
         }
 
-        PlanoPagamento planoAfetado = null;
-        String emailInformado = null;
-
-        // 1. Gravar novos planos de pagamento
-        if (dto.getPayments() != null && !dto.getPayments().isEmpty()) {
-            List<PlanoPagamento> novasEntidadesPlano = dto.getPayments().stream()
-                    .map(planoMapper::toPlanoPagamento)
-                    .collect(Collectors.toList());
-
-            List<PlanoPagamento> planosSalvos = planoRepo.saveAllAndFlush(novasEntidadesPlano);
-            planoAfetado = planosSalvos.get(planosSalvos.size() - 1);
-            emailInformado = dto.getPayments().get(0).getEmailSocio();
+        PlanoPagamento affected = null;
+        if (!payments.isEmpty()) affected = createPayment(payments.getFirst(), owner);
+        for (var entry : trainings) {
+            affected = record(entry).getPlanoPagamento();
         }
-
-        // 2. Processar registos de treino
-        if (dto.getTrainings() != null && !dto.getTrainings().isEmpty()) {
-            List<Treino> treinosParaSalvar = new ArrayList<>();
-            int aulasAcumuladasNoLote = 0;
-
-            for (var treinoDTO : dto.getTrainings()) {
-                if (treinoDTO.getNoSocio() == null || treinoDTO.getNoSocio().isBlank()) {
-                    throw new IllegalArgumentException("O número do sócio é obrigatório.");
+        if (affected != null && access.canWrite(scope, owner, RESEND_RECEIPT)) {
+            var receipt = affected;
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    enviarComprovativoPorEmail(receipt);
                 }
-
-                if (emailInformado == null && treinoDTO.getEmailSocio() != null && !treinoDTO.getEmailSocio().isBlank()) {
-                    emailInformado = treinoDTO.getEmailSocio();
-                }
-
-                Treino t = treinoMapper.ToTreino(treinoDTO);
-
-                PlanoPagamento planoAtual = planoRepo.findFirstByNoSocioOrderByIdDesc(t.getNoSocio())
-                        .orElseThrow(() -> new RuntimeException("Não existe plano ativo para o sócio " + t.getNoSocio()));
-
-                planoAfetado = planoAtual;
-                t.setPlanoPagamento(planoAtual);
-
-                t.setPackName(planoAtual.getPackName());
-                t.setValor(planoAtual.getValor());
-                t.setPackValor(planoAtual.getValor());
-                t.setAulasPack(planoAtual.getAulasPack());
-
-                if ("PACK".equalsIgnoreCase(planoAtual.getTipoPack())) {
-                    long treinosRealizados = treinoRepo.countByPlanoPagamentoId(planoAtual.getId());
-                    int aulasFeitas = t.getAulasFeitas() > 0 ? t.getAulasFeitas() : 1;
-                    int totalAposEsteTreino = (int) treinosRealizados + aulasAcumuladasNoLote + aulasFeitas;
-
-                    if (totalAposEsteTreino > planoAtual.getAulasPack()) {
-                        throw new RuntimeException("Limite do Pack atingido para o sócio: " + t.getNoSocio());
-                    }
-
-                    aulasAcumuladasNoLote += aulasFeitas;
-                    t.setSaldo(planoAtual.getAulasPack() - totalAposEsteTreino);
-                } else {
-                    t.setSaldo(999);
-                }
-
-                treinosParaSalvar.add(t);
-            }
-
-            treinoRepo.saveAllAndFlush(treinosParaSalvar);
+            });
         }
+    }
 
-        // 3. Gerar comprovativo PDF assinado e enviar via EmailProducer
-        if (planoAfetado != null) {
-            enviarComprovativoPorEmail(planoAfetado, emailInformado);
+    private PlanoPagamento createPayment(PlanoPagamentoDTO payment, String owner) {
+        if (payment.getId() != null || payment.getDataPack() == null || payment.getPackName() == null) throw invalid();
+        var price = prices.findByNomePackIgnoreCase(payment.getPackName()).orElseThrow(TreinoServiceImpl::invalid);
+        if (!Double.isFinite(payment.getValor()) || payment.getValor() < 0
+                || Double.compare(price.getValor(), payment.getValor()) != 0
+                || price.getTipo() == null || !price.getTipo().equalsIgnoreCase(payment.getTipoPack())) throw invalid();
+        var canonical = new PlanoPagamentoDTO();
+        canonical.setPackName(price.getNomePack());
+        int lessons = price.getAulas();
+        if ("PACK".equalsIgnoreCase(price.getTipo()) && (lessons <= 0 || payment.getAulasPack() != lessons)) throw invalid();
+        canonical.setAulasPack(lessons);
+        canonical.setTipoPack(price.getTipo());
+        canonical.setValor(price.getValor());
+        canonical.setNoSocio(owner);
+        canonical.setNomeSocio(payment.getNomeSocio());
+        canonical.setDataPack(payment.getDataPack());
+        canonical.setAssinatura(payment.getAssinatura());
+        canonical.setEmailSocio(treinoRepo.verifiedMemberEmail(owner).orElse(null));
+        return planoRepo.saveAndFlush(planoMapper.toPlanoPagamento(canonical));
+    }
+
+    private boolean isPurchaseReplay(Authentication actor, UUID key, ComplexTrainingSaveDTO dto) {
+        if (key == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chave de idempotência obrigatória.");
+        final String fingerprint;
+        try {
+            fingerprint = HexFormat.of().formatHex(digest(actor.getName() + "\n" + json.writeValueAsString(dto)));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            throw invalid();
         }
+        if (delegations.reservePurchase(key, fingerprint) == 1) return false;
+        if (fingerprint.equals(delegations.purchaseFingerprint(key))) return true;
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Chave de idempotência já utilizada com outro pedido.");
+    }
+
+    private Treino record(TreinoDTO entry) {
+        if (entry.getId() != null || entry.getData() == null || entry.getHora() == null
+                || entry.getAulasFeitas() < 1) throw invalid();
+        final String hour;
+        try {
+            hour = java.time.LocalTime.parse(entry.getHora().trim()).toString();
+        } catch (java.time.format.DateTimeParseException ex) {
+            throw invalid();
+        }
+        String owner = member(entry.getNoSocio());
+        var pack = planoRepo.findFirstByNoSocioOrderByIdDesc(owner).orElseThrow(TreinoServiceImpl::invalid);
+        if (!owner.equals(pack.getNoSocio())) throw LegacyTrainingAccess.denied();
+        if (treinoRepo.existsByNoSocioAndDataAndHora(owner, entry.getData(), hour)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sessão já registada.");
+        }
+        long used = treinoRepo.sumUsedLessons(pack.getId()) + entry.getAulasFeitas();
+        boolean limited = "PACK".equalsIgnoreCase(pack.getTipoPack());
+        int acquired = PlanoPagamentoService.resolverAulasPack(pack);
+        if (limited && used > acquired) throw new ResponseStatusException(HttpStatus.CONFLICT, "Saldo insuficiente.");
+        var t = treinoMapper.ToTreino(entry);
+        t.setHora(hour);
+        t.setNomeSocio(pack.getNomeSocio());
+        t.setPlanoPagamento(pack);
+        t.setPackName(pack.getPackName());
+        t.setValor(pack.getValor());
+        t.setPackValor(pack.getValor());
+        t.setAulasPack(acquired);
+        t.setSaldo(limited ? (int) (acquired - used) : 999);
+        return treinoRepo.saveAndFlush(t);
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public void reenviarComprovativoAssinaturas(Long planoPagamentoId) {
-        if (!podeEnviarComprovativoAssinaturas()) {
-            throw new AccessDeniedException("Apenas Administradores, Personal Trainers, Ginásios ou Especialistas podem enviar comprovativos de assinaturas por e-mail.");
-        }
-
-        if (planoPagamentoId == null) {
-            throw new IllegalArgumentException("O ID do plano de pagamento é obrigatório.");
-        }
-
-        PlanoPagamento plano = planoRepo.findById(planoPagamentoId)
-                .orElseThrow(() -> new IllegalArgumentException("Plano de pagamento não encontrado com ID: " + planoPagamentoId));
-
-        enviarComprovativoPorEmail(plano, plano.getEmailSocio());
+    @Transactional
+    public void reenviarComprovativoAssinaturas(Long id, Authentication actor) {
+        var scope = access.resolve(actor);
+        var pack = planoRepo.findById(id).orElseThrow(LegacyTrainingAccess::denied);
+        access.requireWrite(scope, pack.getNoSocio(), RESEND_RECEIPT);
+        enviarComprovativoPorEmail(pack);
     }
 
-    private boolean podeEnviarComprovativoAssinaturas() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated() || authentication.getAuthorities() == null) {
-            return false;
-        }
-
-        return authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .filter(auth -> auth != null && !auth.isBlank())
-                .map(auth -> auth.trim().toUpperCase().replaceFirst("^ROLE_", ""))
-                .anyMatch(ROLES_PERMITIDAS_ENVIO_COMPROVATIVO::contains);
+    private void lockMember(LegacyTrainingAccess.Scope scope, String owner, Operation operation) {
+        access.requireWrite(scope, owner, operation);
+        lockMember(owner);
     }
 
-    private void enviarComprovativoPorEmail(PlanoPagamento plano, String emailInformado) {
+    private void lockMember(String owner) {
+        delegations.prepareGuard(owner);
+        delegations.lockMember(owner);
+    }
+
+    private static String member(String owner) {
+        if (owner == null || owner.isBlank() || owner.length() > 255 || !owner.equals(owner.trim())) throw invalid();
+        return owner;
+    }
+
+    private static ResponseStatusException invalid() {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dados de treino ou pagamento inválidos.");
+    }
+
+    private static byte[] digest(String key) {
         try {
-            String emailDestino = resolverEmailSocio(plano, emailInformado);
+            return MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private void enviarComprovativoPorEmail(PlanoPagamento plano) {
+        try {
+            String emailDestino = treinoRepo.verifiedMemberEmail(plano.getNoSocio()).orElse(null);
             if (emailDestino == null || emailDestino.isBlank()) {
                 log.warn("Nenhum e-mail encontrado para o sócio {} ({}). Comprovativo PDF não enviado.",
                         plano.getNomeSocio(), plano.getNoSocio());
                 return;
             }
 
-            List<TreinoDTO> treinosDoPlano = treinoRepo.findByPlanoPagamentoIdOrderByIdAsc(plano.getId())
+            List<TreinoDTO> treinosDoPlano = treinoRepo.findByPlanoPagamentoIdAndNoSocioOrderByIdAsc(
+                            plano.getId(), plano.getNoSocio())
                     .stream()
                     .map(treinoMapper::toTreinoDTO)
                     .collect(Collectors.toList());
@@ -198,16 +263,6 @@ public class TreinoServiceImpl implements TreinoService {
         }
     }
 
-    private String resolverEmailSocio(PlanoPagamento plano, String emailInformado) {
-        if (emailInformado != null && !emailInformado.isBlank()) {
-            return emailInformado;
-        }
-        if (plano.getEmailSocio() != null && !plano.getEmailSocio().isBlank()) {
-            return plano.getEmailSocio();
-        }
-        return treinoRepo.findEmailByNoSocioInAuth(plano.getNoSocio()).orElse(null);
-    }
-
     @Transactional(readOnly = true)
     public Page<Treino> listarTodosPaginado(String termo, Pageable paginacao) {
         if (termo == null || termo.trim().isEmpty()) {
@@ -218,10 +273,10 @@ public class TreinoServiceImpl implements TreinoService {
 
     @Transactional
     public boolean eliminarRegisto(Long id) {
-        if (treinoRepo.existsById(id)) {
-            treinoRepo.deleteById(id);
-            return true;
-        }
-        return false;
+        var target = treinoRepo.findById(id);
+        if (target.isEmpty()) return false;
+        lockMember(member(target.get().getNoSocio()));
+        treinoRepo.deleteById(id);
+        return true;
     }
 }

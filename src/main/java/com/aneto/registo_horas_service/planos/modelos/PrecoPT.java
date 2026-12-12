@@ -20,4 +20,10 @@ public class PrecoPT {
     private String descricao;
     private double valor;
     private String tipo;
+
+    public int getAulas() {
+        var matches = java.util.regex.Pattern.compile("(\\d{1,5})\\s*(?:x\\b|aulas?\\b)",
+                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(nomePack + " " + descricao);
+        return matches.find() ? Integer.parseInt(matches.group(1)) : 0;
+    }
 }

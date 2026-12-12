@@ -60,6 +60,7 @@ class AiPersonalizationControllerTest {
                 .build();
         when(plans.getByPlanoById(id)).thenReturn(plan);
         when(storage.loadForExecution("synthetic-plan")).thenReturn(Optional.of(content));
+        when(storage.load("synthetic-plan")).thenReturn(Optional.of(content));
         var context = new Context("nasm_estabilizacao", new OptPhasePolicy.Readiness(OptPhasePolicy.Screening.CLEARED,
                 Goal.GENERAL_FITNESS, Set.of(), Capacity.INDEPENDENT, List.of()), Level.LOW, Recovery.NORMAL, Set.of(),
                 Set.of("PRIVATE_CLINICAL_TEXT"), List.of(new Availability(DayOfWeek.MONDAY, 20)), Set.of(), Set.of(), Map.of(), Set.of());

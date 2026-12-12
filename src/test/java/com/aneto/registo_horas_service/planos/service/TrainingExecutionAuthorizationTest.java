@@ -61,7 +61,7 @@ class TrainingExecutionAuthorizationTest {
     }
 
     @Test
-    void legacyReadRequiresOwnershipFromCurrentDatabaseContentWithoutLocking() {
+    void displayNameAndSavedJsonCannotProveOwnership() {
         var id = java.util.UUID.randomUUID();
         plan.setNomeAluno("Nome de apresentação");
         when(plans.getByPlanoById(id)).thenReturn(plan);
@@ -69,7 +69,7 @@ class TrainingExecutionAuthorizationTest {
                 .studentName("Nome de apresentação").studentUsername("aluno").build();
         when(storage.load(plan.getLink())).thenReturn(Optional.of(TrainingPlanResponse.builder()
                 .userProfile(profile).build()));
-        assertSame(plan, authorization.requirePlanAccess(id.toString(), verified("aluno")));
+        assertThrows(AccessDeniedException.class, () -> authorization.requirePlanAccess(id.toString(), verified("aluno")));
         assertThrows(AccessDeniedException.class, () -> authorization.requirePlanAccess(id.toString(), verified("outro")));
         verify(storage, never()).loadForExecution(anyString());
     }

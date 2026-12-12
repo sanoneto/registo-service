@@ -14,6 +14,6 @@ public interface PlanoPagamentoRepository extends JpaRepository<PlanoPagamento, 
     @Query("SELECT COALESCE(SUM(p.aulasPack), 0) FROM PlanoPagamento p WHERE LOWER(TRIM(p.noSocio)) = LOWER(TRIM(:noSocio))")
     Integer sumAulasByNoSocio(@Param("noSocio") String noSocio);
 
-    @Query("SELECT p FROM PlanoPagamento p WHERE LOWER(TRIM(p.noSocio)) = LOWER(TRIM(:noSocio)) ORDER BY p.id DESC")
     Optional<PlanoPagamento> findFirstByNoSocioOrderByIdDesc(@Param("noSocio") String noSocio);
+
 }
