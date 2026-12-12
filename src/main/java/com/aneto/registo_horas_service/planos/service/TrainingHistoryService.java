@@ -35,7 +35,6 @@ public class TrainingHistoryService {
     private static final Pattern KG = Pattern.compile("(?i)^([0-9]{1,4}(?:[.,][0-9]{1,3})?)\\s*kg$");
 
     private final TrainingExecutionAuthorization authorization;
-    private final PlanoService plans;
     private final ExerciseCatalogMetadataRepository catalogue;
     private final TrainingSessionObservationRepository observations;
     private final ObjectMapper json;
@@ -121,7 +120,7 @@ public class TrainingHistoryService {
         try {
             return UUID.fromString(owner).toString();
         } catch (IllegalArgumentException ex) {
-            return plans.resolveUserPublicIdByUsername(owner).orElseThrow(authorization::inaccessiblePlan);
+            throw authorization.inaccessiblePlan();
         }
     }
 

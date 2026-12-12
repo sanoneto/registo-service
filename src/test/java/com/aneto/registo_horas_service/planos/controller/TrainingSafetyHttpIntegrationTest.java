@@ -38,6 +38,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 
 class TrainingSafetyHttpIntegrationTest {
     private static final UUID ID = UUID.fromString("12345678-1111-2222-3333-012345678901");
+    private static final String OWNER = "12345678-1111-2222-3333-012345678902";
     private static final String LINK = "planos/aluno/plan/legacy.json";
     private final ObjectMapper json = new ObjectMapper();
     private final PlanoService plans = mock(PlanoService.class);
@@ -61,10 +62,10 @@ class TrainingSafetyHttpIntegrationTest {
                 new TrainingExecutionService(plans, service, authorization, mock(WorkoutSessionRepository.class)), authorization);
         mvc = standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
         when(plans.getByPlanoById(ID)).thenReturn(PlanoResponseDTO.builder().id(ID.toString())
-                .nomeAluno("aluno").especialista("revisor").contaAssociada(true).link(LINK).build());
+                .nomeAluno(OWNER).especialista("revisor").contaAssociada(true).link(LINK).build());
         var locked = plans.getByPlanoById(ID);
         when(plans.lockPlanForUpdate(ID)).thenReturn(locked);
-        authenticate("aluno", "ROLE_USER");
+        authenticate(OWNER, "ROLE_USER");
     }
 
     @AfterEach
@@ -96,7 +97,7 @@ class TrainingSafetyHttpIntegrationTest {
         var current = plans.getByPlanoById(ID);
         current.setSemanaCiclo(3);
         current.setDataUpdate(java.time.LocalDate.now().toString());
-        when(plans.findAtivoAndConcluidoByUsername("aluno")).thenReturn(Optional.of(current));
+        when(plans.findAtivoAndConcluidoByUsername(OWNER)).thenReturn(Optional.of(current));
         when(helper.upsert(anyString(), any(), anyString(), eq(ID.toString()), eq(3), eq(false),
                 any(), isNull(), isNull())).thenReturn(current);
         for (int repeat = 0; repeat < 2; repeat++) {
@@ -104,7 +105,7 @@ class TrainingSafetyHttpIntegrationTest {
                             .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile())))
                     .andExpect(status().isAccepted());
         }
-        verify(async, times(2)).gerarEGuardarPlano(any(), eq("aluno"), eq(ID.toString()), anyString(),
+        verify(async, times(2)).gerarEGuardarPlano(any(), eq(OWNER), eq(ID.toString()), anyString(),
                 eq(3), eq(false), anyList(), isNull());
     }
 

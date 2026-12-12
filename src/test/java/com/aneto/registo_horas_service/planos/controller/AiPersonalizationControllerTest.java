@@ -44,7 +44,7 @@ class AiPersonalizationControllerTest {
         var plans = mock(PlanoService.class);
         var storage = mock(PlanoDbStorage.class);
         var authorization = new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService());
-        var history = new TrainingHistoryService(authorization, plans, mock(ExerciseCatalogMetadataRepository.class),
+        var history = new TrainingHistoryService(authorization, mock(ExerciseCatalogMetadataRepository.class),
                 mock(TrainingSessionObservationRepository.class), new ObjectMapper().findAndRegisterModules());
         var ai = mock(ControlledAiPersonalizationService.class);
         var progression = mock(TrainingProgressionService.class);

@@ -5,7 +5,7 @@ import com.aneto.registo_horas_service.planos.dto.Prescription;
 import com.aneto.registo_horas_service.planos.service.PrescriptionOrchestrator;
 import com.aneto.registo_horas_service.planos.service.TrainingExecutionAuthorization;
 import com.aneto.registo_horas_service.security.GatewayAuthFilter;
-import com.aneto.registo_horas_service.security.TrainingBearerIdentity;
+import com.aneto.registo_horas_service.security.TrainingBearerTestSupport;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
@@ -51,7 +51,7 @@ class PrescriptionPreviewHttpTest {
         var key = UUID.randomUUID().toString();
         var mvc = standaloneSetup(new PrescriptionPreviewController(service, authorization))
                 .setControllerAdvice(new GlobalExceptionHandler())
-                .addFilters(new GatewayAuthFilter(new TrainingBearerIdentity(key)), principal).build();
+                .addFilters(new GatewayAuthFilter(TrainingBearerTestSupport.identity(key)), principal).build();
         var endpoint = "/api/v1/planos/prescricao-inteligente/preview";
         var body = """
                 {"protocolId":"nasm_estabilizacao","readiness":{"screening":"CLEARED","goal":"GENERAL_FITNESS",

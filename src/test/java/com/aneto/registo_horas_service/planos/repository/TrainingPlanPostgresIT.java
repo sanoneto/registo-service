@@ -46,8 +46,9 @@ class TrainingPlanPostgresIT {
                 plans.save(plan);
                 contents.save(new PlanoDados(key, legacy, null, "Aluno"));
                 var privatePlan = new Plano();
-                privatePlan.setNomeAluno("outra-conta");
-                privatePlan.setEspecialista("revisor");
+                privatePlan.setNomeAluno("owner-id");
+                privatePlan.setContaAssociada(true);
+                privatePlan.setEspecialista("reviewer-id");
                 privatePlan.setEstadoPlano(EstadoPlano.ATIVO);
                 privatePlan.setEstadoPedido(EstadoPedido.PENDENTE);
                 privatePlan.setLink("fixture/private");
@@ -57,15 +58,15 @@ class TrainingPlanPostgresIT {
                 var repositories = new JpaRepositoryFactory(session);
                 var plans = repositories.getRepository(PlanoRepository.class);
                 var page = org.springframework.data.domain.PageRequest.of(0, 10);
-                assertEquals(1, plans.findVisiblePlans(false, false, "owner-id", "aluno", null, null, page)
+                assertEquals(1, plans.findVisiblePlans(false, false, "owner-id", null, null, page)
                         .getTotalElements());
-                assertEquals(0, plans.findVisiblePlans(false, false, "owner-id", "aluno", "outra", null, page)
+                assertEquals(0, plans.findVisiblePlans(false, false, "owner-id", "outra", null, page)
                         .getTotalElements());
-                assertEquals(1, plans.findVisiblePlans(false, true, "reviewer-id", "revisor", null, null, page)
+                assertEquals(1, plans.findVisiblePlans(false, true, "reviewer-id", null, null, page)
                         .getTotalElements());
-                assertEquals(0, plans.findVisiblePlans(false, true, "other-id", "nao-atribuido", null, null, page)
+                assertEquals(0, plans.findVisiblePlans(false, true, "other-id", null, null, page)
                         .getTotalElements());
-                assertEquals(2, plans.findVisiblePlans(true, false, "admin-id", "admin", null, null, page)
+                assertEquals(2, plans.findVisiblePlans(true, false, "admin-id", null, null, page)
                         .getTotalElements());
                 assertTrue(plans.findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(
                         "alu", EstadoPlano.ATIVO, EstadoPedido.FINALIZADO).isEmpty());

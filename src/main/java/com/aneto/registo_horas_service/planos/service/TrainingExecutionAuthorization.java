@@ -64,11 +64,11 @@ public class TrainingExecutionAuthorization {
     }
 
     private boolean isOwner(PlanoResponseDTO plan, Authentication actor) {
-        return plan.isContaAssociada() && matchesActor(plan.getNomeAluno(), actor);
+        return plan.isContaAssociada() && actor.getName().equals(plan.getNomeAluno());
     }
 
     public boolean isAssignedSpecialist(PlanoResponseDTO plan, Authentication actor) {
-        return hasRole(actor, "ESPECIALISTA") && matchesActor(plan.getEspecialista(), actor);
+        return hasRole(actor, "ESPECIALISTA") && actor.getName().equals(plan.getEspecialista());
     }
 
     public void requireSpecialist(Authentication actor) {
@@ -80,16 +80,10 @@ public class TrainingExecutionAuthorization {
         return hasRole(actor, "ADMIN") || hasRole(actor, "ESPECIALISTA");
     }
 
-    public String verifiedUsername(Authentication actor) {
-        requireIdentity(actor);
-        return ((VerifiedUsername) actor.getDetails()).value();
-    }
-
     public boolean ownsPlan(PlanoResponseDTO plan, String target) {
         String owner = plan.getNomeAluno();
-        return plan.isContaAssociada() && (target.equals(owner) || (owner != null
-                && plans.resolveUserPublicIdByUsername(owner).filter(target::equals).isPresent())
-                || plans.resolveUserPublicIdByUsername(target).filter(id -> id.equals(owner)).isPresent());
+        if (!plan.isContaAssociada() || !stableId(owner) || target == null || target.isBlank()) return false;
+        return owner.equals(target) || plans.resolveUserPublicIdByUsername(target).filter(owner::equals).isPresent();
     }
 
     public AccessDeniedException inaccessiblePlan() {
@@ -162,11 +156,15 @@ public class TrainingExecutionAuthorization {
         if (identity == null || identity.isBlank()) return false;
         if (identity.equals(actor.getName())) return true;
         if (actor.getDetails() instanceof VerifiedUsername username && identity.equals(username.value())) return true;
-        return plans.resolveUserPublicIdByUsername(identity).filter(actor.getName()::equals).isPresent();
+        return false;
     }
 
     public boolean hasRole(Authentication actor, String role) {
         return actor.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
+    }
+
+    private boolean stableId(String identity) {
+        return identity != null && identity.matches("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}");
     }
 
     private TrainingPlanResponse requireCurrentContent(PlanoResponseDTO plan) {

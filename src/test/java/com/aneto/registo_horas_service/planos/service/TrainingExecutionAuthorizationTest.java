@@ -61,17 +61,17 @@ class TrainingExecutionAuthorizationTest {
     }
 
     @Test
-    void displayNameAndSavedJsonCannotProveOwnership() {
+    void aliasAndHistoricalPayloadDoNotProveOwnership() {
         var id = java.util.UUID.randomUUID();
-        plan.setNomeAluno("Nome de apresentação");
+        plan.setDataCreate("2026-01-02");
         when(plans.getByPlanoById(id)).thenReturn(plan);
-        var profile = com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder()
-                .studentName("Nome de apresentação").studentUsername("aluno").build();
-        when(storage.load(plan.getLink())).thenReturn(Optional.of(TrainingPlanResponse.builder()
-                .userProfile(profile).build()));
-        assertThrows(AccessDeniedException.class, () -> authorization.requirePlanAccess(id.toString(), verified("aluno")));
-        assertThrows(AccessDeniedException.class, () -> authorization.requirePlanAccess(id.toString(), verified("outro")));
-        verify(storage, never()).loadForExecution(anyString());
+        var actor = verified(java.util.UUID.randomUUID().toString());
+        actor.setDetails(new VerifiedUsername("aluno"));
+        assertThrows(AccessDeniedException.class, () -> authorization.requirePlanAccess(id.toString(), actor));
+        assertFalse(authorization.ownsPlan(plan, actor.getName()));
+        plan.setNomeAluno(actor.getName());
+        assertSame(plan, authorization.requirePlanAccess(id.toString(), actor));
+        verifyNoInteractions(storage);
     }
 
     private UsernamePasswordAuthenticationToken verified(String account) {

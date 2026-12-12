@@ -17,7 +17,7 @@ public interface PlanoService {
 
     void deletePlano(UUID id);
 
-    Page<PlanoResponseDTO> listAllOrName(String nomeAluno, String estadoPlanoStr, Pageable pageable, boolean admin, boolean specialist, String principal, String verifiedUsername);
+    Page<PlanoResponseDTO> listAllOrName(String nomeAluno, String estadoPlanoStr, Pageable pageable, boolean admin, boolean specialist, String principal);
 
     Optional<PlanoResponseDTO> findAtivoAndConcluidoByUsername(String username);
 

@@ -5,7 +5,7 @@ import com.aneto.registo_horas_service.planos.repository.ExerciseCatalogMetadata
 import com.aneto.registo_horas_service.planos.service.*;
 import com.aneto.registo_horas_service.planos.service.Impl.PlanoDbStorage;
 import com.aneto.registo_horas_service.security.GatewayAuthFilter;
-import com.aneto.registo_horas_service.security.TrainingBearerIdentity;
+import com.aneto.registo_horas_service.security.TrainingBearerTestSupport;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
@@ -34,7 +34,7 @@ class OptProtocolReviewHttpTest {
         var mvc = standaloneSetup(new OptProtocolReviewController(registry, policy,
                 new PhaseTransitionService(registry, policy), authorization))
                 .setControllerAdvice(new GlobalExceptionHandler())
-                .addFilters(new GatewayAuthFilter(new TrainingBearerIdentity(key)), principal).build();
+                .addFilters(new GatewayAuthFilter(TrainingBearerTestSupport.identity(key)), principal).build();
         var root = "/api/v1/planos/protocolos/opt";
         try {
             mvc.perform(get(root)).andExpect(status().isUnauthorized());

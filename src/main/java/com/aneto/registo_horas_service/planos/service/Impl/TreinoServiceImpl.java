@@ -145,7 +145,8 @@ public class TreinoServiceImpl implements TreinoService {
     }
 
     private boolean isPurchaseReplay(Authentication actor, UUID key, ComplexTrainingSaveDTO dto) {
-        if (key == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chave de idempotência obrigatória.");
+        if (key == null) throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
+                "Actualize a aplicação antes de comprar o pack. A compra não foi registada.");
         final String fingerprint;
         try {
             fingerprint = HexFormat.of().formatHex(digest(actor.getName() + "\n" + json.writeValueAsString(dto)));

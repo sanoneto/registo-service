@@ -47,7 +47,7 @@ public class TrainingController {
     private final TrainingExecutionAuthorization executionAuthorization;
 
     @PostMapping("/plan")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or (hasRole('ESTAGIARIO') or hasRole('USER') and (#username == null or #username == authentication.name))")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or hasRole('ESTAGIARIO') or hasRole('USER')")
     public ResponseEntity<?> generatePlan(
             @RequestBody(required = false) UserProfileRequest request,
             @RequestHeader(value = X_USER_ID, required = false) String username,
@@ -59,7 +59,7 @@ public class TrainingController {
         username = executionAuthorization.requireIdentity(auth);
         if (request != null && request.getStudentUsername() != null
                 && !request.getStudentUsername().isBlank()
-                && !request.getStudentUsername().equals(auth.getName()) && !executionAuthorization.canManagePlans(auth)) {
+                && !executionAuthorization.matchesActor(request.getStudentUsername(), auth) && !executionAuthorization.canManagePlans(auth)) {
             throw new AccessDeniedException("Não pode prescrever para outro aluno.");
         }
 
@@ -128,7 +128,7 @@ public class TrainingController {
     }
 
     @PutMapping("/plan")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or (hasRole('ESTAGIARIO') or hasRole('USER') and (#username == null or #username == authentication.name))")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or hasRole('ESTAGIARIO') or hasRole('USER')")
     public ResponseEntity<?> updatePlan(
             @RequestBody TrainingPlanResponse plan,
             @RequestHeader(value = X_USER_ID, required = false) String username,
@@ -268,14 +268,6 @@ public class TrainingController {
         if (!executionAuthorization.matchesActor(username, authentication)) {
             throw new AccessDeniedException("O histórico não pertence ao utilizador.");
         }
-        var identities = new java.util.LinkedHashSet<String>();
-        identities.add(principal);
-        identities.add(username);
-        if (authentication.getDetails() instanceof com.aneto.registo_horas_service.security.TrainingBearerIdentity.VerifiedUsername alias) {
-            identities.add(alias.value());
-        }
-        return ResponseEntity.ok(identities.stream()
-                .flatMap(identity -> trainingPlanService.getProgressLogs(exerciseName, identity).stream())
-                .toList());
+        return ResponseEntity.ok(trainingPlanService.getProgressLogs(exerciseName, principal));
     }
 }
