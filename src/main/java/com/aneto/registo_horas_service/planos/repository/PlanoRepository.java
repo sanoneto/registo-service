@@ -27,11 +27,8 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     }
 
     @Query(value = """
-            SELECT u.public_id AS "publicId", u.username AS username, u.role AS role
-            FROM security.jwt_token_users t JOIN auth.tb_users u ON u.id = t.users_id
-            WHERE NOT t.revoked AND t.expires_at > CURRENT_TIMESTAMP AND u.enabled
-              AND encode(sha256(convert_to(t.token, 'UTF8')), 'hex') = :digest
-            LIMIT 2
+            SELECT s.account_id AS "publicId", s.account_name AS username, s.account_role AS role
+            FROM registos.lookup_training_session(:digest) s
             """, nativeQuery = true)
     List<VerifiedSession> findVerifiedSession(@Param("digest") String digest);
 

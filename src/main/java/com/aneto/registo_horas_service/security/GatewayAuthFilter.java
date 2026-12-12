@@ -63,15 +63,18 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
             try {
                 authentication = trainingIdentity.authenticate(request.getHeader("Authorization"));
             } catch (org.springframework.dao.DataAccessException unavailable) {
+                io.micrometer.core.instrument.Metrics.counter("training.session.validation", "outcome", "unavailable").increment();
                 SecurityContextHolder.clearContext();
                 response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
                 return;
             }
             if (authentication == null) {
+                io.micrometer.core.instrument.Metrics.counter("training.session.validation", "outcome", "denied").increment();
                 SecurityContextHolder.clearContext();
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 return;
             }
+            io.micrometer.core.instrument.Metrics.counter("training.session.validation", "outcome", "accepted").increment();
             SecurityContextHolder.getContext().setAuthentication(authentication);
             filterChain.doFilter(request, response);
             return;

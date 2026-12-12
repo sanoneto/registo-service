@@ -92,7 +92,7 @@ r2:
 
 logging:
   level:
-    org.hibernate.orm.jdbc.bind: TRACE
+    org.hibernate.orm.jdbc.bind: 'OFF'
     org.hibernate.SQL: DEBUG
     org.springframework.security.web.ObservationFilterChainDecorator: ERROR
     org.springframework.security.web.FilterChainProxy: ERROR

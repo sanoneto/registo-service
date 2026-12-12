@@ -80,7 +80,7 @@ spring:
 logging:
   level:
     com.aneto.registo_horas_service: ${APP_LOG_LEVEL:INFO}
-    org.hibernate.orm.jdbc.bind: TRACE
+    org.hibernate.orm.jdbc.bind: 'OFF'
     org.hibernate.SQL: DEBUG
     org.springframework.security.web.ObservationFilterChainDecorator: ERROR
     org.springframework.security.web.FilterChainProxy: ERROR
