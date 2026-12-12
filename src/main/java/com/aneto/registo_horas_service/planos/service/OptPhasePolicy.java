@@ -144,7 +144,7 @@ public class OptPhasePolicy {
         }
     }
 
-    private static boolean compatiblePatterns(Rule rule, Set<Pattern> first, Set<Pattern> second) {
+    static boolean compatiblePatterns(Rule rule, Set<Pattern> first, Set<Pattern> second) {
         if (!Collections.disjoint(first, second)) return true;
         return rule.phase() == OptPhase.STRENGTH_ENDURANCE
                 && first.contains(Pattern.SQUAT) && second.contains(Pattern.LUNGE);

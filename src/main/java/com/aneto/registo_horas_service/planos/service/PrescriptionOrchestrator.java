@@ -1,0 +1,62 @@
+package com.aneto.registo_horas_service.planos.service;
+
+import com.aneto.registo_horas_service.planos.dto.Prescription.*;
+import com.aneto.registo_horas_service.planos.service.ExerciseEligibilityFilter.Candidate;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.DayOfWeek;
+import java.util.*;
+
+@Service
+@RequiredArgsConstructor
+public class PrescriptionOrchestrator {
+    private final ProtocolRegistry registry;
+    private final OptPhasePolicy optPolicy;
+    private final ExerciseEligibilityFilter eligibility;
+    private final WeeklyPrescriptionPlanner planner;
+    private final PrescriptionValidator validator;
+    private final SessionDurationCalculator duration;
+    private final MuscleVolumeCalculator volume;
+
+    @Transactional(readOnly = true)
+    public Result generate(Context context) {
+        var rule = registry.require(context.protocolId());
+        var readiness = optPolicy.preparationIssues(rule, context.readiness());
+        if (!readiness.isEmpty()) return failure("INELIGIBLE_PROFILE", readiness);
+        var catalogue = eligibility.eligible(context, rule);
+        var draft = planner.plan(context, rule, catalogue);
+        if (draft.plan() == null) return failure("INSUFFICIENT_ELIGIBILITY", draft.issues());
+        var issues = validator.validate(context, draft.plan(), rule, catalogue);
+        if (!issues.isEmpty()) return failure("VALIDATION_REJECTED", issues);
+        return result(draft.plan(), catalogue, draft.selection());
+    }
+
+    @Transactional(readOnly = true)
+    public Result validateManual(Context context, Plan plan) {
+        var rule = registry.require(context.protocolId());
+        var readiness = optPolicy.preparationIssues(rule, context.readiness());
+        if (!readiness.isEmpty()) return failure("INELIGIBLE_PROFILE", readiness);
+        var catalogue = eligibility.eligible(context, rule);
+        var issues = validator.validate(context, plan, rule, catalogue);
+        if (!issues.isEmpty()) return failure("VALIDATION_REJECTED", issues);
+        return result(plan, catalogue, List.of());
+    }
+
+    private Result result(Plan plan, Map<Long, Candidate> catalogue, List<Selection> selection) {
+        var seconds = new EnumMap<DayOfWeek, Integer>(DayOfWeek.class);
+        var breakdown = new EnumMap<DayOfWeek, Duration>(DayOfWeek.class);
+        plan.sessions().forEach(session -> {
+            var estimate = duration.calculate(session, catalogue);
+            seconds.put(session.day(), estimate.totalSeconds());
+            breakdown.put(session.day(), estimate);
+        });
+        return new Result("VALIDATED_PREVIEW", plan, Collections.unmodifiableMap(seconds), Collections.unmodifiableMap(breakdown),
+                volume.calculate(plan.sessions(), catalogue), selection, List.of());
+    }
+
+    private Result failure(String status, List<String> issues) {
+        return new Result(status, null, Map.of(), Map.of(), Map.of(), List.of(), issues);
+    }
+}
