@@ -56,10 +56,11 @@ class TrainingSafetyHttpIntegrationTest {
                 mock(PlanoRegistoHelper.class), async);
         var authorization = new TrainingExecutionAuthorization(plans, mock(PlanoDbStorage.class), new ClinicalEligibilityService());
         var controller = new TrainingController(service, plans, mock(GuideProgressRepository.class),
-                mock(WorkoutSessionRepository.class), new TrainingPlanAccessPolicy(plans), mock(TrainingExecutionService.class), authorization);
+                mock(WorkoutSessionRepository.class),
+                new TrainingExecutionService(plans, service, authorization, mock(WorkoutSessionRepository.class)), authorization);
         mvc = standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
         when(plans.getByPlanoById(ID)).thenReturn(PlanoResponseDTO.builder().id(ID.toString())
-                .especialista("revisor").contaAssociada(true).link(LINK).build());
+                .nomeAluno("aluno").especialista("revisor").contaAssociada(true).link(LINK).build());
         var locked = plans.getByPlanoById(ID);
         when(plans.lockPlanForUpdate(ID)).thenReturn(locked);
         authenticate("aluno", "ROLE_USER");

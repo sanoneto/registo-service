@@ -42,7 +42,7 @@ public class TrainingController {
     private final PlanoService planoService;
     private final GuideProgressRepository guideProgressRepository;
     private final WorkoutSessionRepository workoutSessionRepository;
-    private final TrainingPlanAccessPolicy accessPolicy;
+
     private final TrainingExecutionService execution;
     private final TrainingExecutionAuthorization executionAuthorization;
 
@@ -55,21 +55,21 @@ public class TrainingController {
 
         long inicio = System.currentTimeMillis();
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        accessPolicy.requirePlanAccess(planId, auth);
-        if (username == null || !accessPolicy.canManagePlans(auth)) username = auth.getName();
+        executionAuthorization.requirePlanAccess(planId, auth);
+        username = executionAuthorization.requireIdentity(auth);
         if (request != null && request.getStudentUsername() != null
                 && !request.getStudentUsername().isBlank()
-                && !request.getStudentUsername().equals(auth.getName()) && !accessPolicy.canManagePlans(auth)) {
+                && !request.getStudentUsername().equals(auth.getName()) && !executionAuthorization.canManagePlans(auth)) {
             throw new AccessDeniedException("Não pode prescrever para outro aluno.");
         }
 
-        if (request != null && !accessPolicy.canManagePlans(auth)) {
+        if (request != null && !executionAuthorization.canManagePlans(auth)) {
             request.setStudentUsername(auth.getName());
         }
         if (request != null && planId != null && !planId.isBlank()
                 && request.getStudentUsername() != null && !request.getStudentUsername().isBlank()) {
             PlanoResponseDTO stored = planoService.getByPlanoById(UUID.fromString(planId));
-            if (!stored.isContaAssociada() || !accessPolicy.ownsPlan(stored, request.getStudentUsername())) {
+            if (!stored.isContaAssociada() || !executionAuthorization.ownsPlan(stored, request.getStudentUsername())) {
                 throw new IllegalArgumentException("Use a associação de conta para alterar o praticante deste plano.");
             }
         }
@@ -110,7 +110,7 @@ public class TrainingController {
         }
 
         PlanoResponseDTO planoIniciado = trainingPlanService.iniciarGeracaoAssincrona(request, username, planId,
-                accessPolicy.hasRole(auth, "ESPECIALISTA") ? auth.getName() : null);
+                executionAuthorization.hasRole(auth, "ESPECIALISTA") ? auth.getName() : null);
         log.info("[generatePlan] Geração assíncrona iniciada | planId='{}' | {} ms",
                 planoIniciado.getId(), System.currentTimeMillis() - inicio);
         return ResponseEntity.accepted().body(planoIniciado);
@@ -119,7 +119,7 @@ public class TrainingController {
     @GetMapping("/plan/{planId}/status")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<PlanoStatusResponse> getPlanStatus(@PathVariable String planId, Authentication authentication) {
-        accessPolicy.requirePlanAccess(planId, authentication);
+        executionAuthorization.requirePlanAccess(planId, authentication);
         PlanoStatusResponse status = trainingPlanService.getStatusDoPlano(planId);
         if (status == null) {
             return ResponseEntity.notFound().build();
@@ -135,8 +135,8 @@ public class TrainingController {
             @RequestParam(value = "id", required = false) String planId) {
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        accessPolicy.requirePlanAccess(planId, auth);
-        trainingPlanService.updatePlan(plan, auth.getName(), planId);
+        if (planId == null || planId.isBlank()) throw new IllegalArgumentException("Indique o identificador do plano.");
+        execution.editPrescription(UUID.fromString(planId), plan, auth);
         return ResponseEntity.ok(Map.of("message", "Plano atualizado com sucesso"));
     }
 
@@ -165,7 +165,7 @@ public class TrainingController {
     public ResponseEntity<PlanoResponseDTO> createReviewedPlan(
             @RequestBody TrainingPlanResponse plan, Authentication authentication) {
         executionAuthorization.requireIdentity(authentication);
-        accessPolicy.requireSpecialist(authentication);
+        executionAuthorization.requireSpecialist(authentication);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(trainingPlanService.createReviewedPlan(plan, authentication.getName()));
     }
@@ -175,10 +175,10 @@ public class TrainingController {
     public ResponseEntity<Void> publishReviewedPlan(
             @PathVariable String planId, @RequestBody TrainingPlanResponse plan, Authentication authentication) {
         executionAuthorization.requireIdentity(authentication);
-        accessPolicy.requireSpecialist(authentication);
-        PlanoResponseDTO stored = planoService.getByPlanoById(UUID.fromString(planId));
-        if (stored == null || !executionAuthorization.matchesActor(stored.getEspecialista(), authentication)) {
-            throw new AccessDeniedException("Só o especialista responsável pode rever a prescrição.");
+        executionAuthorization.requireSpecialist(authentication);
+        PlanoResponseDTO stored = executionAuthorization.loadPlan(UUID.fromString(planId), false);
+        if (!executionAuthorization.isAssignedSpecialist(stored, authentication)) {
+            throw executionAuthorization.inaccessiblePlan();
         }
         trainingPlanService.publishReviewedPlan(plan, stored.getEspecialista(), planId);
         return ResponseEntity.noContent().build();
@@ -191,16 +191,14 @@ public class TrainingController {
             @RequestParam String novoUsername) {
 
         Authentication actor = SecurityContextHolder.getContext().getAuthentication();
-        executionAuthorization.requireIdentity(actor);
-        executionAuthorization.requirePublisher(planoService.getByPlanoById(UUID.fromString(planId)), actor);
-        trainingPlanService.associarPlanoAConta(planId, novoUsername);
+        execution.associateAccount(UUID.fromString(planId), novoUsername, actor);
         return ResponseEntity.ok(Map.of("message", "Plano associado ao aluno com sucesso"));
     }
 
     @GetMapping("/guide-progress")
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
     public List<String> getGuideProgress(Authentication authentication) {
-        return guideProgressRepository.findCompletedExercises(authentication.getName());
+        return guideProgressRepository.findCompletedExercises(executionAuthorization.requireIdentity(authentication));
     }
 
     @PutMapping("/guide-progress/{exerciseId}")
@@ -212,7 +210,7 @@ public class TrainingController {
         if (request.completed() == null || !exerciseId.matches("[a-zA-Z0-9_-]{1,80}")) {
             return ResponseEntity.badRequest().build();
         }
-        guideProgressRepository.setCompleted(authentication.getName(), exerciseId, request.completed());
+        guideProgressRepository.setCompleted(executionAuthorization.requireIdentity(authentication), exerciseId, request.completed());
         return ResponseEntity.noContent().build();
     }
 
@@ -225,6 +223,7 @@ public class TrainingController {
         if (day.isBlank() || day.length() > 120) {
             return ResponseEntity.badRequest().build();
         }
+        executionAuthorization.requireOwner(executionAuthorization.loadPlan(planId, false), authentication);
         return ResponseEntity.of(workoutSessionRepository.find(executionAuthorization.requireIdentity(authentication), planId, day));
     }
 

@@ -113,4 +113,15 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
             @Param("estadoPlano") EstadoPlano estadoPlano,
             Pageable pageable
     );
+    @Query("""
+            SELECT p FROM Plano p
+            WHERE (:admin = true
+                OR (:specialist = true AND p.especialista IN (:principal, :username))
+                OR (p.contaAssociada = true AND p.nomeAluno IN (:principal, :username)))
+            AND (CAST(:nome AS string) IS NULL OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', CAST(:nome AS string), '%')))
+            AND (CAST(:estado AS string) IS NULL OR p.estadoPlano = :estado)
+            """)
+    Page<Plano> findVisiblePlans(@Param("admin") boolean admin, @Param("specialist") boolean specialist,
+                                 @Param("principal") String principal, @Param("username") String username,
+                                 @Param("nome") String nome, @Param("estado") EstadoPlano estado, Pageable pageable);
 }

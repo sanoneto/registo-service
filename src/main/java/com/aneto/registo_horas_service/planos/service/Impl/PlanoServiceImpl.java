@@ -14,7 +14,6 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -23,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -122,67 +120,19 @@ public class PlanoServiceImpl implements PlanoService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<PlanoResponseDTO> listAllOrName(String nomeAluno, String estadoPlanoStr, Pageable pageable, List<String> roles, String usernameLogado) {
-        Page<Plano> entidadePage;
-
-        String nomeFiltro = (nomeAluno != null && !nomeAluno.trim().isEmpty()) ? nomeAluno.trim() : null;
-        boolean temNome = nomeFiltro != null;
-
+    public Page<PlanoResponseDTO> listAllOrName(String nomeAluno, String estadoPlanoStr, Pageable pageable,
+                                              boolean admin, boolean specialist, String principal, String verifiedUsername) {
+        String nomeFiltro = nomeAluno == null || nomeAluno.isBlank() ? null : nomeAluno.trim();
         EstadoPlano estadoPlano = null;
         if (estadoPlanoStr != null && !estadoPlanoStr.isBlank()) {
             try {
-                estadoPlano = EstadoPlano.valueOf(estadoPlanoStr.toUpperCase());
-            } catch (IllegalArgumentException e) {
-                log.warn("[listAllOrName] estadoPlano inválido ('{}') — ignorado.", estadoPlanoStr);
+                estadoPlano = EstadoPlano.valueOf(estadoPlanoStr.toUpperCase(java.util.Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                // Older clients may send a filter value unknown to this backend.
             }
         }
-        boolean temEstado = estadoPlano != null;
-
-        if (roles.contains("ROLE_ADMIN")) {
-            if (temNome && temEstado) {
-                entidadePage = repository.findByNomeAlunoContainingIgnoreCaseAndEstadoPlano(nomeFiltro, estadoPlano, pageable);
-            } else if (temNome) {
-                entidadePage = repository.findByNomeAlunoContainingIgnoreCase(nomeFiltro, pageable);
-            } else if (temEstado) {
-                entidadePage = repository.findByEstadoPlano(estadoPlano, pageable);
-            } else {
-                assert pageable != null;
-                entidadePage = repository.findAll(pageable);
-            }
-        } else if (roles.contains("ROLE_ESPECIALISTA")) {
-            entidadePage = temEstado
-                    ? repository.findForEspecialista(usernameLogado, estadoPlano, nomeFiltro, pageable)
-                    : repository.findForEspecialista(usernameLogado, nomeFiltro, pageable);
-        } else {
-            String logadoTrimmed = (usernameLogado != null && !usernameLogado.isBlank()) ? usernameLogado.trim() : null;
-            boolean logadoEhUuid = logadoTrimmed != null && logadoTrimmed.matches(UUID_REGEX);
-
-            String alunoTempIdFiltro = logadoEhUuid ? logadoTrimmed : null;
-            String nomeAlunoFiltro = null;
-
-            if (temNome && !nomeFiltro.matches(UUID_REGEX)) {
-                nomeAlunoFiltro = nomeFiltro;
-            } else if (!logadoEhUuid && logadoTrimmed != null) {
-                nomeAlunoFiltro = logadoTrimmed;
-                if (alunoTempIdFiltro == null) {
-                    alunoTempIdFiltro = resolveUserPublicIdByUsername(nomeAlunoFiltro).orElse(null);
-                }
-            }
-
-            if (logadoEhUuid && nomeAlunoFiltro == null) {
-                nomeAlunoFiltro = resolveUsernameByPublicId(alunoTempIdFiltro).orElse(null);
-            }
-
-            entidadePage = repository.findForAluno(nomeAlunoFiltro, alunoTempIdFiltro, estadoPlano, pageable);
-        }
-
-        List<PlanoResponseDTO> dtoList = entidadePage.getContent()
-                .stream()
-                .map(this::toEnrichedResponse)
-                .collect(Collectors.toCollection(ArrayList::new));
-
-        assert pageable != null;
-        return new PageImpl<>(dtoList, pageable, entidadePage.getTotalElements());
+        return repository.findVisiblePlans(admin, specialist, principal, verifiedUsername, nomeFiltro, estadoPlano,
+                pageable).map(this::toEnrichedResponse);
     }
 
     @Override
