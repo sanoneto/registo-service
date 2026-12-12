@@ -62,6 +62,7 @@ class ExerciseCatalogMigrationIT {
                 var proposed = service.propose(selected[0], 0L, ExerciseMetadataServiceTest.fixture(), links,
                         ExerciseMetadataService.ProposalSource.AI, "proposal fixture", "fixture-account");
                 assertEquals(State.PROPOSED, proposed.state());
+                assertTrue(metadata.findAllByStateOrderByExerciseId(State.VERIFIED).isEmpty());
                 assertEquals(links, proposed.relations());
             });
             sessions.inTransaction(session -> {
@@ -76,6 +77,9 @@ class ExerciseCatalogMigrationIT {
                         "human fixture", "fixture-reviewer").state());
                 assertEquals(List.of("VERIFIED", "AI_PROPOSAL"), service.history(selected[0], PageRequest.of(0, 10))
                         .map(ExerciseCatalogChange::getAction).getContent());
+                assertEquals(List.of(selected[0]), repos.getRepository(ExerciseCatalogMetadataRepository.class)
+                        .findAllByStateOrderByExerciseId(State.VERIFIED).stream()
+                        .map(ExerciseCatalogMetadata::getExerciseId).toList());
                 var verified = service.detail(selected[0]);
                 var replacement = service.propose(selected[0], verified.revision(), verified.metadata(), verified.relations(),
                         ExerciseMetadataService.ProposalSource.MANUAL, "new fixture", "fixture-account");

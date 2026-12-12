@@ -14,7 +14,7 @@ public class ProtocolRegistry {
     public static final String VERSION = "nasm-opt-proact-v1";
     public static final String NASM_MODEL = "https://www.nasm.org/certified-personal-trainer/the-opt-model";
     public static final String NASM_PERIODIZATION = "https://www.nasm.org/resource-center/blog/training/periodization-training-simplified-a-strategic-guide";
-    public static final String NASM_SUPERSETS = "https://www.nasm.org/docs/pdf/supersets---lift-weight-to-lose-weight.pdf";
+    public static final String NASM_SUPERSETS = "https://www.nasm.org/content/dam/nasm/docs/nasmlibraries/pdf/supersets-lift-weight-to-lose-weight.pdf#page=1";
     public static final String NASM_STRENGTH = "https://blog.nasm.org/hubfs/Fall%202017%20American%20Fitness%20Magazine.pdf#page=50";
 
     public enum Role { CONTROL, STRENGTH, STABILITY, POWER }
