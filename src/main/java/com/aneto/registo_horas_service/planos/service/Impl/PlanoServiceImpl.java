@@ -153,7 +153,7 @@ public class PlanoServiceImpl implements PlanoService {
         }
         try {
             List<?> rows = entityManager.createNativeQuery(
-                            "SELECT CAST(public_id AS varchar) FROM auth.tb_users WHERE username = :username LIMIT 1"
+                            "SELECT CAST(public_id AS varchar) FROM auth.tb_users WHERE username = :username AND enabled = true LIMIT 1"
                     )
                     .setParameter("username", username.trim())
                     .getResultList();
@@ -168,13 +168,14 @@ public class PlanoServiceImpl implements PlanoService {
         }
     }
 
-    private Optional<String> resolveUsernameByPublicId(String publicId) {
+    @Override
+    public Optional<String> resolveUsernameByPublicId(String publicId) {
         if (publicId == null || publicId.isBlank()) {
             return Optional.empty();
         }
         try {
             List<?> rows = entityManager.createNativeQuery(
-                            "SELECT username FROM auth.tb_users WHERE CAST(public_id AS varchar) = :publicId LIMIT 1"
+                            "SELECT username FROM auth.tb_users WHERE CAST(public_id AS varchar) = :publicId AND enabled = true LIMIT 1"
                     )
                     .setParameter("publicId", publicId.trim())
                     .getResultList();

@@ -44,7 +44,7 @@ public class TrainingHistoryService {
     public String planVersion(UUID planId, Authentication actor) {
         authorization.requireIdentity(actor);
         var plan = authorization.loadPlan(planId, false);
-        return digest(executable(plan, actor));
+        return digest(authorization.requireExecutionSnapshot(plan, actor, observedBySpecialist(plan, actor)));
     }
 
     @Transactional(readOnly = true)
@@ -60,7 +60,7 @@ public class TrainingHistoryService {
         authorization.requireIdentity(actor);
         var plan = authorization.loadPlan(planId, false);
         var subject = authorizeSubject(plan, actor);
-        executable(plan, actor);
+        authorization.requireExecutionSnapshot(plan, actor, observedBySpecialist(plan, actor));
         return snapshots(observations.findTop100BySubjectAndPerformedAtGreaterThanEqualOrderByPerformedAtDescIdDesc(
                 subject, asOf.minus(56, ChronoUnit.DAYS))).stream()
                 .filter(session -> !session.performedAt().isAfter(asOf)).toList();

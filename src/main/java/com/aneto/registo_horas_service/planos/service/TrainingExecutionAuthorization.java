@@ -64,11 +64,7 @@ public class TrainingExecutionAuthorization {
     }
 
     private boolean isOwner(PlanoResponseDTO plan, Authentication actor) {
-        if (!plan.isContaAssociada()) return false;
-        if (matchesActor(plan.getNomeAluno(), actor)) return true;
-        String link = plan.getLink();
-        return link != null && storage.load(link)
-                .filter(content -> ownsPlan(plan, content, actor)).isPresent();
+        return plan.isContaAssociada() && matchesActor(plan.getNomeAluno(), actor);
     }
 
     public boolean isAssignedSpecialist(PlanoResponseDTO plan, Authentication actor) {
@@ -102,17 +98,28 @@ public class TrainingExecutionAuthorization {
 
     public TrainingPlanResponse requireExecution(PlanoResponseDTO plan, Authentication actor) {
         requireOwner(plan, actor);
-        return requireExecutableContent(plan);
+        return requireExecutableContent(plan, requireCurrentContent(plan));
     }
 
     public TrainingPlanResponse requireObservedExecution(PlanoResponseDTO plan, Authentication actor) {
         requireIdentity(actor);
         if (!isAssignedSpecialist(plan, actor)) throw inaccessiblePlan();
-        return requireExecutableContent(plan);
+        return requireExecutableContent(plan, requireCurrentContent(plan));
     }
 
-    private TrainingPlanResponse requireExecutableContent(PlanoResponseDTO plan) {
-        TrainingPlanResponse content = requireCurrentContent(plan);
+    public TrainingPlanResponse requireExecutionSnapshot(PlanoResponseDTO plan, Authentication actor, boolean observed) {
+        if (observed) {
+            requireIdentity(actor);
+            if (!isAssignedSpecialist(plan, actor)) throw inaccessiblePlan();
+        } else {
+            requireOwner(plan, actor);
+        }
+        var content = storage.load(plan.getLink())
+                .orElseThrow(() -> new AccessDeniedException("O conteúdo atual do plano não está disponível para autorização."));
+        return requireExecutableContent(plan, content);
+    }
+
+    private TrainingPlanResponse requireExecutableContent(PlanoResponseDTO plan, TrainingPlanResponse content) {
 
         String status = plan.getEstadoPedido();
         if (!EstadoPlano.ATIVO.name().equals(plan.getEstadoPlano())
@@ -160,20 +167,6 @@ public class TrainingExecutionAuthorization {
 
     public boolean hasRole(Authentication actor, String role) {
         return actor.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
-    }
-
-    private boolean ownsPlan(PlanoResponseDTO plan, TrainingPlanResponse content, Authentication actor) {
-        String owner = plan.getNomeAluno();
-        if (matchesActor(owner, actor)) return true;
-
-        // An account recorded as the owner takes precedence over stale JSON or a legacy storage path.
-        if (owner != null && (owner.matches("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
-                || plans.resolveUserPublicIdByUsername(owner).isPresent())) return false;
-
-        // Older plans can use a display name in the relational record.
-        var profile = content.getUserProfile();
-        return profile != null && owner != null && owner.equals(profile.getStudentName())
-                && matchesActor(profile.getStudentUsername(), actor);
     }
 
     private TrainingPlanResponse requireCurrentContent(PlanoResponseDTO plan) {

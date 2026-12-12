@@ -53,6 +53,7 @@ class TrainingHistoryServiceTest {
         when(plans.getByPlanoById(PLAN)).thenReturn(plan);
         when(plans.lockPlanForUpdate(PLAN)).thenReturn(plan);
         when(storage.loadForExecution("synthetic-content")).thenReturn(Optional.of(content));
+        when(storage.load("synthetic-content")).thenReturn(Optional.of(content));
         var metadata = new ExerciseCatalogMetadata(999L);
         metadata.setRevision(13);
         metadata.setState(ExerciseCatalogMetadata.State.VERIFIED);

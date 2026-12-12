@@ -13,6 +13,28 @@ import java.util.Optional;
 
 @Repository
 public interface TreinoRepository extends JpaRepository<Treino, Long> {
+    interface Membership {
+        String getMemberNumber();
+        String getAccountRole();
+    }
+
+    @Query(value = """
+            SELECT CASE WHEN EXISTS (
+                SELECT 1 FROM auth.tb_users other WHERE other.numero_socio = u.numero_socio AND other.id <> u.id
+              ) THEN NULL ELSE u.numero_socio END AS "memberNumber", u.role AS "accountRole"
+            FROM auth.tb_users u
+            WHERE u.enabled = true
+              AND (CAST(u.public_id AS varchar) = :principal OR (u.username = :principal AND u.username = :verifiedName))
+            """, nativeQuery = true)
+    List<Membership> activeMembership(@Param("principal") String principal, @Param("verifiedName") String verifiedName);
+
+    @Query("""
+            SELECT t FROM Treino t LEFT JOIN t.planoPagamento p WHERE t.noSocio = :member
+              AND (p IS NULL OR p.noSocio = :member)
+              AND (lower(t.noSocio) LIKE lower(concat('%', :term, '%'))
+                OR lower(p.nomeSocio) LIKE lower(concat('%', :term, '%')))
+            """)
+    Page<Treino> findOwned(@Param("member") String member, @Param("term") String term, Pageable page);
 
     long countByPlanoPagamentoId(Long planoPagamentoId);
 

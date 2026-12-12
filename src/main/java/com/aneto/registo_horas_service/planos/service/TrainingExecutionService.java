@@ -106,7 +106,18 @@ public class TrainingExecutionService {
     @Transactional
     public void associateAccount(UUID id, String username, Authentication actor) {
         authorization.requirePublisher(authorization.loadPlan(id, true), actor);
-        trainingPlans.associarPlanoAConta(id.toString(), username);
+        var requested = username == null ? "" : username.strip();
+        String account;
+        try {
+            var publicId = UUID.fromString(requested).toString();
+            account = plans.resolveUsernameByPublicId(publicId).map(ignored -> publicId)
+                    .orElseThrow(authorization::inaccessiblePlan);
+        } catch (IllegalArgumentException ex) {
+            account = plans.resolveUserPublicIdByUsername(requested).orElseThrow(authorization::inaccessiblePlan);
+        }
+        trainingPlans.associarPlanoAConta(id.toString(), account);
+        org.slf4j.LoggerFactory.getLogger(TrainingExecutionService.class)
+                .info("training_plan_account_association plan={} actor={} account={}", id, actor.getName(), account);
     }
 
     @Transactional
