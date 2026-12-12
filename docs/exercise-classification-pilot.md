@@ -13,3 +13,9 @@ A migração Flyway V6 acrescenta tabelas de propostas e de controlo do limite e
 ## Reversão
 
 Recuar os consumidores e manter as tabelas aditivas para conservar as propostas e a auditoria. Antes de retirar V6, exportar o lote e a sua proveniência; usar uma migração compensatória nova que retire exclusivamente as tabelas de propostas e orçamento. A V5 e o catálogo de exercícios permanecem utilizáveis.
+
+## Verificações automáticas na revisão
+
+A preparação assinala campos por preencher, papéis musculares sobrepostos, padrão incompatível com o tipo articular, acções condicionais divergentes e hipóteses OPT que precisam de variante, carga, velocidade, estabilidade, volume e capacidade funcional. Confirma a existência dos IDs e sinaliza ciclos no grafo do lote, inversões de dificuldade e divergências de padrão, plano ou lateralidade. O destino existente fora do lote fica marcado como não avaliado. Sem os dois perfis comparáveis, o sistema não afirma que a relação seja correcta ou incorrecta.
+
+O backend rejeita IDs de fontes não reconhecidos e URLs que não pertençam a essa selecção. A revisão distingue verificação de identidade bibliográfica de suporte para a afirmação. As fontes gerais do piloto não validam a variante do vídeo nem uma contraindicação por condição, pelo que estes pontos ficam expressamente por rever. A lógica de qualidade não atribui VERIFIED. As verificações não usam a idade cronológica como critério de exclusão.

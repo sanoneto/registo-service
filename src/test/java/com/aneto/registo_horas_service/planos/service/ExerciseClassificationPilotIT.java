@@ -68,6 +68,12 @@ class ExerciseClassificationPilotIT {
                 assertEquals(20, progress.uncertain());
                 assertEquals(20, progress.reviewQueue().size());
                 assertEquals(20, progress.distinctLimit());
+                assertTrue(staged.stream().allMatch(item -> item.getProposal().path("optConditions").size() == 6));
+                var counts = staged.stream().flatMap(item ->
+                                item.getProposal().path("qualityFindings").findValuesAsText("severity").stream())
+                        .collect(java.util.stream.Collectors.groupingBy(java.util.function.Function.identity(),
+                                java.util.TreeMap::new, java.util.stream.Collectors.counting()));
+                System.out.println("CATALOG_PILOT_QUALITY " + counts);
                 var chosen = sample.proposals().getFirst();
                 var excluded = exercise.findAll().stream()
                         .map(Exercises::getId).filter(id -> sample.proposals().stream().noneMatch(p -> id.equals(p.exerciseId())))

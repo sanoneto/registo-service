@@ -81,6 +81,9 @@ public class ExerciseClassificationService {
         long rejected = latest.values().stream().filter(p -> p.getRejectedAt() != null).count();
         long uncertain = latest.values().stream().filter(p -> p.getRejectedAt() == null)
                 .filter(p -> !p.getProposal().path("uncertainFields").isEmpty()).count();
+        latest.values().stream()
+                .filter(p -> p.getProposal().path("qualityFindings").findValuesAsText("severity").contains("CONTRADICTION"))
+                .map(ExerciseClassificationProposal::getExerciseId).forEach(flagged::add);
         var queue = latest.values().stream().filter(p -> p.getRejectedAt() == null)
                 .map(p -> new QueueEntry(p.getExerciseId(), !p.getProposal().path("uncertainFields").isEmpty(),
                         flagged.contains(p.getExerciseId()))).sorted(Comparator.comparingLong(QueueEntry::exerciseId)).toList();
@@ -175,6 +178,8 @@ public class ExerciseClassificationService {
         var inventory = exercises.findAllById(ids).stream().collect(Collectors.toMap(Exercises::getId, x -> x));
         if (inventory.size() != ids.size()) throw new IllegalArgumentException("O lote inclui um exercício inexistente.");
         for (var item : items) validateDraft(item);
+        var draftById = items.stream().collect(Collectors.toMap(ExerciseClassificationDraft::exerciseId, draft -> draft));
+        var progression = ExerciseClassificationQuality.progressionGraph(items);
         UUID batch = UUID.randomUUID();
         return proposals.saveAll(items.stream().map(item -> {
             var exercise = inventory.get(item.exerciseId());
@@ -185,7 +190,9 @@ public class ExerciseClassificationService {
                     .put("state", current == null ? "PENDING_REVIEW" : current.getState().name());
             baseline.set("metadata", json.valueToTree(current == null ? null : current.getMetadata()));
             baseline.set("relations", json.valueToTree(current == null ? Set.of() : current.getRelations()));
-            var payload = json.valueToTree(item);
+            var payload = json.<com.fasterxml.jackson.databind.node.ObjectNode>valueToTree(item);
+            payload.set("qualityFindings", json.valueToTree(ExerciseClassificationQuality.assess(item, draftById, progression)));
+            payload.set("optConditions", json.valueToTree(ExerciseClassificationQuality.OPT_CONTEXT));
             return new ExerciseClassificationProposal(batch, exercise.getId(), actor, origin, version, baseline, payload);
         }).toList());
     }
