@@ -25,8 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -35,8 +33,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class TrainingPlanServiceImpl implements TrainingPlanService {
 
-    private static final int DIAS_LIMITE_PARA_REINICIAR_CICLO = 14;
-    private static final int SEMANAS_POR_CICLO = 4; // a última semana do ciclo é de deload
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
 
     private static final String SEM_ESPECIALISTA = "Sem Especialista";
@@ -144,11 +140,11 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
                 ? planoService.findAtivoAndConcluidoByAlunoTempId(request.getAlunoTempId())
                 : planoService.findAtivoAndConcluidoByUsername(username);
 
-        int semanaCiclo = calcularProximaSemanaCiclo(planoAnterior);
+        int semanaCiclo = planoAnterior.map(plan -> Math.max(1, plan.getSemanaCiclo())).orElse(1);
         return new ContextoGeracao(
                 carregarExerciciosParaEvitar(planoAnterior),
                 semanaCiclo,
-                semanaCiclo % SEMANAS_POR_CICLO == 0);
+                false);
     }
 
     private boolean planoDisponivelParaLeitura(String estadoPedido) {
@@ -375,30 +371,6 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     @Override
     public void saveToS3(String key, TrainingPlanResponse plan) {
         planoStorage.save(key, plan);
-    }
-
-    // =========================================================================
-    // Ciclo de treino
-    // =========================================================================
-
-    private int calcularProximaSemanaCiclo(Optional<PlanoResponseDTO> planoAnterior) {
-        return planoAnterior.map(this::proximaSemana).orElse(1);
-    }
-
-    private int proximaSemana(PlanoResponseDTO anterior) {
-        String dataReferenciaStr = isLinkValido(anterior.getDataUpdate())
-                ? anterior.getDataUpdate()
-                : anterior.getDataCreate();
-
-        if (dataReferenciaStr == null || dataReferenciaStr.isBlank()) return 1;
-
-        try {
-            long dias = ChronoUnit.DAYS.between(LocalDate.parse(dataReferenciaStr), LocalDate.now());
-            return dias > DIAS_LIMITE_PARA_REINICIAR_CICLO ? 1 : anterior.getSemanaCiclo() + 1;
-        } catch (DateTimeParseException e) {
-            log.warn("[proximaSemana] Data de referência inválida '{}'. O ciclo será reiniciado.", dataReferenciaStr);
-            return 1;
-        }
     }
 
     // =========================================================================

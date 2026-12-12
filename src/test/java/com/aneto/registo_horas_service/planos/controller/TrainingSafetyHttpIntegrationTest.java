@@ -44,6 +44,7 @@ class TrainingSafetyHttpIntegrationTest {
     private final PlanoStorage storage = mock(PlanoStorage.class);
     private final Training ai = mock(Training.class);
     private final TrainingGenerationAsyncService async = mock(TrainingGenerationAsyncService.class);
+    private final PlanoRegistoHelper helper = mock(PlanoRegistoHelper.class);
     private MockMvc mvc;
 
     @BeforeEach
@@ -53,7 +54,7 @@ class TrainingSafetyHttpIntegrationTest {
         var service = new TrainingPlanServiceImpl(plans, mock(ExerciseHistoryMapper.class),
                 mock(ExerciseHistoryRepository.class), ai, new ProfileValidationService(),
                 new ClinicalEligibilityService(), new TrainingValidator(catalog), catalog, storage,
-                mock(PlanoRegistoHelper.class), async);
+                helper, async);
         var authorization = new TrainingExecutionAuthorization(plans, mock(PlanoDbStorage.class), new ClinicalEligibilityService());
         var controller = new TrainingController(service, plans, mock(GuideProgressRepository.class),
                 mock(WorkoutSessionRepository.class),
@@ -88,6 +89,23 @@ class TrainingSafetyHttpIntegrationTest {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("CLINICAL_REVIEW_REQUIRED"));
         verifyNoInteractions(storage, async, ai);
+    }
+
+    @Test
+    void repeatedGenerationDoesNotAdvanceTheCycleOrTriggerDeload() throws Exception {
+        var current = plans.getByPlanoById(ID);
+        current.setSemanaCiclo(3);
+        current.setDataUpdate(java.time.LocalDate.now().toString());
+        when(plans.findAtivoAndConcluidoByUsername("aluno")).thenReturn(Optional.of(current));
+        when(helper.upsert(anyString(), any(), anyString(), eq(ID.toString()), eq(3), eq(false),
+                any(), isNull(), isNull())).thenReturn(current);
+        for (int repeat = 0; repeat < 2; repeat++) {
+            mvc.perform(post("/api/v1/training/plan").param("id", ID.toString())
+                            .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile())))
+                    .andExpect(status().isAccepted());
+        }
+        verify(async, times(2)).gerarEGuardarPlano(any(), eq("aluno"), eq(ID.toString()), anyString(),
+                eq(3), eq(false), anyList(), isNull());
     }
 
     @Test
