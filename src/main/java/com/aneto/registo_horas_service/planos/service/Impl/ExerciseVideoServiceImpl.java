@@ -1,12 +1,13 @@
 package com.aneto.registo_horas_service.planos.service.Impl;
 
-import com.aneto.registo_horas_service.planos.dto.CachedExercise;
 import com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO;
 import com.aneto.registo_horas_service.planos.modelos.TrainingValidator;
 import com.aneto.registo_horas_service.planos.modelos.Exercises;
 import com.aneto.registo_horas_service.planos.repository.ExerciseRepository;
 import com.aneto.registo_horas_service.planos.service.ExerciseCatalogCacheService;
+import com.aneto.registo_horas_service.planos.dto.CachedExercise;
 import com.aneto.registo_horas_service.planos.service.ExerciseVideoService;
+import com.aneto.registo_horas_service.planos.service.ExerciseVideoReviewService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -30,6 +31,7 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
 
     private final ExerciseCatalogCacheService cacheService;
     private final ExerciseRepository exercises;
+    private final ExerciseVideoReviewService videoReviews;
 
     @Qualifier("r2Presigner")
     private final S3Presigner r2Presigner;
@@ -55,21 +57,13 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
     public String getVideoUrl(String exerciseName) {
         if (exerciseName == null || exerciseName.isBlank()) return "";
 
-        String normalizedKey = exerciseName.trim().toUpperCase();
-        CachedExercise exercise = cacheService.loadExerciseMap().get(normalizedKey);
-
-        if (exercise == null || exercise.videoUrl() == null || exercise.videoUrl().isBlank()) {
-            log.warn("[ALERT-VIDEO-MISSING] O exercício '{}' foi prescrito mas NÃO EXISTE na tabela 'exercicio'!", exerciseName);
-            return "";
-        }
-
-        String objectKey = exercise.videoUrl();
-
-        if (objectKey.startsWith("http://") || objectKey.startsWith("https://")) {
-            return objectKey;
-        }
-
-        return buildPublicUrl(objectKey);
+        var candidates = exercises.findByNormalizedName(exerciseName);
+        if (candidates.isEmpty()) return "";
+        var states = videoReviews.statuses(candidates);
+        if (states.values().stream().anyMatch(ExerciseVideoReviewService.Status::blocked)) return "";
+        var exercise = candidates.stream().filter(item -> item.getName().equals(exerciseName)).findFirst()
+                .orElse(candidates.getFirst());
+        return catalogItem(exercise, states.get(exercise.getId())).videoUrl();
     }
 
     private String buildPublicUrl(String objectKey) {
@@ -124,7 +118,9 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
 
     @Override
     public List<ExerciseCatalogItemDTO> getExerciseCatalog() {
-        return exercises.findAll().stream().map(this::catalogItem)
+        var catalogue = exercises.findAll();
+        var statuses = videoReviews.statuses(catalogue);
+        return catalogue.stream().map(exercise -> catalogItem(exercise, statuses.get(exercise.getId())))
                 .sorted(Comparator.comparing(ExerciseCatalogItemDTO::category)
                         .thenComparing(ExerciseCatalogItemDTO::name))
                 .toList();
@@ -132,20 +128,21 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
 
     @Override
     public Optional<ExerciseCatalogItemDTO> getCatalogItem(long id) {
-        return exercises.findById(id).map(this::catalogItem);
+        return exercises.findById(id).map(exercise -> catalogItem(exercise, videoReviews.statuses(List.of(exercise)).get(id)));
     }
 
     @Override
     public Optional<ExerciseCatalogItemDTO> getCatalogItem(String exactName) {
-        return exercises.findByName(exactName).map(this::catalogItem);
+        return exercises.findByName(exactName).map(exercise ->
+                catalogItem(exercise, videoReviews.statuses(List.of(exercise)).get(exercise.getId())));
     }
 
-    private ExerciseCatalogItemDTO catalogItem(Exercises exercise) {
+    private ExerciseCatalogItemDTO catalogItem(Exercises exercise, ExerciseVideoReviewService.Status status) {
         String reference = exercise.getVideoUrl();
-        String url = reference == null || reference.isBlank() ? ""
+        String url = status.blocked() || reference == null || reference.isBlank() ? ""
                 : reference.startsWith("http://") || reference.startsWith("https://") ? reference : buildPublicUrl(reference);
         return new ExerciseCatalogItemDTO(exercise.getName(), normalizeCategory(exercise.getCategory()),
-                exercise.getSubcategory(), url, exercise.getClinicalIndications(), exercise.getId());
+                exercise.getSubcategory(), url, exercise.getClinicalIndications(), exercise.getId(), status.state());
     }
 
     @Override

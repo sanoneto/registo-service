@@ -79,7 +79,7 @@ public class ExerciseMetadataService {
         current.getRelations().clear();
         current.getRelations().addAll(relations);
         current.setState(State.PROPOSED);
-        return persist(exercise, current, actor, source == ProposalSource.AI ? "AI_PROPOSAL" : "MANUAL_PROPOSAL", note);
+        return persist(exercise, current, actor, source == ProposalSource.AI ? "AI_PROPOSAL" : "MANUAL_PROPOSAL", note, null);
     }
 
     @Transactional
@@ -96,7 +96,7 @@ public class ExerciseMetadataService {
             }
         }
         current.setState(decision);
-        return persist(exercise, current, actor, decision.name(), justification);
+        return persist(exercise, current, actor, decision.name(), justification.strip(), decision == State.VERIFIED ? revision : null);
     }
 
     @Transactional(readOnly = true)
@@ -116,10 +116,13 @@ public class ExerciseMetadataService {
         return new Eligibility(equipmentAvailable, restrictions);
     }
 
-    private Entry persist(Exercises exercise, ExerciseCatalogMetadata current, String actor, String action, String detail) {
+    private Entry persist(Exercises exercise, ExerciseCatalogMetadata current, String actor, String action, String detail,
+                          Long approvedProposalRevision) {
         current.setChangedAt(java.time.Instant.now());
         var updated = entry(exercise, metadata.saveAndFlush(current));
-        changes.save(new ExerciseCatalogChange(exercise.getId(), actor, action, detail, json.valueToTree(updated)));
+        var snapshot = json.<com.fasterxml.jackson.databind.node.ObjectNode>valueToTree(updated);
+        if (approvedProposalRevision != null) snapshot.put("approvedProposalRevision", approvedProposalRevision);
+        changes.save(new ExerciseCatalogChange(exercise.getId(), actor, action, detail, snapshot));
         return updated;
     }
 
@@ -186,8 +189,7 @@ public class ExerciseMetadataService {
 
     private static boolean complete(ExerciseMetadata data) {
         return data != null && !data.primaryMuscles().isEmpty() && !data.planes().isEmpty() && !data.patterns().isEmpty()
-                && !data.contractions().isEmpty() && !data.optPhases().isEmpty() && !data.goals().isEmpty()
-                && !data.experience().isEmpty() && !data.functionalCapacity().isEmpty();
+                && !data.contractions().isEmpty();
     }
 
     private static Map<String, Long> frequencies(List<Exercises> inventory, Function<Exercises, String> key) {
