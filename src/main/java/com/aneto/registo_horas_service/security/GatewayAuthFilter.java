@@ -24,6 +24,21 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
     private static final String USER_ID_HEADER = "X-User-Id";
     private static final String USER_ROLES_HEADER = "X-User-Roles";
 
+    private final TrainingBearerIdentity trainingIdentity;
+
+    public GatewayAuthFilter(TrainingBearerIdentity trainingIdentity) {
+        this.trainingIdentity = trainingIdentity;
+    }
+
+    private boolean requiresVerifiedIdentity(HttpServletRequest request) {
+        String path = org.springframework.web.util.UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+        return isUnder(path, "/api/v1/training") || isUnder(path, "/api/v1/planos") || isUnder(path, "/api/planos");
+    }
+
+    private boolean isUnder(String path, String prefix) {
+        return path.equals(prefix) || path.startsWith(prefix + "/") || path.startsWith(prefix + ";");
+    }
+
     /**
      * Ignora rotas do Actuator e Documentação para não barrar o Health Check do Coolify.
      */
@@ -39,6 +54,18 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
+
+        if (requiresVerifiedIdentity(request)) {
+            var authentication = trainingIdentity.authenticate(request.getHeader("Authorization"));
+            if (authentication == null) {
+                SecurityContextHolder.clearContext();
+                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Token de autenticação inválido.");
+                return;
+            }
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+            filterChain.doFilter(request, response);
+            return;
+        }
 
         String userId = request.getHeader(USER_ID_HEADER);
         String rolesString = request.getHeader(USER_ROLES_HEADER);

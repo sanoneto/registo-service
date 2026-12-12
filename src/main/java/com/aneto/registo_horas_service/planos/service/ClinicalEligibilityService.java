@@ -2,6 +2,7 @@ package com.aneto.registo_horas_service.planos.service;
 
 import com.aneto.registo_horas_service.planos.dto.ClinicalScreening;
 import com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest;
+import com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse;
 import com.aneto.registo_horas_service.planos.enums.TrainingProtocol;
 import com.aneto.registo_horas_service.planos.exception.ClinicalReviewRequiredException;
 import com.aneto.registo_horas_service.planos.modelos.TrainingUtils;
@@ -11,7 +12,7 @@ import java.util.Set;
 
 @Service
 public class ClinicalEligibilityService {
-    public static final String POLICY_VERSION = "1";
+    public static final String POLICY_VERSION = "2";
     private static final Set<String> NO_LIMITATION = Set.of(
             "", "nenhuma", "nenhuma limitacao relatada", "none");
     private static final Set<String> EXPERIENCED = Set.of(
@@ -29,6 +30,15 @@ public class ClinicalEligibilityService {
         if (requiresReview(profile)) {
             throw new ClinicalReviewRequiredException("O perfil requer revisão profissional antes da prescrição. Nenhum plano automático foi gerado.");
         }
+    }
+
+    public boolean requiresReviewForExecution(TrainingPlanResponse plan) {
+        return plan.getClinicalReview() != null || Boolean.TRUE.equals(plan.getReviewRequiredForEdits())
+                || (plan.getClinicalPlan() != null && !plan.getClinicalPlan().isEmpty())
+                || (plan.getPrimaryDiagnosis() != null && !plan.getPrimaryDiagnosis().isBlank())
+                || "REVISTO_POR_PROFISSIONAL".equals(plan.getValidationStatus())
+                || "LEGADO_SEM_REVISAO_REGISTADA".equals(plan.getValidationStatus())
+                || requiresReview(plan.getUserProfile());
     }
 
     public boolean requiresReview(UserProfileRequest profile) {

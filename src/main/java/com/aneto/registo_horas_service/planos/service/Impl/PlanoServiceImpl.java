@@ -37,6 +37,23 @@ public class PlanoServiceImpl implements PlanoService {
     private final PlanoNotificacaoService planoNotificacaoService;
     private final EntityManager entityManager;
 
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public PlanoResponseDTO lockPlanForUpdate(UUID id) {
+        return toEnrichedResponse(lockedPlan(id));
+    }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void markReviewedRevisionPending(UUID id) {
+        lockedPlan(id).setEstadoPedido(EstadoPedido.PENDENTE);
+    }
+
+    private Plano lockedPlan(UUID id) {
+        return repository.findForUpdate(id)
+                .orElseThrow(() -> new NoSuchElementException("Plano não encontrado."));
+    }
+
     private PlanoResponseDTO toEnrichedResponse(Plano plano) {
         PlanoResponseDTO dto = mapper.toResponse(plano);
         dto.setDataInicio(plano.getDataInicio() != null ? plano.getDataInicio().toString() : null);

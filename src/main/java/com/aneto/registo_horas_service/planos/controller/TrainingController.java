@@ -3,7 +3,7 @@ package com.aneto.registo_horas_service.planos.controller;
 import com.aneto.registo_horas_service.planos.dto.Snapshot;
 import com.aneto.registo_horas_service.planos.enums.TrainingProtocol;
 import org.springframework.security.access.AccessDeniedException;
-import com.aneto.registo_horas_service.planos.dto.TrainingExercise;
+import com.aneto.registo_horas_service.planos.dto.ExerciseProgressLog;
 import com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest;
 import com.aneto.registo_horas_service.planos.dto.response.ExerciseHistoryResponse;
 import com.aneto.registo_horas_service.planos.dto.response.PlanoResponseDTO;
@@ -12,6 +12,8 @@ import com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse;
 import com.aneto.registo_horas_service.planos.repository.GuideProgressRepository;
 import com.aneto.registo_horas_service.planos.service.PlanoService;
 import com.aneto.registo_horas_service.planos.service.TrainingPlanService;
+import com.aneto.registo_horas_service.planos.service.TrainingExecutionService;
+import com.aneto.registo_horas_service.planos.service.TrainingExecutionAuthorization;
 import com.aneto.registo_horas_service.planos.repository.WorkoutSessionRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +43,8 @@ public class TrainingController {
     private final GuideProgressRepository guideProgressRepository;
     private final WorkoutSessionRepository workoutSessionRepository;
     private final TrainingPlanAccessPolicy accessPolicy;
+    private final TrainingExecutionService execution;
+    private final TrainingExecutionAuthorization executionAuthorization;
 
     @PostMapping("/plan")
     @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or (hasRole('ESTAGIARIO') or hasRole('USER') and (#username == null or #username == authentication.name))")
@@ -160,6 +164,7 @@ public class TrainingController {
     @PreAuthorize("hasRole('ESPECIALISTA')")
     public ResponseEntity<PlanoResponseDTO> createReviewedPlan(
             @RequestBody TrainingPlanResponse plan, Authentication authentication) {
+        executionAuthorization.requireIdentity(authentication);
         accessPolicy.requireSpecialist(authentication);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(trainingPlanService.createReviewedPlan(plan, authentication.getName()));
@@ -169,12 +174,13 @@ public class TrainingController {
     @PreAuthorize("hasRole('ESPECIALISTA')")
     public ResponseEntity<Void> publishReviewedPlan(
             @PathVariable String planId, @RequestBody TrainingPlanResponse plan, Authentication authentication) {
+        executionAuthorization.requireIdentity(authentication);
         accessPolicy.requireSpecialist(authentication);
         PlanoResponseDTO stored = planoService.getByPlanoById(UUID.fromString(planId));
-        if (stored == null || !authentication.getName().equals(stored.getEspecialista())) {
+        if (stored == null || !executionAuthorization.matchesActor(stored.getEspecialista(), authentication)) {
             throw new AccessDeniedException("Só o especialista responsável pode rever a prescrição.");
         }
-        trainingPlanService.publishReviewedPlan(plan, authentication.getName(), planId);
+        trainingPlanService.publishReviewedPlan(plan, stored.getEspecialista(), planId);
         return ResponseEntity.noContent().build();
     }
 
@@ -184,7 +190,9 @@ public class TrainingController {
             @PathVariable String planId,
             @RequestParam String novoUsername) {
 
-        accessPolicy.requirePlanAccess(planId, SecurityContextHolder.getContext().getAuthentication());
+        Authentication actor = SecurityContextHolder.getContext().getAuthentication();
+        executionAuthorization.requireIdentity(actor);
+        executionAuthorization.requirePublisher(planoService.getByPlanoById(UUID.fromString(planId)), actor);
         trainingPlanService.associarPlanoAConta(planId, novoUsername);
         return ResponseEntity.ok(Map.of("message", "Plano associado ao aluno com sucesso"));
     }
@@ -217,7 +225,7 @@ public class TrainingController {
         if (day.isBlank() || day.length() > 120) {
             return ResponseEntity.badRequest().build();
         }
-        return ResponseEntity.of(workoutSessionRepository.find(authentication.getName(), planId, day));
+        return ResponseEntity.of(workoutSessionRepository.find(executionAuthorization.requireIdentity(authentication), planId, day));
     }
 
     @PutMapping("/workout-session/{planId}")
@@ -233,7 +241,7 @@ public class TrainingController {
             return ResponseEntity.badRequest().build();
         }
         String payload = history.toString();
-        if (!workoutSessionRepository.save(authentication.getName(), planId, day, request.revision(), payload)) {
+        if (!execution.saveSession(authentication, planId, day, request.revision(), payload)) {
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
         return ResponseEntity.ok(Map.of("revision", request.revision() + 1));
@@ -244,11 +252,11 @@ public class TrainingController {
     @PostMapping("/progress")
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
     public ResponseEntity<?> saveProgress(
-            @RequestBody List<TrainingExercise> logs,
-            @RequestHeader(X_USER_ID) String username,
-            @RequestParam(value = "planId", required = false) String planId) {
-
-        trainingPlanService.saveProgressLogs(logs, username, planId);
+            @RequestBody List<ExerciseProgressLog> logs,
+            Authentication authentication,
+            @RequestParam(required = false) UUID planId) {
+        if (planId == null) throw new IllegalArgumentException("Indique o identificador do plano.");
+        execution.recordProgress(authentication, planId, logs);
         return ResponseEntity.ok(Map.of("message", "Progresso guardado com sucesso"));
     }
 
@@ -256,8 +264,19 @@ public class TrainingController {
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
     public ResponseEntity<List<ExerciseHistoryResponse>> getProgress(
             @RequestParam String username,
-            @RequestParam String exerciseName) {
-
-        return ResponseEntity.ok(trainingPlanService.getProgressLogs(exerciseName, username));
+            @RequestParam String exerciseName, Authentication authentication) {
+        String principal = executionAuthorization.requireIdentity(authentication);
+        if (!executionAuthorization.matchesActor(username, authentication)) {
+            throw new AccessDeniedException("O histórico não pertence ao utilizador.");
+        }
+        var identities = new java.util.LinkedHashSet<String>();
+        identities.add(principal);
+        identities.add(username);
+        if (authentication.getDetails() instanceof com.aneto.registo_horas_service.security.TrainingBearerIdentity.VerifiedUsername alias) {
+            identities.add(alias.value());
+        }
+        return ResponseEntity.ok(identities.stream()
+                .flatMap(identity -> trainingPlanService.getProgressLogs(exerciseName, identity).stream())
+                .toList());
     }
 }

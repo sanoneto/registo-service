@@ -54,11 +54,14 @@ class TrainingSafetyHttpIntegrationTest {
                 mock(ExerciseHistoryRepository.class), ai, new ProfileValidationService(),
                 new ClinicalEligibilityService(), new TrainingValidator(catalog), catalog, storage,
                 mock(PlanoRegistoHelper.class), async);
+        var authorization = new TrainingExecutionAuthorization(plans, mock(PlanoDbStorage.class), new ClinicalEligibilityService());
         var controller = new TrainingController(service, plans, mock(GuideProgressRepository.class),
-                mock(WorkoutSessionRepository.class), new TrainingPlanAccessPolicy(plans));
+                mock(WorkoutSessionRepository.class), new TrainingPlanAccessPolicy(plans), mock(TrainingExecutionService.class), authorization);
         mvc = standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
         when(plans.getByPlanoById(ID)).thenReturn(PlanoResponseDTO.builder().id(ID.toString())
                 .especialista("revisor").contaAssociada(true).link(LINK).build());
+        var locked = plans.getByPlanoById(ID);
+        when(plans.lockPlanForUpdate(ID)).thenReturn(locked);
         authenticate("aluno", "ROLE_USER");
     }
 
@@ -146,11 +149,13 @@ class TrainingSafetyHttpIntegrationTest {
                         .content(json.writeValueAsString(plan("Agachamento assistido"))))
                 .andExpect(status().isNoContent());
         verify(storage).save(eq(LINK), argThat(saved -> "revisor".equals(saved.getClinicalReview().reviewer())));
+        verify(plans).markReviewedRevisionPending(ID);
         verifyNoInteractions(ai);
     }
 
     private UsernamePasswordAuthenticationToken authenticate(String name, String role) {
         var authentication = new UsernamePasswordAuthenticationToken(name, "", AuthorityUtils.createAuthorityList(role));
+        authentication.setDetails(new com.aneto.registo_horas_service.security.TrainingBearerIdentity.VerifiedUsername(name));
         SecurityContextHolder.getContext().setAuthentication(authentication);
         return authentication;
     }

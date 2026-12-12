@@ -4,6 +4,8 @@ import com.aneto.registo_horas_service.planos.enums.EstadoPedido;
 import com.aneto.registo_horas_service.planos.enums.EstadoPlano;
 import com.aneto.registo_horas_service.planos.modelos.Plano;
 import jakarta.transaction.Transactional;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,6 +20,10 @@ import java.util.UUID;
 
 @Repository
 public interface PlanoRepository extends JpaRepository<Plano, UUID> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Plano p WHERE p.id = :id")
+    Optional<Plano> findForUpdate(@Param("id") UUID id);
+
 
     @Query("SELECT p FROM Plano p WHERE (:nome IS NULL OR :nome = '' OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', :nome, '%')))")
     Page<Plano> findByNomeCustom(@Param("nome") String nome, Pageable pageable);

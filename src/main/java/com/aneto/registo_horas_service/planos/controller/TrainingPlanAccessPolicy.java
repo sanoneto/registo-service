@@ -2,6 +2,7 @@ package com.aneto.registo_horas_service.planos.controller;
 
 import com.aneto.registo_horas_service.planos.dto.response.PlanoResponseDTO;
 import com.aneto.registo_horas_service.planos.service.PlanoService;
+import com.aneto.registo_horas_service.security.TrainingBearerIdentity.VerifiedUsername;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -18,9 +19,12 @@ class TrainingPlanAccessPolicy {
         if (planId == null || planId.isBlank()) return;
         PlanoResponseDTO plan = planoService.getByPlanoById(UUID.fromString(planId));
         if (plan == null) throw new java.util.NoSuchElementException("Plano não encontrado.");
+        String alias = authentication.getDetails() instanceof VerifiedUsername username
+                ? username.value() : authentication.getName();
         if (hasRole(authentication, "ADMIN")
                 || authentication.getName().equals(plan.getEspecialista())
-                || (plan.isContaAssociada() && ownsPlan(plan, authentication.getName()))) {
+                || alias.equals(plan.getEspecialista())
+                || (plan.isContaAssociada() && (ownsPlan(plan, authentication.getName()) || ownsPlan(plan, alias)))) {
             return;
         }
         throw new AccessDeniedException("O plano não pertence ao utilizador.");
