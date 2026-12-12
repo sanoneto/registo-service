@@ -13,6 +13,7 @@ import com.aneto.registo_horas_service.planos.mapper.ExerciseHistoryMapper;
 import com.aneto.registo_horas_service.planos.modelos.Training;
 import com.aneto.registo_horas_service.planos.repository.ExerciseHistoryRepository;
 import com.aneto.registo_horas_service.planos.service.PlanoService;
+import com.aneto.registo_horas_service.planos.service.ClinicalEligibilityService;
 import com.aneto.registo_horas_service.planos.service.TrainingPlanService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -198,6 +199,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     // =========================================================================
 
     @Override
+    @Transactional
     public void updatePlan(TrainingPlanResponse newPlan, String username, String planId) {
         saveValidatedEdit(newPlan, planId, null);
     }
@@ -222,13 +224,18 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     }
 
     @Override
+    @Transactional
     public void publishReviewedPlan(TrainingPlanResponse plan, String reviewer, String planId) {
         saveValidatedEdit(plan, planId, reviewer);
     }
 
     private void saveValidatedEdit(TrainingPlanResponse plan, String planId, String reviewer) {
-        PlanoResponseDTO existing = buscarPlanoPorId(planId)
-                .orElseThrow(() -> new EntityNotFoundException("Plano não encontrado."));
+        if (planId == null || planId.isBlank()) throw new IllegalArgumentException("Indique o identificador do plano.");
+        UUID id = UUID.fromString(planId);
+        PlanoResponseDTO existing = planoService.lockPlanForUpdate(id);
+        if (reviewer != null && !reviewer.equals(existing.getEspecialista())) {
+            throw new org.springframework.security.access.AccessDeniedException("O especialista responsável mudou.");
+        }
         TrainingPlanResponse stored = planoStorage.load(existing.getLink())
                 .orElseThrow(() -> new EntityNotFoundException("Conteúdo do plano não encontrado."));
         UserProfileRequest profile = stored.getUserProfile();
@@ -236,7 +243,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         if (reviewer == null) clinicalEligibility.requireAutomaticEligibility(profile);
 
         boolean clinical = stored.getClinicalPlan() != null && !stored.getClinicalPlan().isEmpty();
-        if ((clinical || stored.getClinicalReview() != null) && reviewer == null) {
+        if (reviewer == null && clinicalEligibility.requiresReviewForExecution(stored)) {
             throw new com.aneto.registo_horas_service.planos.exception.ClinicalReviewRequiredException(
                     "A alteração de um plano clínico requer nova revisão profissional.");
         }
@@ -246,6 +253,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         if (reviewer == null) plan.setSafetyDirectives(stored.getSafetyDirectives());
         recordReview(plan, profile, reviewer);
         planoStorage.save(existing.getLink(), plan);
+        if (reviewer != null) planoService.markReviewedRevisionPending(id);
     }
 
     private void validateEditedPrescription(TrainingPlanResponse plan, UserProfileRequest profile, boolean clinical,
@@ -277,15 +285,27 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     @Override
     @Transactional
     public void associarPlanoAConta(String planId, String novoUsername) {
-        PlanoResponseDTO plano = buscarPlanoPorId(planId)
-                .orElseThrow(() -> new EntityNotFoundException("Plano não encontrado: " + planId));
+        if (isBlank(novoUsername)) throw new IllegalArgumentException("Indique a conta do praticante.");
+        PlanoResponseDTO plano = planoService.lockPlanForUpdate(UUID.fromString(planId));
+        boolean reviewInvalidated = planoStorage.load(plano.getLink()).map(content -> {
+            if (content.getUserProfile() == null) return false;
+            boolean hadReview = content.getClinicalReview() != null;
+            content.getUserProfile().setStudentUsername(novoUsername);
+            if (hadReview) {
+                content.setClinicalReview(null);
+                content.setValidationStatus("LEGADO_SEM_REVISAO_REGISTADA");
+                content.setReviewRequiredForEdits(true);
+            }
+            planoStorage.save(plano.getLink(), content);
+            return hadReview;
+        }).orElse(false);
 
         PlanoRequestDTO dto = PlanoRequestDTO.builder()
                 .nomeAluno(novoUsername)
                 .objetivo(plano.getObjetivo())
                 .especialista(plano.getEspecialista())
                 .estadoPlano(EstadoPlano.valueOf(plano.getEstadoPlano()))
-                .estadoPedido(EstadoPedido.fromDescricao(plano.getEstadoPedido()))
+                .estadoPedido(reviewInvalidated ? EstadoPedido.PENDENTE : EstadoPedido.fromDescricao(plano.getEstadoPedido()))
                 .link(plano.getLink())
                 .recommended(plano.getRecommended())
                 .semanaCiclo(plano.getSemanaCiclo())
@@ -303,7 +323,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
 
     @Override
     @Transactional
-    public void saveProgressLogs(List<TrainingExercise> logs, String username, String planId) {
+    public void saveProgressLogs(List<ExerciseProgressLog> logs, String username, String planId) {
         if (logs == null || logs.isEmpty()) return;
 
         LocalDateTime agora = LocalDateTime.now();
@@ -311,9 +331,9 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
                 .map(item -> ExerciseHistoryEntity.builder()
                         .username(username)
                         .planId(planId)
-                        .exerciseName(item.getName())
+                        .exerciseName(item.getExerciseName())
                         .muscleGroup(item.getMuscleGroup())
-                        .cargaSugerida(item.getCargaSugerida())
+                        .cargaSugerida(isBlank(item.getWeight()) ? item.getCargaAtual() : item.getWeight())
                         .registeredAt(agora)
                         .clientDate(item.getDate())
                         .build())
@@ -340,11 +360,10 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         Optional<TrainingPlanResponse> response = planoStorage.load(key);
         response.ifPresent(plan -> {
             sincronizarBlocosComPlanoClassico(plan);
-            boolean needsReview = plan.getClinicalReview() != null
-                    || !nullSafe(plan.getClinicalPlan()).isEmpty()
-                    || clinicalEligibility.requiresReview(plan.getUserProfile());
+            boolean needsReview = clinicalEligibility.requiresReviewForExecution(plan);
             plan.setReviewRequiredForEdits(needsReview);
-            if (plan.getClinicalReview() != null) {
+            if (plan.getClinicalReview() != null && ClinicalEligibilityService.POLICY_VERSION
+                    .equals(plan.getClinicalReview().policyVersion())) {
                 plan.setValidationStatus("REVISTO_POR_PROFISSIONAL");
             } else if (needsReview) {
                 plan.setValidationStatus("LEGADO_SEM_REVISAO_REGISTADA");

@@ -54,7 +54,9 @@ class TrainingPlanPostgresIT {
                 assertEquals(key, plans.findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(
                         "aluno", EstadoPlano.ATIVO, EstadoPedido.FINALIZADO).orElseThrow().getLink());
                 var storage = new PlanoDbStorage(repositories.getRepository(PlanoDadosRepository.class), mapper);
-                var plan = storage.load(key).orElseThrow();
+                assertEquals(key, plans.findForUpdate(plans.findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(
+                        "aluno", EstadoPlano.ATIVO, EstadoPedido.FINALIZADO).orElseThrow().getId()).orElseThrow().getLink());
+                var plan = storage.loadForExecution(key).orElseThrow();
                 assertEquals("Plano legado", plan.getSummary());
                 assertNull(plan.getClinicalReview());
                 plan.setClinicalReview(new TrainingPlanResponse.ClinicalReview(

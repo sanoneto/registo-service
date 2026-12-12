@@ -1,0 +1,205 @@
+package com.aneto.registo_horas_service.planos.controller;
+
+import com.aneto.registo_horas_service.exception.GlobalExceptionHandler;
+import com.aneto.registo_horas_service.planos.dto.ClinicalScreening;
+import com.aneto.registo_horas_service.planos.dto.Snapshot;
+import com.aneto.registo_horas_service.planos.dto.TrainingDay;
+import com.aneto.registo_horas_service.planos.dto.TrainingExercise;
+import com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest;
+import com.aneto.registo_horas_service.planos.dto.response.PlanoResponseDTO;
+import com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse;
+import com.aneto.registo_horas_service.planos.repository.GuideProgressRepository;
+import com.aneto.registo_horas_service.planos.repository.WorkoutSessionRepository;
+import com.aneto.registo_horas_service.planos.service.*;
+import com.aneto.registo_horas_service.planos.service.Impl.PlanoDbStorage;
+import com.aneto.registo_horas_service.security.GatewayAuthFilter;
+import com.aneto.registo_horas_service.security.TrainingBearerIdentity;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.MockMvc;
+
+import javax.crypto.spec.SecretKeySpec;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static com.aneto.registo_horas_service.planos.dto.ClinicalScreening.FunctionalCapacity.INDEPENDENT;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
+
+class TrainingExecutionHttpIntegrationTest {
+    private static final UUID PLAN = UUID.fromString("12345678-1111-2222-3333-012345678901");
+    private static final String OWNER = "12345678-1111-2222-3333-012345678902";
+    private static final String OTHER = "12345678-1111-2222-3333-012345678903";
+    private static final String REVIEWER = "12345678-1111-2222-3333-012345678904";
+    private static final String LINK = "contract-fixture";
+    private static final String WORKOUT = "/api/v1/training/workout-session/" + PLAN;
+    private static final String PROGRESS = "/api/v1/training/progress";
+    private static final String SESSION = "{\"revision\":0,\"history\":{\"completed\":[]}}";
+    private static final String LOG = "[{\"name\":\"Remada\",\"weight\":\"8\"}]";
+
+    private final PlanoService plans = mock(PlanoService.class);
+    private final TrainingPlanService training = mock(TrainingPlanService.class);
+    private final PlanoDbStorage storage = mock(PlanoDbStorage.class);
+    private final WorkoutSessionRepository sessions = mock(WorkoutSessionRepository.class);
+    private final ObjectMapper json = new ObjectMapper();
+    private MockMvc mvc;
+    private String secret;
+
+    @BeforeEach
+    void configureHttp() throws Exception {
+        byte[] random = new byte[32];
+        new SecureRandom().nextBytes(random);
+        secret = java.util.HexFormat.of().formatHex(random);
+        var authorization = new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService());
+        var execution = new TrainingExecutionService(plans, training, authorization, sessions);
+        var controller = new TrainingController(training, plans, mock(GuideProgressRepository.class), sessions,
+                new TrainingPlanAccessPolicy(plans), execution, authorization);
+        var principalFilter = new org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter();
+        principalFilter.afterPropertiesSet();
+        mvc = standaloneSetup(controller, new PlanoController(plans, execution))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .addFilters(new GatewayAuthFilter(new TrainingBearerIdentity(secret)), principalFilter).build();
+    }
+
+    @AfterEach
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void rejectsForgedGatewayHeadersWithoutSignedCredentials() throws Exception {
+        mvc.perform(put(WORKOUT).param("day", "A").contentType(MediaType.APPLICATION_JSON).content(SESSION)
+                        .header("X-User-Id", OWNER).header("X-User-Roles", "ROLE_ADMIN"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(PROGRESS).param("planId", PLAN.toString()).contentType(MediaType.APPLICATION_JSON).content(LOG)
+                        .header("X-User-Id", OWNER).header("X-User-Roles", "ROLE_USER"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(sessions, training);
+    }
+
+    @Test
+    void rejectsTamperedBearerEvenWithCorrectOwnerHeaders() throws Exception {
+        String valid = bearer(OWNER, "USER");
+        int signature = valid.lastIndexOf('.') + 1;
+        String invalid = valid.substring(0, signature) + (valid.charAt(signature) == 'A' ? 'B' : 'A')
+                + valid.substring(signature + 1);
+        mvc.perform(put(WORKOUT).param("day", "A").contentType(MediaType.APPLICATION_JSON).content(SESSION)
+                        .header("Authorization", invalid).header("X-User-Id", OWNER)
+                        .header("X-User-Roles", "ROLE_USER"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(sessions, training);
+    }
+
+    @Test
+    void signedUserCannotWriteAnotherOwnersPlanByOverridingHeaders() throws Exception {
+        stored("FINALIZADO", prescription(true, true));
+        mvc.perform(put(WORKOUT).param("day", "A").contentType(MediaType.APPLICATION_JSON).content(SESSION)
+                        .header("Authorization", bearer(OTHER, "USER")).header("X-User-Id", OWNER)
+                        .header("X-User-Roles", "ROLE_ADMIN"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(PROGRESS).param("planId", PLAN.toString()).contentType(MediaType.APPLICATION_JSON).content(LOG)
+                        .header("Authorization", bearer(OTHER, "USER")).header("X-User-Id", OWNER))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(sessions, training);
+    }
+
+    @Test
+    void requiresReviewAndPublicationForBothWriteEndpoints() throws Exception {
+        for (var entry : List.of(
+                java.util.Map.entry("FINALIZADO", prescription(true, false)),
+                java.util.Map.entry("PENDENTE", prescription(true, true)))) {
+            stored(entry.getKey(), entry.getValue());
+            mvc.perform(put(WORKOUT).param("day", "A").header("Authorization", bearer(OWNER, "USER"))
+                            .contentType(MediaType.APPLICATION_JSON).content(SESSION))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(PROGRESS).param("planId", PLAN.toString()).header("Authorization", bearer(OWNER, "USER"))
+                            .contentType(MediaType.APPLICATION_JSON).content(LOG))
+                    .andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(sessions, training);
+    }
+
+    @Test
+    void requiresPlanForProgressAndExerciseToBelongToIt() throws Exception {
+        stored("PENDENTE", prescription(false, false));
+        mvc.perform(post(PROGRESS).header("Authorization", bearer(OWNER, "USER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(LOG))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(PROGRESS).param("planId", PLAN.toString()).header("Authorization", bearer(OWNER, "USER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("[{\"name\":\"Outro\"}]"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(training);
+    }
+
+    @Test
+    void acceptsReviewedPublishedClinicalPlanAndEligibleNonClinicalPlan() throws Exception {
+        when(sessions.save(eq(OWNER), eq(PLAN), eq("A"), eq(0), anyString())).thenReturn(true);
+        for (var entry : List.of(
+                java.util.Map.entry("FINALIZADO", prescription(true, true)),
+                java.util.Map.entry("PENDENTE", prescription(false, false)))) {
+            stored(entry.getKey(), entry.getValue());
+            mvc.perform(put(WORKOUT).param("day", "A").header("Authorization", bearer(OWNER, "USER"))
+                            .contentType(MediaType.APPLICATION_JSON).content(SESSION))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+            mvc.perform(post(PROGRESS).param("planId", PLAN.toString()).header("Authorization", bearer(OWNER, "USER"))
+                            .header("X-User-Id", OTHER).contentType(MediaType.APPLICATION_JSON).content(LOG))
+                    .andExpect(status().isOk());
+        }
+        verify(training, times(2)).saveProgressLogs(argThat(logs -> logs.size() == 1
+                && "8".equals(logs.getFirst().getWeight())), eq(OWNER), eq(PLAN.toString()));
+    }
+
+    @Test
+    void pendingClinicalPlanDoesNotPreventReadingOwnSessionHistory() throws Exception {
+        stored("PENDENTE", prescription(true, false));
+        when(sessions.find(OWNER, PLAN, "A")).thenReturn(Optional.of(new Snapshot(2, "{\"completed\":[]}")));
+        mvc.perform(get(WORKOUT).param("day", "A").header("Authorization", bearer(OWNER, "USER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2));
+        verifyNoInteractions(training);
+        verify(sessions, never()).save(any(), any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void reactivationDoesNotPublishAClinicalPlanWithoutReview() throws Exception {
+        stored("PENDENTE", prescription(true, false));
+        mvc.perform(post("/api/v1/planos/{id}/reativar", PLAN).header("Authorization", bearer(REVIEWER, "ESPECIALISTA")))
+                .andExpect(status().isForbidden());
+        verify(plans, never()).reativarPlanoAposPagamento(any(), anyInt());
+    }
+
+    private void stored(String status, TrainingPlanResponse prescription) {
+        var row = PlanoResponseDTO.builder().id(PLAN.toString()).nomeAluno(OWNER).especialista(REVIEWER)
+                .link(LINK).contaAssociada(true).estadoPlano("ATIVO").estadoPedido(status).build();
+        when(plans.lockPlanForUpdate(PLAN)).thenReturn(row);
+        when(storage.loadForExecution(LINK)).thenReturn(Optional.of(prescription));
+    }
+
+    private TrainingPlanResponse prescription(boolean clinical, boolean reviewed) {
+        var day = new TrainingDay("A", List.of(TrainingExercise.builder().name("Remada").build()));
+        return TrainingPlanResponse.builder().plan(List.of(day)).reviewRequiredForEdits(clinical)
+                .userProfile(UserProfileRequest.builder().age(30).exerciseHistory("sedentary")
+                        .clinicalScreening(new ClinicalScreening(false, false, false, INDEPENDENT)).build())
+                .clinicalReview(reviewed ? new TrainingPlanResponse.ClinicalReview(
+                        REVIEWER, Instant.now().minusSeconds(1), ClinicalEligibilityService.POLICY_VERSION) : null)
+                .validationStatus(reviewed ? "REVISTO_POR_PROFISSIONAL" : "VALIDACAO_TECNICA").build();
+    }
+
+    private String bearer(String actor, String role) {
+        return "Bearer " + Jwts.builder().setSubject("fixture").claim("userPublicId", actor)
+                .claim("roles", List.of(role)).setExpiration(Date.from(Instant.now().plusSeconds(120)))
+                .signWith(new SecretKeySpec(secret.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"),
+                        SignatureAlgorithm.HS256).compact();
+    }
+}

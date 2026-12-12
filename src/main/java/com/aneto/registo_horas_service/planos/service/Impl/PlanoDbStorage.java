@@ -32,14 +32,21 @@ public class PlanoDbStorage {
         if (key == null || key.isBlank()) {
             return Optional.empty();
         }
-        return repository.findById(key).map(row -> {
-            try {
-                return objectMapper.treeToValue(row.getDados(), TrainingPlanResponse.class);
-            } catch (JsonProcessingException e) {
-                log.error("JSON do plano inválido para a chave '{}': {}", key, e.getMessage());
-                return null; // Optional.map transforma null em vazio
-            }
-        });
+        return repository.findById(key).map(this::deserialize);
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public Optional<TrainingPlanResponse> loadForExecution(String key) {
+        return key == null || key.isBlank() ? Optional.empty() : repository.findForExecution(key).map(this::deserialize);
+    }
+
+    private TrainingPlanResponse deserialize(PlanoDados row) {
+        try {
+            return objectMapper.treeToValue(row.getDados(), TrainingPlanResponse.class);
+        } catch (JsonProcessingException e) {
+            log.error("JSON do plano inválido para a chave '{}'.", row.getLink());
+            return null;
+        }
     }
 
     /** Equivalente a sobrescrever o ficheiro no S3: cria ou substitui. */

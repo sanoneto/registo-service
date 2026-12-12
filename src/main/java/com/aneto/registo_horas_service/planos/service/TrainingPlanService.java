@@ -25,7 +25,7 @@ public interface TrainingPlanService {
     void publishReviewedPlan(TrainingPlanResponse plan, String reviewer, String planId);
 
 
-    void saveProgressLogs(List<TrainingExercise> logs, String username, String planId);
+    void saveProgressLogs(List<ExerciseProgressLog> logs, String username, String planId);
 
     List<ExerciseHistoryResponse> getProgressLogs(String exerciseName, String username);
 

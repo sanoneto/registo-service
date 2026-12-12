@@ -22,6 +22,8 @@ public interface PlanoService {
     Optional<PlanoResponseDTO> findAtivoAndConcluidoByUsername(String username);
 
     Optional<String> resolveUserPublicIdByUsername(String username);
+    PlanoResponseDTO lockPlanForUpdate(UUID id);
+    void markReviewedRevisionPending(UUID id);
 
     void updatePlano(String uuid, PlanoRequestDTO requestDTO);
 
