@@ -16,6 +16,10 @@ As permissões podem ser revogadas por operação. Um pedido com registos e paga
 
 A V10 cria as tabelas de delegação e controlo de escrita sem povoamento automático. Para preparar uma delegação, a equipa autorizada deve confirmar o profissional, o praticante e cada operação com uma fonte identificada e guardar a evidência no processo de concessão. Atribuições de planos clínicos, nomes, assinaturas antigas e endereços de e-mail não bastam para conceder direitos financeiros. Números de sócio ambíguos devem ser reconciliados manualmente. Sem concessão expressa, o percurso profissional permanece fechado.
 
+Um registo legado cujo número de sócio diverge do número no pack associado fica de fora da consulta e do comprovativo. O registo histórico permanece intacto.
+
 O backend valida preço, tipo e aulas do pack e calcula o saldo pela soma de aulas usadas dentro da transacção. Os lançamentos ao mesmo sócio são serializados por PostgreSQL. Repetir uma sessão no mesmo dia e hora ou o mesmo pack no mesmo dia devolve HTTP 409. Este último critério exige confirmação funcional se existirem compras legítimas repetidas do mesmo pack num dia. O comprovativo segue para o e-mail da conta activa inequívoca. O envio automático só é iniciado após o commit e com permissão de comprovativo.
+
+O painel do frontend ainda calcula o saldo visual pela quantidade de registos. Quando um registo antigo representa mais de uma aula, o valor mostrado pode divergir do saldo imposto pelo backend.
 
 Ordem de integração proposta após nova aprovação: gateway seguido do backend. Antes de disponibilizar o percurso, conceder e validar as delegações de forma controlada. Para rollback, manter as tabelas aditivas e a verificação de Bearer. Não restaurar a confiança em cabeçalhos nem reabrir operações financeiras por papel genérico.

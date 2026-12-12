@@ -32,6 +32,10 @@ public class PlanoPagamentoService {
         return repository.findFirstByNoSocioOrderByIdDesc(noSocio.trim())
                 .map(plano -> {
                     PlanoPagamentoDTO dto = mapper.toPlanoPagamentoDTO(plano);
+                    if (dto.getRegistosTreino() != null) {
+                        dto.setRegistosTreino(dto.getRegistosTreino().stream()
+                                .filter(registo -> plano.getNoSocio().equals(registo.getNoSocio())).toList());
+                    }
                     if (dto.getAulasPack() <= 0) {
                         dto.setAulasPack(resolverAulasPack(plano));
                     }

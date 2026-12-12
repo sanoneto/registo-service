@@ -215,7 +215,8 @@ public class TreinoServiceImpl implements TreinoService {
                 return;
             }
 
-            List<TreinoDTO> treinosDoPlano = treinoRepo.findByPlanoPagamentoIdOrderByIdAsc(plano.getId())
+            List<TreinoDTO> treinosDoPlano = treinoRepo.findByPlanoPagamentoIdAndNoSocioOrderByIdAsc(
+                            plano.getId(), plano.getNoSocio())
                     .stream()
                     .map(treinoMapper::toTreinoDTO)
                     .collect(Collectors.toList());

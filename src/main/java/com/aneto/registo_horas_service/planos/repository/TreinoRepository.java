@@ -49,7 +49,7 @@ public interface TreinoRepository extends JpaRepository<Treino, Long> {
             """, nativeQuery = true)
     Optional<String> verifiedMemberEmail(@Param("member") String member);
 
-    List<Treino> findByPlanoPagamentoIdOrderByIdAsc(Long planoPagamentoId);
+    List<Treino> findByPlanoPagamentoIdAndNoSocioOrderByIdAsc(Long planoPagamentoId, String noSocio);
 
     Page<Treino> findByNoSocioContainingIgnoreCaseOrPlanoPagamentoNomeSocioContainingIgnoreCase(
             String noSocio, String nomeSocio, Pageable pageable);
