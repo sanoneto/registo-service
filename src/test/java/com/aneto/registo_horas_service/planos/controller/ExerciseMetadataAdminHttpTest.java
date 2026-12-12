@@ -24,7 +24,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 
 class ExerciseMetadataAdminHttpTest {
     @Test
-    void restrictsReadsAndReviewToVerifiedAdministrators() throws Exception {
+    void requiresSignedProfessionalIdentityForVerification() throws Exception {
         String key = UUID.randomUUID().toString();
         var service = mock(ExerciseMetadataService.class);
         var authorization = new TrainingExecutionAuthorization(mock(PlanoService.class),
@@ -39,10 +39,15 @@ class ExerciseMetadataAdminHttpTest {
             mvc.perform(get(root).header("X-User-Roles", "ROLE_ADMIN")).andExpect(status().isUnauthorized());
             mvc.perform(get(root).header("Authorization", bearer(key, "USER")).header("X-User-Roles", "ROLE_ADMIN"))
                     .andExpect(status().isForbidden());
-            mvc.perform(post(root + "/12/review").header("Authorization", bearer(key, "ESPECIALISTA"))
+            mvc.perform(post(root + "/12/review").header("Authorization", bearer(key, "ADMIN"))
                             .contentType("application/json").content("{\"revision\":0,\"decision\":\"VERIFIED\",\"justification\":\"fixture\"}"))
                     .andExpect(status().isForbidden());
             verifyNoInteractions(service);
+            mvc.perform(post(root + "/12/review").header("Authorization", bearer(key, "ESPECIALISTA"))
+                            .contentType("application/json").content("{\"revision\":0,\"decision\":\"VERIFIED\",\"justification\":\"fixture\"}"))
+                    .andExpect(status().isOk());
+            verify(service).review(12L, 0L,
+                    com.aneto.registo_horas_service.planos.modelos.ExerciseCatalogMetadata.State.VERIFIED, "fixture", "fixture");
             mvc.perform(get(root + "/schema").header("Authorization", bearer(key, "ADMIN")))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.optPhases.length()").value(5));
         } finally {

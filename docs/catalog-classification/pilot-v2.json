@@ -1,0 +1,1499 @@
+{
+  "origin": "ASSISTED_SAMPLE",
+  "version": "catalog-2b-pilot-v2",
+  "sources": {
+    "NASM_OPT": {
+      "url": "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+      "scope": "Modelo oficial OPT e critérios gerais por fase. Não classifica estes registos."
+    },
+    "ACSM_2026": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+      "scope": "Position stand 2026 para treino de resistência em adultos saudáveis. DOI 10.1249/MSS.0000000000003897."
+    },
+    "NSCA_TECHNIQUE": {
+      "url": "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video",
+      "scope": "Manual técnico NSCA, 4.ª edição. Referência para comparar técnica; não implica confirmação da variante gravada."
+    },
+    "NASM_INCLINE_PUSH_UP": {
+      "url": "https://www.nasm.org/resource-center/exercise-library/incline-push-up",
+      "scope": "Descrição técnica da variante publicada. A correspondência com o exercício ProAct carece de observação."
+    },
+    "NASM_SEATED_LEG_CURL": {
+      "url": "https://www.nasm.org/resource-center/exercise-library/seated-leg-curl",
+      "scope": "Descrição técnica da variante publicada. A correspondência com o exercício ProAct carece de observação."
+    },
+    "NASM_DEAD_BUG": {
+      "url": "https://www.nasm.org/resource-center/exercise-library/dead-bug",
+      "scope": "Descrição técnica da variante publicada. A correspondência com o exercício ProAct carece de observação."
+    },
+    "NASM_GOBLET_SQUAT": {
+      "url": "https://www.nasm.org/resource-center/exercise-library/goblet-squat",
+      "scope": "Descrição técnica da variante publicada. A correspondência com o exercício ProAct carece de observação."
+    }
+  },
+  "proposals": [
+    {
+      "exerciseId": 0,
+      "biomechanics": "Cadeia fechada com as mãos elevadas. A inclinação reduz a fracção de peso suportada; depende da altura real e do apoio.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada. A biblioteca NASM descreve apoio elevado das mãos e empurrar com o peso corporal numa variante análoga. A correspondência com o vídeo local continua por confirmar.",
+      "uncertainFields": [
+        "equipment",
+        "optPhases",
+        "difficulty",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE",
+        "NASM_INCLINE_PUSH_UP"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "PECTORALS"
+        ],
+        "secondaryMuscles": [
+          "TRICEPS",
+          "DELTOIDS"
+        ],
+        "patterns": [
+          "HORIZONTAL_PUSH"
+        ],
+        "planes": [
+          "TRANSVERSE",
+          "SAGITTAL"
+        ],
+        "equipment": [
+          "BENCH"
+        ],
+        "alternativeEquipment": [],
+        "difficulty": "LOW",
+        "stabilityDemand": "LOW",
+        "motorControlDemand": "LOW",
+        "impact": "LOW",
+        "laterality": "BILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "STABILIZATION_ENDURANCE",
+          "STRENGTH_ENDURANCE"
+        ],
+        "goals": [
+          "ENDURANCE",
+          "STRENGTH",
+          "GENERAL_FITNESS"
+        ],
+        "experience": [
+          "LOW",
+          "MODERATE"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video",
+          "https://www.nasm.org/resource-center/exercise-library/incline-push-up"
+        ]
+      },
+      "relations": [
+        {
+          "kind": "PROGRESSION",
+          "targetExerciseId": 41,
+          "rationale": "Flexões com as mãos mais baixas podem aumentar a fracção de peso suportada; depende da altura e da técnica."
+        }
+      ]
+    },
+    {
+      "exerciseId": 1,
+      "biomechanics": "Flexão de joelho contra resistência em máquina. Posição da anca e execução bilateral dependem do aparelho e da variante.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada. A biblioteca NASM descreve flexão do joelho sentada em máquina numa variante análoga. A correspondência com o vídeo local continua por confirmar.",
+      "uncertainFields": [
+        "laterality",
+        "optPhases",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE",
+        "NASM_SEATED_LEG_CURL"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "HAMSTRINGS"
+        ],
+        "secondaryMuscles": [
+          "CALVES"
+        ],
+        "patterns": [
+          "ISOLATION"
+        ],
+        "planes": [
+          "SAGITTAL"
+        ],
+        "equipment": [
+          "MACHINE"
+        ],
+        "alternativeEquipment": [],
+        "difficulty": "LOW",
+        "stabilityDemand": "LOW",
+        "motorControlDemand": "LOW",
+        "impact": "LOW",
+        "laterality": "BILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "SINGLE_JOINT",
+        "optPhases": [
+          "STRENGTH_ENDURANCE",
+          "MUSCULAR_DEVELOPMENT"
+        ],
+        "goals": [
+          "STRENGTH",
+          "HYPERTROPHY",
+          "ENDURANCE"
+        ],
+        "experience": [
+          "LOW",
+          "MODERATE"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video",
+          "https://www.nasm.org/resource-center/exercise-library/seated-leg-curl"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 2,
+      "biomechanics": "Dobradiça da anca com halteres e controlo do tronco. O grau de flexão do joelho e a amplitude efectiva precisam de confirmação.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada.",
+      "uncertainFields": [
+        "optPhases",
+        "biomechanics",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "HAMSTRINGS",
+          "GLUTEALS"
+        ],
+        "secondaryMuscles": [
+          "ERECTOR_SPINAE",
+          "FOREARMS"
+        ],
+        "patterns": [
+          "HINGE"
+        ],
+        "planes": [
+          "SAGITTAL"
+        ],
+        "equipment": [
+          "DUMBBELL"
+        ],
+        "alternativeEquipment": [],
+        "difficulty": "MODERATE",
+        "stabilityDemand": "MODERATE",
+        "motorControlDemand": "MODERATE",
+        "impact": "LOW",
+        "laterality": "BILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC",
+          "ISOMETRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "STRENGTH_ENDURANCE",
+          "MUSCULAR_DEVELOPMENT"
+        ],
+        "goals": [
+          "STRENGTH",
+          "HYPERTROPHY"
+        ],
+        "experience": [
+          "MODERATE",
+          "HIGH"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [
+          {
+            "conditionCode": "PAIN_DURING_HIP_HINGE",
+            "action": "REQUIRE_PROFESSIONAL_REVIEW",
+            "rationale": "Avaliar se o movimento provoca sintomas antes de prescrever."
+          }
+        ],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 14,
+      "biomechanics": "Carga unilateral durante a marcha. O tronco resiste ao momento frontal enquanto a marcha mantém trabalho dinâmico.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada.",
+      "uncertainFields": [
+        "equipment",
+        "optPhases",
+        "secondaryMuscles",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "OBLIQUES",
+          "FOREARMS"
+        ],
+        "secondaryMuscles": [
+          "ERECTOR_SPINAE",
+          "GLUTEALS",
+          "TRAPEZIUS"
+        ],
+        "patterns": [
+          "CARRY",
+          "LOCOMOTION",
+          "ANTI_LATERAL_FLEXION"
+        ],
+        "planes": [
+          "FRONTAL",
+          "SAGITTAL"
+        ],
+        "equipment": [
+          "DUMBBELL"
+        ],
+        "alternativeEquipment": [],
+        "difficulty": "MODERATE",
+        "stabilityDemand": "MODERATE",
+        "motorControlDemand": "MODERATE",
+        "impact": "LOW",
+        "laterality": "ASYMMETRIC",
+        "contractions": [
+          "ISOMETRIC",
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "STABILIZATION_ENDURANCE",
+          "STRENGTH_ENDURANCE"
+        ],
+        "goals": [
+          "STRENGTH",
+          "BALANCE",
+          "GENERAL_FITNESS"
+        ],
+        "experience": [
+          "MODERATE"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 18,
+      "biomechanics": "Salto lateral com desaceleração na recepção unilateral. A amplitude e a exigência de contacto com o solo variam com a execução.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada.",
+      "uncertainFields": [
+        "optPhases",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "GLUTEALS",
+          "QUADRICEPS"
+        ],
+        "secondaryMuscles": [
+          "ADDUCTORS",
+          "CALVES",
+          "HAMSTRINGS"
+        ],
+        "patterns": [
+          "LOCOMOTION"
+        ],
+        "planes": [
+          "FRONTAL"
+        ],
+        "equipment": [],
+        "alternativeEquipment": [],
+        "difficulty": "HIGH",
+        "stabilityDemand": "HIGH",
+        "motorControlDemand": "HIGH",
+        "impact": "HIGH",
+        "laterality": "ALTERNATING",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "POWER"
+        ],
+        "goals": [
+          "POWER",
+          "BALANCE"
+        ],
+        "experience": [
+          "MODERATE",
+          "HIGH"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [
+          {
+            "conditionCode": "PAIN_ON_LANDING",
+            "action": "REQUIRE_PROFESSIONAL_REVIEW",
+            "rationale": "Avaliar a tolerância à recepção antes de usar saltos laterais."
+          }
+        ],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 24,
+      "biomechanics": "Extensão rápida da anca com trajectória para fixação acima da cabeça. A estabilidade da carga não equivale a impacto de aterragem.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada. Retirada a etiqueta de puxada vertical independente: a descrição apenas sustenta uma hipótese de movimento balístico integrado.",
+      "uncertainFields": [
+        "optPhases",
+        "patterns",
+        "secondaryMuscles",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "GLUTEALS",
+          "QUADRICEPS",
+          "DELTOIDS"
+        ],
+        "secondaryMuscles": [
+          "HAMSTRINGS",
+          "TRAPEZIUS",
+          "FOREARMS"
+        ],
+        "patterns": [
+          "HINGE"
+        ],
+        "planes": [
+          "SAGITTAL",
+          "FRONTAL"
+        ],
+        "equipment": [
+          "KETTLEBELL"
+        ],
+        "alternativeEquipment": [],
+        "difficulty": "HIGH",
+        "stabilityDemand": "HIGH",
+        "motorControlDemand": "HIGH",
+        "impact": "LOW",
+        "laterality": "UNILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC",
+          "ISOMETRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "POWER"
+        ],
+        "goals": [
+          "POWER",
+          "STRENGTH"
+        ],
+        "experience": [
+          "HIGH"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [
+          {
+            "conditionCode": "PAIN_WITH_OVERHEAD_LOAD",
+            "action": "REQUIRE_PROFESSIONAL_REVIEW",
+            "rationale": "Verificar a tolerância à carga acima da cabeça e a técnica."
+          }
+        ],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 31,
+      "biomechanics": "Proposta a partir do nome. Em quatro apoios, a combinação de extensão e rotação depende da instrução. Colisão com o ID 120.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada.",
+      "uncertainFields": [
+        "biomechanics",
+        "patterns",
+        "planes",
+        "laterality",
+        "optPhases",
+        "relations",
+        "functionalCapacity",
+        "restrictions",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "OBLIQUES",
+          "ERECTOR_SPINAE"
+        ],
+        "secondaryMuscles": [
+          "GLUTEALS",
+          "DELTOIDS"
+        ],
+        "patterns": [
+          "ROTATION",
+          "ANTI_ROTATION"
+        ],
+        "planes": [
+          "TRANSVERSE",
+          "SAGITTAL"
+        ],
+        "equipment": [
+          "MAT"
+        ],
+        "alternativeEquipment": [],
+        "difficulty": "MODERATE",
+        "stabilityDemand": "MODERATE",
+        "motorControlDemand": "HIGH",
+        "impact": "LOW",
+        "laterality": "ASYMMETRIC",
+        "contractions": [
+          "ISOMETRIC",
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "STABILIZATION_ENDURANCE"
+        ],
+        "goals": [
+          "BALANCE",
+          "GENERAL_FITNESS"
+        ],
+        "experience": [
+          "MODERATE"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 37,
+      "biomechanics": "Press com halteres, adução horizontal do ombro e extensão do cotovelo. O ângulo do banco não é explícito no nome.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada.",
+      "uncertainFields": [
+        "planes",
+        "optPhases",
+        "biomechanics",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "PECTORALS"
+        ],
+        "secondaryMuscles": [
+          "TRICEPS",
+          "DELTOIDS"
+        ],
+        "patterns": [
+          "HORIZONTAL_PUSH"
+        ],
+        "planes": [
+          "TRANSVERSE",
+          "SAGITTAL"
+        ],
+        "equipment": [
+          "DUMBBELL",
+          "BENCH"
+        ],
+        "alternativeEquipment": [],
+        "difficulty": "MODERATE",
+        "stabilityDemand": "MODERATE",
+        "motorControlDemand": "MODERATE",
+        "impact": "LOW",
+        "laterality": "BILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "STRENGTH_ENDURANCE",
+          "MUSCULAR_DEVELOPMENT"
+        ],
+        "goals": [
+          "STRENGTH",
+          "HYPERTROPHY"
+        ],
+        "experience": [
+          "MODERATE",
+          "HIGH"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 44,
+      "biomechanics": "Remada com tronco inclinado e exigência isométrica posterior. A dobradiça é sobretudo a posição de suporte. O implemento não é explícito.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada. Retirada a etiqueta de dobradiça dinâmica: na remada inclinada descrita, a inclinação é uma posição de suporte.",
+      "uncertainFields": [
+        "equipment",
+        "laterality",
+        "biomechanics",
+        "optPhases",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "LATISSIMUS_DORSI",
+          "RHOMBOIDS",
+          "TRAPEZIUS"
+        ],
+        "secondaryMuscles": [
+          "BICEPS",
+          "DELTOIDS",
+          "ERECTOR_SPINAE"
+        ],
+        "patterns": [
+          "HORIZONTAL_PULL"
+        ],
+        "planes": [
+          "SAGITTAL",
+          "TRANSVERSE"
+        ],
+        "equipment": [],
+        "alternativeEquipment": [],
+        "difficulty": "MODERATE",
+        "stabilityDemand": "HIGH",
+        "motorControlDemand": "MODERATE",
+        "impact": "LOW",
+        "laterality": "BILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC",
+          "ISOMETRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "STRENGTH_ENDURANCE",
+          "MUSCULAR_DEVELOPMENT"
+        ],
+        "goals": [
+          "STRENGTH",
+          "HYPERTROPHY"
+        ],
+        "experience": [
+          "MODERATE",
+          "HIGH"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [
+          {
+            "conditionCode": "PAIN_DURING_HIP_HINGE",
+            "action": "REQUIRE_PROFESSIONAL_REVIEW",
+            "rationale": "Avaliar a tolerância à posição inclinada e à carga."
+          }
+        ],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 48,
+      "biomechanics": "Tracção suspensa com adução/extensão do ombro e flexão do cotovelo. A pega e uma eventual assistência são desconhecidas.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada.",
+      "uncertainFields": [
+        "planes",
+        "secondaryMuscles",
+        "optPhases",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "LATISSIMUS_DORSI",
+          "BICEPS"
+        ],
+        "secondaryMuscles": [
+          "TRAPEZIUS",
+          "RHOMBOIDS",
+          "FOREARMS"
+        ],
+        "patterns": [
+          "VERTICAL_PULL"
+        ],
+        "planes": [
+          "FRONTAL",
+          "SAGITTAL"
+        ],
+        "equipment": [
+          "PULL_UP_BAR"
+        ],
+        "alternativeEquipment": [],
+        "difficulty": "HIGH",
+        "stabilityDemand": "HIGH",
+        "motorControlDemand": "HIGH",
+        "impact": "LOW",
+        "laterality": "BILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "STRENGTH_ENDURANCE",
+          "MUSCULAR_DEVELOPMENT"
+        ],
+        "goals": [
+          "STRENGTH",
+          "HYPERTROPHY"
+        ],
+        "experience": [
+          "MODERATE",
+          "HIGH"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 49,
+      "biomechanics": "Flexão e extensão coordenadas de anca e joelho. O nome não distingue versão sem carga de barra livre.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada. Retirada a candidatura a força máxima até confirmar variante, carga e capacidade. A retirada não constitui exclusão de fase.",
+      "uncertainFields": [
+        "equipment",
+        "difficulty",
+        "stabilityDemand",
+        "optPhases",
+        "relations",
+        "functionalCapacity",
+        "restrictions",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "QUADRICEPS",
+          "GLUTEALS"
+        ],
+        "secondaryMuscles": [
+          "ADDUCTORS",
+          "ERECTOR_SPINAE",
+          "CALVES"
+        ],
+        "patterns": [
+          "SQUAT"
+        ],
+        "planes": [
+          "SAGITTAL"
+        ],
+        "equipment": [],
+        "alternativeEquipment": [],
+        "difficulty": "HIGH",
+        "stabilityDemand": "HIGH",
+        "motorControlDemand": "MODERATE",
+        "impact": "LOW",
+        "laterality": "BILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC",
+          "ISOMETRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "STRENGTH_ENDURANCE",
+          "MUSCULAR_DEVELOPMENT"
+        ],
+        "goals": [
+          "STRENGTH",
+          "HYPERTROPHY"
+        ],
+        "experience": [
+          "MODERATE",
+          "HIGH"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [
+          {
+            "conditionCode": "PAIN_DURING_SQUAT",
+            "action": "REQUIRE_PROFESSIONAL_REVIEW",
+            "rationale": "Avaliar tolerância à amplitude e à carga."
+          }
+        ],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": [
+        {
+          "kind": "REGRESSION",
+          "targetExerciseId": 79,
+          "rationale": "A carga anterior pode facilitar a aprendizagem da posição em alguns praticantes; confirmar a variante de origem."
+        }
+      ]
+    },
+    {
+      "exerciseId": 55,
+      "biomechanics": "Predomínio de carga numa perna com suporte da outra. A direcção, o deslocamento e a carga externa não constam do nome.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada. Retirada a equivalência ao ID 95. Nome semelhante e vídeo partilhado não demonstram uma variante equivalente.",
+      "uncertainFields": [
+        "equipment",
+        "biomechanics",
+        "laterality",
+        "optPhases",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "QUADRICEPS",
+          "GLUTEALS"
+        ],
+        "secondaryMuscles": [
+          "HAMSTRINGS",
+          "ADDUCTORS",
+          "CALVES"
+        ],
+        "patterns": [
+          "LUNGE"
+        ],
+        "planes": [
+          "SAGITTAL"
+        ],
+        "equipment": [],
+        "alternativeEquipment": [],
+        "difficulty": "MODERATE",
+        "stabilityDemand": "MODERATE",
+        "motorControlDemand": "MODERATE",
+        "impact": "LOW",
+        "laterality": "UNILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "STABILIZATION_ENDURANCE",
+          "STRENGTH_ENDURANCE"
+        ],
+        "goals": [
+          "STRENGTH",
+          "BALANCE"
+        ],
+        "experience": [
+          "LOW",
+          "MODERATE"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 57,
+      "biomechanics": "Elevação da carga acima da cabeça com extensão dos cotovelos. Posição sentada, em pé e apoio lombar não especificados.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada.",
+      "uncertainFields": [
+        "biomechanics",
+        "planes",
+        "stabilityDemand",
+        "optPhases",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "DELTOIDS",
+          "TRICEPS"
+        ],
+        "secondaryMuscles": [
+          "TRAPEZIUS",
+          "ROTATOR_CUFF"
+        ],
+        "patterns": [
+          "VERTICAL_PUSH"
+        ],
+        "planes": [
+          "FRONTAL",
+          "SAGITTAL"
+        ],
+        "equipment": [
+          "DUMBBELL"
+        ],
+        "alternativeEquipment": [],
+        "difficulty": "MODERATE",
+        "stabilityDemand": "MODERATE",
+        "motorControlDemand": "MODERATE",
+        "impact": "LOW",
+        "laterality": "BILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "STRENGTH_ENDURANCE",
+          "MUSCULAR_DEVELOPMENT"
+        ],
+        "goals": [
+          "STRENGTH",
+          "HYPERTROPHY"
+        ],
+        "experience": [
+          "MODERATE",
+          "HIGH"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [
+          {
+            "conditionCode": "PAIN_WITH_OVERHEAD_LOAD",
+            "action": "REQUIRE_PROFESSIONAL_REVIEW",
+            "rationale": "Confirmar tolerância e controlo no movimento acima da cabeça."
+          }
+        ],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 58,
+      "biomechanics": "Abdução predominante do ombro com contribuição escapular. O rótulo monoarticular descreve o movimento dominante do exercício.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada.",
+      "uncertainFields": [
+        "equipment",
+        "laterality",
+        "biomechanics",
+        "optPhases",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "DELTOIDS"
+        ],
+        "secondaryMuscles": [
+          "TRAPEZIUS",
+          "ROTATOR_CUFF"
+        ],
+        "patterns": [
+          "ISOLATION"
+        ],
+        "planes": [
+          "FRONTAL"
+        ],
+        "equipment": [],
+        "alternativeEquipment": [],
+        "difficulty": "LOW",
+        "stabilityDemand": "LOW",
+        "motorControlDemand": "MODERATE",
+        "impact": "LOW",
+        "laterality": "BILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "SINGLE_JOINT",
+        "optPhases": [
+          "STRENGTH_ENDURANCE",
+          "MUSCULAR_DEVELOPMENT"
+        ],
+        "goals": [
+          "HYPERTROPHY",
+          "ENDURANCE"
+        ],
+        "experience": [
+          "LOW",
+          "MODERATE"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 61,
+      "biomechanics": "Flexão dos cotovelos com barra recta. A pega supinada é a hipótese padrão e deve ser confirmada.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada.",
+      "uncertainFields": [
+        "biomechanics",
+        "optPhases",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "BICEPS"
+        ],
+        "secondaryMuscles": [
+          "FOREARMS"
+        ],
+        "patterns": [
+          "ISOLATION"
+        ],
+        "planes": [
+          "SAGITTAL"
+        ],
+        "equipment": [
+          "BARBELL"
+        ],
+        "alternativeEquipment": [],
+        "difficulty": "LOW",
+        "stabilityDemand": "LOW",
+        "motorControlDemand": "LOW",
+        "impact": "LOW",
+        "laterality": "BILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "SINGLE_JOINT",
+        "optPhases": [
+          "STRENGTH_ENDURANCE",
+          "MUSCULAR_DEVELOPMENT"
+        ],
+        "goals": [
+          "HYPERTROPHY",
+          "ENDURANCE"
+        ],
+        "experience": [
+          "LOW",
+          "MODERATE"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 65,
+      "biomechanics": "A musculatura do tronco limita a extensão lombar enquanto membros alternados se movem. A alavanca depende da variante.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada. A biblioteca NASM descreve movimento dos membros com controlo da posição lombar numa variante análoga. A correspondência com o vídeo local continua por confirmar.",
+      "uncertainFields": [
+        "secondaryMuscles",
+        "biomechanics",
+        "optPhases",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE",
+        "NASM_DEAD_BUG"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "ABDOMINALS",
+          "OBLIQUES"
+        ],
+        "secondaryMuscles": [
+          "HIP_FLEXORS"
+        ],
+        "patterns": [
+          "ANTI_EXTENSION"
+        ],
+        "planes": [
+          "SAGITTAL"
+        ],
+        "equipment": [
+          "MAT"
+        ],
+        "alternativeEquipment": [],
+        "difficulty": "LOW",
+        "stabilityDemand": "MODERATE",
+        "motorControlDemand": "MODERATE",
+        "impact": "LOW",
+        "laterality": "ALTERNATING",
+        "contractions": [
+          "ISOMETRIC",
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "STABILIZATION_ENDURANCE"
+        ],
+        "goals": [
+          "BALANCE",
+          "GENERAL_FITNESS"
+        ],
+        "experience": [
+          "LOW",
+          "MODERATE"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video",
+          "https://www.nasm.org/resource-center/exercise-library/dead-bug"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 66,
+      "biomechanics": "Mobilidade em quatro apoios alternando flexão e extensão da coluna. A indicação de músculos é descritiva, sem inferir carga nem efeito terapêutico.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada.",
+      "uncertainFields": [
+        "primaryMuscles",
+        "contractions",
+        "optPhases",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "ERECTOR_SPINAE",
+          "ABDOMINALS"
+        ],
+        "secondaryMuscles": [],
+        "patterns": [
+          "MOBILITY"
+        ],
+        "planes": [
+          "SAGITTAL"
+        ],
+        "equipment": [
+          "MAT"
+        ],
+        "alternativeEquipment": [],
+        "difficulty": "LOW",
+        "stabilityDemand": "LOW",
+        "motorControlDemand": "LOW",
+        "impact": "LOW",
+        "laterality": "BILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [],
+        "goals": [
+          "MOBILITY"
+        ],
+        "experience": [
+          "LOW",
+          "MODERATE",
+          "HIGH"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 79,
+      "biomechanics": "Carga anterior sustentada junto ao tronco. Pode usar kettlebell ou halter, mantendo o padrão de agachamento.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada. A biblioteca NASM descreve agachamento com carga mantida junto ao peito numa variante análoga. A correspondência com o vídeo local continua por confirmar.",
+      "uncertainFields": [
+        "equipment",
+        "optPhases",
+        "relations",
+        "functionalCapacity",
+        "restrictions",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE",
+        "NASM_GOBLET_SQUAT"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "QUADRICEPS",
+          "GLUTEALS"
+        ],
+        "secondaryMuscles": [
+          "ADDUCTORS",
+          "ERECTOR_SPINAE",
+          "FOREARMS"
+        ],
+        "patterns": [
+          "SQUAT"
+        ],
+        "planes": [
+          "SAGITTAL"
+        ],
+        "equipment": [
+          "KETTLEBELL"
+        ],
+        "alternativeEquipment": [
+          [
+            "DUMBBELL"
+          ]
+        ],
+        "difficulty": "MODERATE",
+        "stabilityDemand": "MODERATE",
+        "motorControlDemand": "MODERATE",
+        "impact": "LOW",
+        "laterality": "BILATERAL",
+        "contractions": [
+          "CONCENTRIC",
+          "ECCENTRIC",
+          "ISOMETRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "STRENGTH_ENDURANCE",
+          "MUSCULAR_DEVELOPMENT"
+        ],
+        "goals": [
+          "STRENGTH",
+          "HYPERTROPHY",
+          "GENERAL_FITNESS"
+        ],
+        "experience": [
+          "LOW",
+          "MODERATE"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [
+          {
+            "conditionCode": "PAIN_DURING_SQUAT",
+            "action": "REQUIRE_PROFESSIONAL_REVIEW",
+            "rationale": "Avaliar tolerância à amplitude e à carga."
+          }
+        ],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video",
+          "https://www.nasm.org/resource-center/exercise-library/goblet-squat"
+        ]
+      },
+      "relations": [
+        {
+          "kind": "PROGRESSION",
+          "targetExerciseId": 49,
+          "rationale": "Candidato a progredir carga externa se o agachamento livre de destino for a versão com barra e houver supervisão adequada."
+        }
+      ]
+    },
+    {
+      "exerciseId": 85,
+      "biomechanics": "Apoio num membro com controlo de anca e tornozelo. Apoio externo, visão, superfície e tempo modificam a dificuldade.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada.",
+      "uncertainFields": [
+        "primaryMuscles",
+        "difficulty",
+        "stabilityDemand",
+        "optPhases",
+        "functionalCapacity",
+        "restrictions",
+        "relations",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "GLUTEALS",
+          "CALVES"
+        ],
+        "secondaryMuscles": [
+          "ABDOMINALS",
+          "OBLIQUES",
+          "TIBIALIS_ANTERIOR"
+        ],
+        "patterns": [
+          "BALANCE"
+        ],
+        "planes": [
+          "FRONTAL",
+          "SAGITTAL",
+          "TRANSVERSE"
+        ],
+        "equipment": [],
+        "alternativeEquipment": [],
+        "difficulty": "LOW",
+        "stabilityDemand": "HIGH",
+        "motorControlDemand": "MODERATE",
+        "impact": "LOW",
+        "laterality": "UNILATERAL",
+        "contractions": [
+          "ISOMETRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [
+          "STABILIZATION_ENDURANCE"
+        ],
+        "goals": [
+          "BALANCE"
+        ],
+        "experience": [
+          "LOW",
+          "MODERATE"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [
+          {
+            "conditionCode": "LOSS_OF_BALANCE_WITH_SINGLE_LEG_SUPPORT",
+            "action": "REQUIRE_PROFESSIONAL_REVIEW",
+            "rationale": "Confirmar condições de apoio e supervisão apropriadas."
+          }
+        ],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    },
+    {
+      "exerciseId": 120,
+      "biomechanics": "Hipótese baseada no nome. A referência de vídeo é partilhada com 11 registos de padrões distintos. A variante e a finalidade de reabilitação ficam por validar.",
+      "rationale": "Inferência técnica a partir do nome e da categoria do inventário; a execução da referência de vídeo não foi observada. O título público da referência partilhada descreve um movimento distinto da rotação do tronco. Suspensa a candidatura OPT até confirmar a identidade.",
+      "uncertainFields": [
+        "biomechanics",
+        "primaryMuscles",
+        "patterns",
+        "planes",
+        "laterality",
+        "optPhases",
+        "functionalCapacity",
+        "relations",
+        "restrictions",
+        "references"
+      ],
+      "sourceIds": [
+        "NASM_OPT",
+        "ACSM_2026",
+        "NSCA_TECHNIQUE"
+      ],
+      "metadata": {
+        "primaryMuscles": [
+          "OBLIQUES",
+          "ERECTOR_SPINAE"
+        ],
+        "secondaryMuscles": [
+          "GLUTEALS",
+          "DELTOIDS"
+        ],
+        "patterns": [
+          "ROTATION",
+          "ANTI_ROTATION"
+        ],
+        "planes": [
+          "TRANSVERSE",
+          "SAGITTAL"
+        ],
+        "equipment": [
+          "MAT"
+        ],
+        "alternativeEquipment": [],
+        "difficulty": "MODERATE",
+        "stabilityDemand": "MODERATE",
+        "motorControlDemand": "HIGH",
+        "impact": "LOW",
+        "laterality": "ASYMMETRIC",
+        "contractions": [
+          "ISOMETRIC",
+          "CONCENTRIC",
+          "ECCENTRIC"
+        ],
+        "articulation": "MULTI_JOINT",
+        "optPhases": [],
+        "goals": [
+          "BALANCE",
+          "GENERAL_FITNESS"
+        ],
+        "experience": [
+          "MODERATE"
+        ],
+        "functionalCapacity": [],
+        "restrictions": [],
+        "references": [
+          "https://www.nasm.org/certified-personal-trainer/the-opt-model",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
+          "https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video"
+        ]
+      },
+      "relations": []
+    }
+  ]
+}

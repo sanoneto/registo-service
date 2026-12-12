@@ -30,6 +30,7 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class ExerciseClassificationService {
     public static final String VERSION = "catalog-2b-pilot-v1";
+    public static final String REFINED_VERSION = "catalog-2b-pilot-v2";
     public static final int MAX_BATCH = 20;
     private static final Set<String> METADATA_FIELDS = Arrays.stream(ExerciseMetadata.class.getRecordComponents())
             .map(RecordComponent::getName).collect(Collectors.toUnmodifiableSet());
@@ -42,12 +43,17 @@ public class ExerciseClassificationService {
                     "Modelo oficial OPT e critérios por fase. Não certifica escolhas de exercícios do catálogo."),
             "ACSM_2026", new Evidence("https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/",
                     "Position stand ACSM para adultos saudáveis, DOI 10.1249/MSS.0000000000003897."),
+            "NASM_INCLINE_PUSH_UP", new Evidence("https://www.nasm.org/resource-center/exercise-library/incline-push-up", "Apoio elevado da variante publicada; o vídeo local exige confirmação."),
+            "NASM_SEATED_LEG_CURL", new Evidence("https://www.nasm.org/resource-center/exercise-library/seated-leg-curl", "Flexão do joelho em máquina sentada, com foco nos isquiotibiais."),
+            "NASM_DEAD_BUG", new Evidence("https://www.nasm.org/resource-center/exercise-library/dead-bug", "Controlo do tronco em anti-extensão e movimento contralateral."),
+            "NASM_GOBLET_SQUAT", new Evidence("https://www.nasm.org/resource-center/exercise-library/goblet-squat", "Variante publicada com halter ou kettlebell em carga anterior."),
             "NSCA_TECHNIQUE", new Evidence("https://us.humankinetics.com/products/exercise-technique-manual-for-resistance-training-4th-edition-with-hkpropel-online-video",
                     "Manual de técnica da NSCA, 4.ª edição. Não confirma a variante do vídeo do catálogo.")
     );
     private record ModelOutput(List<ExerciseClassificationDraft> proposals) {}
     private record InventoryInput(Long id, String name, String category) {}
-    public record QueueEntry(long exerciseId, boolean uncertain, boolean contradictory) {}
+    public enum ReviewPriority { SAFETY, IDENTITY_VIDEO, BIOMECHANICS, RELATIONS, PROTOCOL, METADATA }
+    public record QueueEntry(long exerciseId, boolean uncertain, boolean contradictory, ReviewPriority priority) {}
     public record Progress(int catalogSize, long proposedExercises, long awaitingReview, long rejected,
                            long uncertain, long contradictory, int distinctLimit, boolean providerEnabled,
                            List<QueueEntry> reviewQueue) {}
@@ -60,6 +66,7 @@ public class ExerciseClassificationService {
     private final ObjectProvider<ChatModel> chatModels;
     private final ObjectMapper json;
     private final Validator validator;
+    private final ExerciseVideoReviewService videoReviews;
 
     @Value("${catalog.classification.max-distinct:20}")
     private int configuredLimit = 20;
@@ -84,11 +91,29 @@ public class ExerciseClassificationService {
         latest.values().stream()
                 .filter(p -> p.getProposal().path("qualityFindings").findValuesAsText("severity").contains("CONTRADICTION"))
                 .map(ExerciseClassificationProposal::getExerciseId).forEach(flagged::add);
+        var videoStates = videoReviews.statuses(exercises.findAllById(latest.keySet()));
         var queue = latest.values().stream().filter(p -> p.getRejectedAt() == null)
                 .map(p -> new QueueEntry(p.getExerciseId(), !p.getProposal().path("uncertainFields").isEmpty(),
-                        flagged.contains(p.getExerciseId()))).sorted(Comparator.comparingLong(QueueEntry::exerciseId)).toList();
+                        flagged.contains(p.getExerciseId()), priority(p, flagged, videoStates.get(p.getExerciseId()))))
+                .sorted(Comparator.comparing(QueueEntry::priority).thenComparingLong(QueueEntry::exerciseId)).toList();
         return new Progress((int) exercises.count(), latest.size(), latest.size() - rejected,
                 rejected, uncertain, flagged.size(), limit(), providerEnabled, queue);
+    }
+
+    private static ReviewPriority priority(ExerciseClassificationProposal proposal, Set<Long> flagged,
+                                           ExerciseVideoReviewService.Status video) {
+        var data = proposal.getProposal();
+        if (!data.path("metadata").path("restrictions").isEmpty()) return ReviewPriority.SAFETY;
+        if (flagged.contains(proposal.getExerciseId()) || (video != null && video.blocked())) return ReviewPriority.IDENTITY_VIDEO;
+        var uncertain = data.path("uncertainFields");
+        var fields = new HashSet<String>();
+        uncertain.forEach(field -> fields.add(field.asText()));
+        if (!Collections.disjoint(fields, Set.of("biomechanics", "primaryMuscles", "secondaryMuscles", "patterns", "planes"))) {
+            return ReviewPriority.BIOMECHANICS;
+        }
+        if (!data.path("relations").isEmpty()) return ReviewPriority.RELATIONS;
+        if (fields.contains("optPhases")) return ReviewPriority.PROTOCOL;
+        return ReviewPriority.METADATA;
     }
 
     @Transactional(readOnly = true)
@@ -109,7 +134,17 @@ public class ExerciseClassificationService {
 
     @Transactional
     public List<ExerciseClassificationProposal> importPilot(List<ExerciseClassificationDraft> items, String actor) {
-        return stage(items, Origin.ASSISTED_SAMPLE, VERSION, actor);
+        return importPilot(items, VERSION, actor);
+    }
+
+    @Transactional
+    public List<ExerciseClassificationProposal> importPilot(List<ExerciseClassificationDraft> items, String version,
+                                                            String actor) {
+        String revision = version == null ? VERSION : version;
+        if (!VERSION.equals(revision) && !REFINED_VERSION.equals(revision)) {
+            throw new IllegalArgumentException("Versão de amostra não reconhecida.");
+        }
+        return stage(items, Origin.ASSISTED_SAMPLE, revision, actor);
     }
 
     @Transactional
@@ -191,6 +226,29 @@ public class ExerciseClassificationService {
             baseline.set("metadata", json.valueToTree(current == null ? null : current.getMetadata()));
             baseline.set("relations", json.valueToTree(current == null ? Set.of() : current.getRelations()));
             var payload = json.<com.fasterxml.jackson.databind.node.ObjectNode>valueToTree(item);
+            if (REFINED_VERSION.equals(version)) {
+                var previous = proposals.findFirstByExerciseIdOrderByIdDesc(exercise.getId())
+                        .filter(entry -> entry.getOrigin() == Origin.ASSISTED_SAMPLE && VERSION.equals(entry.getVersion()))
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                                "A revisão da amostra exige a proposta original deste exercício."));
+                payload.put("supersedesProposalId", previous.getId());
+            }
+            var dimensions = payload.putObject("dimensions");
+            var intrinsic = dimensions.putObject("intrinsic");
+            var practitioner = dimensions.putObject("practitionerContext");
+            var protocol = dimensions.putObject("protocolContext");
+            payload.path("metadata").fields().forEachRemaining(field -> {
+                switch (field.getKey()) {
+                    case "experience", "functionalCapacity", "goals", "restrictions" ->
+                            practitioner.set(field.getKey(), field.getValue());
+                    case "optPhases" -> protocol.set("candidateOptPhases", field.getValue());
+                    case "references" -> payload.set("identifiableReferences", field.getValue());
+                    default -> intrinsic.set(field.getKey(), field.getValue());
+                }
+            });
+            intrinsic.put("biomechanics", item.biomechanics());
+            protocol.put("nonExclusive", true);
+            protocol.set("requiredContext", json.valueToTree(ExerciseClassificationQuality.OPT_CONTEXT));
             payload.set("qualityFindings", json.valueToTree(ExerciseClassificationQuality.assess(item, draftById, progression)));
             payload.set("optConditions", json.valueToTree(ExerciseClassificationQuality.OPT_CONTEXT));
             return new ExerciseClassificationProposal(batch, exercise.getId(), actor, origin, version, baseline, payload);

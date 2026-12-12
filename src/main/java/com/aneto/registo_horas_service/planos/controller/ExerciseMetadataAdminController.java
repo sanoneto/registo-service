@@ -40,7 +40,7 @@ public class ExerciseMetadataAdminController {
 
     @GetMapping("/schema")
     public Map<String, Enum<?>[]> schema(Authentication auth) {
-        requireAdmin(auth);
+        requireReviewer(auth);
         return Map.ofEntries(
                 Map.entry("muscles", ExerciseMetadata.Muscle.values()),
                 Map.entry("patterns", ExerciseMetadata.Pattern.values()),
@@ -62,44 +62,49 @@ public class ExerciseMetadataAdminController {
     public List<Summary> list(@RequestParam(required = false) State state,
                               @RequestParam(required = false) String search,
                               @RequestParam(defaultValue = "false") boolean flaggedOnly, Authentication auth) {
-        requireAdmin(auth);
+        requireReviewer(auth);
         return service.list(state, search, flaggedOnly);
     }
 
     @GetMapping("/{id}")
     public Entry detail(@PathVariable long id, Authentication auth) {
-        requireAdmin(auth);
+        requireReviewer(auth);
         return service.detail(id);
     }
 
     @GetMapping("/{id}/history")
     public Page<ExerciseCatalogChange> history(@PathVariable long id, @RequestParam(defaultValue = "0") int page,
                                                Authentication auth) {
-        requireAdmin(auth);
+        requireReviewer(auth);
         return service.history(id, PageRequest.of(Math.max(0, page), 20));
     }
 
     @PutMapping("/{id}/proposal")
     public Entry propose(@PathVariable long id, @Valid @RequestBody Proposal request, Authentication auth) {
         return service.propose(id, request.revision(), request.metadata(), request.relations(), request.source(),
-                request.note(), requireAdmin(auth));
+                request.note(), requireReviewer(auth));
     }
 
     @PostMapping("/{id}/review")
     public Entry review(@PathVariable long id, @Valid @RequestBody Review request, Authentication auth) {
-        return service.review(id, request.revision(), request.decision(), request.justification(),
-                requireAdmin(auth));
+        var actor = requireReviewer(auth);
+        if (request.decision() == State.VERIFIED && !authorization.hasRole(auth, "ESPECIALISTA")) {
+            throw new AccessDeniedException("A verificação requer um especialista identificado.");
+        }
+        return service.review(id, request.revision(), request.decision(), request.justification(), actor);
     }
 
     @PostMapping("/{id}/eligibility")
     public Eligibility check(@PathVariable long id, @Valid @RequestBody Context request, Authentication auth) {
-        requireAdmin(auth);
+        requireReviewer(auth);
         return service.check(id, request.equipment(), request.conditions());
     }
 
-    private String requireAdmin(Authentication auth) {
+    private String requireReviewer(Authentication auth) {
         String actor = authorization.requireIdentity(auth);
-        if (!authorization.hasRole(auth, "ADMIN")) throw new AccessDeniedException("Só administradores podem classificar exercícios.");
+        if (!authorization.hasRole(auth, "ADMIN") && !authorization.hasRole(auth, "ESPECIALISTA")) {
+            throw new AccessDeniedException("A classificação exige uma conta de administração ou de especialista.");
+        }
         return actor;
     }
 

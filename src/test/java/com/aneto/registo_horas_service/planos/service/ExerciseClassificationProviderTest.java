@@ -43,7 +43,7 @@ class ExerciseClassificationProviderTest {
                 .id(0L).name("Fixture").category("PEITO").videoUrl("private-video-reference").build()));
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var service = new ExerciseClassificationService(exercises, metadata, proposals, budget,
-                    mock(ExerciseMetadataService.class), ai, json, factory.getValidator());
+                    mock(ExerciseMetadataService.class), ai, json, factory.getValidator(), mock(ExerciseVideoReviewService.class));
             ReflectionTestUtils.setField(service, "providerEnabled", true);
             ReflectionTestUtils.setField(service, "model", "fixture-model");
             var good = draft(0L, json);

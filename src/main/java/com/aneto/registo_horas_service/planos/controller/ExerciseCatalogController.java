@@ -132,14 +132,12 @@ public class ExerciseCatalogController {
         List<ExerciseCatalogItemDTO> dtos = picked.values().stream()
                 .map(e -> {
                     String mappedCat = normalizeCategoryForQuery(e.getCategory());
-                    return new ExerciseCatalogItemDTO(
-                            e.getName(),
-                            mappedCat.isBlank() ? e.getCategory() : mappedCat,
-                            e.getSubcategory(),
-                            exerciseVideoService.getCatalogItem(e.getId()).map(ExerciseCatalogItemDTO::videoUrl).orElse(""),
-                            e.getClinicalIndications(),
-                            e.getId()
-                    );
+                    return exerciseVideoService.getCatalogItem(e.getId())
+                            .map(item -> new ExerciseCatalogItemDTO(item.name(),
+                                    mappedCat.isBlank() ? e.getCategory() : mappedCat, item.subcategory(),
+                                    item.videoUrl(), item.clinicalIndications(), item.id(), item.videoState()))
+                            .orElseGet(() -> new ExerciseCatalogItemDTO(
+                                    e.getName(), mappedCat, e.getSubcategory(), "", e.getClinicalIndications(), e.getId()));
                 })
                 .toList();
 

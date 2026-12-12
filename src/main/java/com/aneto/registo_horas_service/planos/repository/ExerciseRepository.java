@@ -12,6 +12,12 @@ import java.util.Optional;
 
 @Repository
 public interface ExerciseRepository extends JpaRepository<Exercises, Long> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Exercises e where e.id = :id")
+    Optional<Exercises> lockForVideoReview(@Param("id") long id);
+
+    @Query("select e from Exercises e where lower(trim(e.name)) = lower(trim(:name)) order by e.id")
+    List<Exercises> findByNormalizedName(@Param("name") String name);
     Optional<Exercises> findByName(String name);
 
     Optional<Exercises> findByNameIgnoreCase(String name);

@@ -37,14 +37,19 @@ class ExerciseClassificationPilotIT {
         var mapper = new ObjectMapper();
         var sample = mapper.readerFor(Sample.class)
                 .without(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                .<Sample>readValue(Path.of(System.getProperty("catalog.sample.path")).toFile());
+                .<Sample>readValue(Path.of(System.getProperty("catalog.sample.path", "docs/catalog-classification/pilot-v1.json")).toFile());
+        var refined = mapper.readerFor(Sample.class)
+                .without(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .<Sample>readValue(Path.of(System.getProperty("catalog.refined.path", "docs/catalog-classification/pilot-v2.json")).toFile());
         assertEquals(20, sample.proposals().size());
+        assertEquals(sample.proposals().stream().map(ExerciseClassificationDraft::exerciseId).toList(),
+                refined.proposals().stream().map(ExerciseClassificationDraft::exerciseId).toList());
 
         try (var factory = Validation.buildDefaultValidatorFactory();
              var sessions = new Configuration().addAnnotatedClass(Exercises.class)
                      .addAnnotatedClass(ExerciseCatalogMetadata.class).addAnnotatedClass(ExerciseCatalogChange.class)
                      .addAnnotatedClass(ExerciseClassificationProposal.class).addAnnotatedClass(ExerciseClassificationBudget.class)
-                     .setProperty("hibernate.connection.url", url).setProperty("hibernate.connection.username", user)
+                     .addAnnotatedClass(ExerciseVideoReview.class).setProperty("hibernate.connection.url", url).setProperty("hibernate.connection.username", user)
                      .setProperty("hibernate.connection.password", password).buildSessionFactory()) {
             sessions.inTransaction(session -> {
                 var repos = new JpaRepositoryFactory(session);
@@ -53,9 +58,10 @@ class ExerciseClassificationPilotIT {
                 var changes = repos.getRepository(ExerciseCatalogChangeRepository.class);
                 var classification = repos.getRepository(ExerciseClassificationProposalRepository.class);
                 ObjectProvider<ChatModel> ai = mock(ObjectProvider.class);
+                var video = new ExerciseVideoReviewService(exercise, repos.getRepository(ExerciseVideoReviewRepository.class));
                 var service = new ExerciseClassificationService(exercise, metadata, classification,
                         repos.getRepository(ExerciseClassificationBudgetRepository.class),
-                        new ExerciseMetadataService(exercise, metadata, changes, mapper), ai, mapper, factory.getValidator());
+                        new ExerciseMetadataService(exercise, metadata, changes, mapper), ai, mapper, factory.getValidator(), video);
                 var staged = service.importPilot(sample.proposals(), "pilot-review-fixture");
                 assertEquals(20, staged.size());
                 assertEquals(1, staged.stream().map(ExerciseClassificationProposal::getBatchId).distinct().count());
@@ -85,7 +91,45 @@ class ExerciseClassificationPilotIT {
                 assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
                         () -> service.generate(Set.of(chosen.exerciseId()), "fixture")).getStatusCode());
                 verifyNoInteractions(ai);
-                assertEquals(20, classification.count());
+                var originals = staged.stream().collect(java.util.stream.Collectors.toMap(
+                        ExerciseClassificationProposal::getExerciseId, row -> row));
+                var refinedRows = service.importPilot(refined.proposals(), ExerciseClassificationService.REFINED_VERSION,
+                        "pilot-review-fixture");
+                assertEquals(40, classification.count());
+                assertEquals(20, service.progress().proposedExercises());
+                assertEquals(20, refinedRows.size());
+                var matrix = mapper.createArrayNode();
+                for (var row : refinedRows) {
+                    var previous = originals.get(row.getExerciseId());
+                    assertEquals(previous.getId().longValue(), row.getProposal().path("supersedesProposalId").asLong());
+                    var dimensions = row.getProposal().path("dimensions");
+                    assertTrue(dimensions.path("intrinsic").has("patterns"));
+                    assertTrue(dimensions.path("practitionerContext").has("functionalCapacity"));
+                    assertTrue(dimensions.path("protocolContext").path("nonExclusive").asBoolean());
+                    assertEquals(6, dimensions.path("protocolContext").path("requiredContext").size());
+                    var entry = matrix.addObject().put("id", row.getExerciseId())
+                            .put("name", row.getBaseline().path("name").asText());
+                    entry.set("before", previous.getProposal().path("qualityFindings"));
+                    entry.set("after", row.getProposal().path("qualityFindings"));
+                }
+                System.out.println("CATALOG_REFINEMENT_MATRIX " + java.util.Base64.getEncoder()
+                        .encodeToString(matrix.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                assertEquals(41, video.queue().size());
+                assertEquals(ExerciseVideoReview.State.PENDING, video.status(31L).state());
+                assertEquals(ExerciseVideoReview.State.POTENTIALLY_INCOMPATIBLE, video.status(120L).state());
+                assertTrue(video.status(326L).blocked());
+                var blocked = video.status(69L);
+                assertEquals(ExerciseVideoReview.State.UNAVAILABLE, blocked.state());
+                assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, () -> video.record(69L,
+                        blocked.referenceHash(), blocked.revision(), ExerciseVideoReview.State.PENDING,
+                        "fixture", "fixture")).getStatusCode());
+                var validated = video.record(69L, blocked.referenceHash(), blocked.revision(),
+                        ExerciseVideoReview.State.CONTENT_VERIFIED, "isolated fixture only", "professional-fixture");
+                assertFalse(validated.blocked());
+                assertEquals(2, video.history(69L).size());
+                assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, () -> video.record(69L,
+                        blocked.referenceHash(), blocked.revision(), ExerciseVideoReview.State.UNAVAILABLE,
+                        "fixture", "fixture")).getStatusCode());
             });
         }
         assertEquals(baseline, snapshot(url, user, password));

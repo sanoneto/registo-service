@@ -24,31 +24,32 @@ public class ExerciseClassificationAdminController {
     private final ExerciseClassificationService service;
     private final TrainingExecutionAuthorization authorization;
 
-    public record ImportBatch(@NotEmpty @Size(max = 20) List<@NotNull @Valid ExerciseClassificationDraft> proposals) {}
+    public record ImportBatch(@NotEmpty @Size(max = 20) List<@NotNull @Valid ExerciseClassificationDraft> proposals,
+                              @Size(max = 60) String version) {}
     public record GenerateBatch(@NotEmpty @Size(max = 20) Set<@NotNull @PositiveOrZero Long> ids) {}
     public record Rejection(@NotBlank @Size(max = 500) String reason) {}
 
     @GetMapping("/progress")
     public ExerciseClassificationService.Progress progress(Authentication auth) {
-        admin(auth);
+        reviewer(auth);
         return service.progress();
     }
 
     @GetMapping("/sources")
     public Map<String, ExerciseClassificationService.Evidence> sources(Authentication auth) {
-        admin(auth);
+        reviewer(auth);
         return ExerciseClassificationService.SOURCES;
     }
 
     @GetMapping("/{exerciseId}")
     public ResponseEntity<ExerciseClassificationProposal> latest(@PathVariable long exerciseId, Authentication auth) {
-        admin(auth);
+        reviewer(auth);
         return ResponseEntity.of(service.latest(exerciseId));
     }
 
     @PostMapping("/pilot")
     public List<ExerciseClassificationProposal> importPilot(@RequestBody @Valid ImportBatch batch, Authentication auth) {
-        return service.importPilot(batch.proposals(), admin(auth));
+        return service.importPilot(batch.proposals(), batch.version(), admin(auth));
     }
 
     @PostMapping("/generate")
@@ -59,7 +60,15 @@ public class ExerciseClassificationAdminController {
     @PostMapping("/{exerciseId}/{proposalId}/reject")
     public ExerciseClassificationProposal reject(@PathVariable long exerciseId, @PathVariable long proposalId,
                                                   @RequestBody @Valid Rejection rejection, Authentication auth) {
-        return service.reject(exerciseId, proposalId, rejection.reason(), admin(auth));
+        return service.reject(exerciseId, proposalId, rejection.reason(), reviewer(auth));
+    }
+
+    private String reviewer(Authentication auth) {
+        String actor = authorization.requireIdentity(auth);
+        if (!authorization.hasRole(auth, "ADMIN") && !authorization.hasRole(auth, "ESPECIALISTA")) {
+            throw new AccessDeniedException("A consulta de propostas exige uma conta autorizada.");
+        }
+        return actor;
     }
 
     private String admin(Authentication auth) {
