@@ -57,7 +57,9 @@ public class TrainingValidator {
                 }
                 validateEffort(exercise.getRpe(), maxEffort, professionallyReviewed);
                 exercise.setMuscleGroup(TrainingUtils.encontrarCategoria(exercise.getName(), catalog));
-                exercise.setVideoUrl(exerciseVideoService.getVideoUrl(exercise.getName()));
+                var item = resolveCatalogIdentity(exercise);
+                exercise.setVideoUrl(item.map(com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO::videoUrl)
+                        .orElseGet(() -> exerciseVideoService.getVideoUrl(exercise.getName())));
             }
         }
     }
@@ -153,7 +155,9 @@ public class TrainingValidator {
             throw new RuntimeException("Exercício fora do inventário: \"" + ex.getName() + "\". Substitui por um nome do dicionário.");
         }
 
-        String finalUrl = exerciseVideoService.getVideoUrl(correctedName);
+        ex.setName(correctedName);
+        String finalUrl = resolveCatalogIdentity(ex).map(com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO::videoUrl)
+                .orElseGet(() -> exerciseVideoService.getVideoUrl(correctedName));
         String normalizedGroup = normalizeMuscleGroup(ex.getMuscleGroup());
 
         return ex.toBuilder()
@@ -162,6 +166,18 @@ public class TrainingValidator {
                 .videoUrl(finalUrl)
                 .date(java.time.LocalDate.now().toString())
                 .build();
+    }
+
+    private Optional<com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO> resolveCatalogIdentity(TrainingExercise exercise) {
+        if (exercise.getExerciseId() != null) {
+            var match = exerciseVideoService.getCatalogItem(exercise.getExerciseId())
+                    .filter(item -> item.name().equals(exercise.getName()));
+            if (match.isEmpty()) throw new IllegalArgumentException("O ID não corresponde ao exercício do catálogo.");
+            return match;
+        }
+        var match = exerciseVideoService.getCatalogItem(exercise.getName());
+        match.ifPresent(item -> exercise.setExerciseId(item.id()));
+        return match;
     }
 
     private void validarSequenciaDias(List<TrainingDay> plan, boolean aplicaFocoGluteoExtremo,

@@ -5,6 +5,7 @@ import com.aneto.registo_horas_service.planos.repository.ExerciseRepository;
 import com.aneto.registo_horas_service.planos.service.ExerciseVideoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -12,6 +13,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/exercises")
+@PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
 public class ExerciseAdminController {
 

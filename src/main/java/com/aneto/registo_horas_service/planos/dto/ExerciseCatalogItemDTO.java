@@ -5,6 +5,7 @@ public record ExerciseCatalogItemDTO(
         String category,
         String subcategory,
         String videoUrl,
-        String clinicalIndications
+        String clinicalIndications,
+        Long id
 ) {
 }

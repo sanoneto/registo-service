@@ -1,0 +1,50 @@
+package com.aneto.registo_horas_service.planos.dto;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.util.Set;
+
+public record ExerciseMetadata(
+        @NotNull @Size(max = 12) Set<@NotNull Muscle> primaryMuscles,
+        @NotNull @Size(max = 12) Set<@NotNull Muscle> secondaryMuscles,
+        @NotNull Set<@NotNull Pattern> patterns,
+        @NotNull Set<@NotNull Plane> planes,
+        @NotNull Set<@NotNull Equipment> equipment,
+        @NotNull @Size(max = 12) Set<@NotEmpty Set<@NotNull Equipment>> alternativeEquipment,
+        @NotNull Level difficulty,
+        @NotNull Level stabilityDemand,
+        @NotNull Level motorControlDemand,
+        @NotNull Level impact,
+        @NotNull Laterality laterality,
+        @NotNull Set<@NotNull Contraction> contractions,
+        @NotNull Articulation articulation,
+        @NotNull Set<@NotNull OptPhase> optPhases,
+        @NotNull Set<@NotNull Goal> goals,
+        @NotNull Set<@NotNull Level> experience,
+        @NotNull Set<@NotNull Capacity> functionalCapacity,
+        @NotNull @Size(max = 20) Set<@NotNull @Valid Restriction> restrictions,
+        @NotNull @Size(max = 20) Set<@NotBlank @Size(max = 300) String> references
+) {
+    public enum Muscle {
+        PECTORALS, LATISSIMUS_DORSI, TRAPEZIUS, RHOMBOIDS, DELTOIDS, ROTATOR_CUFF, BICEPS, TRICEPS, FOREARMS,
+        ABDOMINALS, OBLIQUES, ERECTOR_SPINAE, GLUTEALS, QUADRICEPS, HAMSTRINGS, ADDUCTORS, HIP_FLEXORS, CALVES, TIBIALIS_ANTERIOR
+    }
+    public enum Pattern { SQUAT, HINGE, LUNGE, HORIZONTAL_PUSH, HORIZONTAL_PULL, VERTICAL_PUSH, VERTICAL_PULL,
+        ROTATION, ANTI_ROTATION, TRUNK_FLEXION, ANTI_EXTENSION, LATERAL_FLEXION, ANTI_LATERAL_FLEXION,
+        CARRY, LOCOMOTION, BALANCE, MOBILITY, ISOLATION }
+    public enum Plane { SAGITTAL, FRONTAL, TRANSVERSE }
+    public enum Equipment { BARBELL, DUMBBELL, KETTLEBELL, CABLE, MACHINE, BENCH, RACK, PULL_UP_BAR,
+        RESISTANCE_BAND, MAT, STEP, STABILITY_BALL, MEDICINE_BALL, SUSPENSION_TRAINER, BIKE, TREADMILL, ROWER }
+    public enum Level { LOW, MODERATE, HIGH }
+    public enum Laterality { BILATERAL, UNILATERAL, ALTERNATING, ASYMMETRIC }
+    public enum Contraction { CONCENTRIC, ECCENTRIC, ISOMETRIC }
+    public enum Articulation { SINGLE_JOINT, MULTI_JOINT }
+    public enum OptPhase { STABILIZATION_ENDURANCE, STRENGTH_ENDURANCE, MUSCULAR_DEVELOPMENT, MAXIMAL_STRENGTH, POWER }
+    public enum Goal { MOBILITY, BALANCE, ENDURANCE, STRENGTH, HYPERTROPHY, POWER, GENERAL_FITNESS }
+    public enum Capacity { INDEPENDENT, NEEDS_ADAPTATION, NEEDS_SUPERVISION }
+    public enum RestrictionAction { EXCLUDE, REQUIRE_PROFESSIONAL_REVIEW }
+
+    public record Restriction(@NotBlank @jakarta.validation.constraints.Pattern(regexp = "[A-Z][A-Z0-9_]{1,39}") String conditionCode,
+                              @NotNull RestrictionAction action,
+                              @NotBlank @Size(max = 300) String rationale) {}
+}

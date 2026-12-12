@@ -12,6 +12,8 @@ import java.util.Optional;
 
 @Repository
 public interface ExerciseRepository extends JpaRepository<Exercises, Long> {
+    Optional<Exercises> findByName(String name);
+
     Optional<Exercises> findByNameIgnoreCase(String name);
 
     @Query("""

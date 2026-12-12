@@ -3,6 +3,8 @@ package com.aneto.registo_horas_service.planos.service.Impl;
 import com.aneto.registo_horas_service.planos.dto.CachedExercise;
 import com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO;
 import com.aneto.registo_horas_service.planos.modelos.TrainingValidator;
+import com.aneto.registo_horas_service.planos.modelos.Exercises;
+import com.aneto.registo_horas_service.planos.repository.ExerciseRepository;
 import com.aneto.registo_horas_service.planos.service.ExerciseCatalogCacheService;
 import com.aneto.registo_horas_service.planos.service.ExerciseVideoService;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +20,7 @@ import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -26,6 +29,7 @@ import java.util.stream.Collectors;
 public class ExerciseVideoServiceImpl implements ExerciseVideoService {
 
     private final ExerciseCatalogCacheService cacheService;
+    private final ExerciseRepository exercises;
 
     @Qualifier("r2Presigner")
     private final S3Presigner r2Presigner;
@@ -120,17 +124,28 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
 
     @Override
     public List<ExerciseCatalogItemDTO> getExerciseCatalog() {
-        return cacheService.loadExerciseMap().values().stream()
-                .map(e -> new ExerciseCatalogItemDTO(
-                        e.name(),
-                        normalizeCategory(e.category()),
-                        getVideoUrl(e.name()),
-                        e.subcategory(),
-                        e.clinicalIndications()
-                ))
+        return exercises.findAll().stream().map(this::catalogItem)
                 .sorted(Comparator.comparing(ExerciseCatalogItemDTO::category)
                         .thenComparing(ExerciseCatalogItemDTO::name))
                 .toList();
+    }
+
+    @Override
+    public Optional<ExerciseCatalogItemDTO> getCatalogItem(long id) {
+        return exercises.findById(id).map(this::catalogItem);
+    }
+
+    @Override
+    public Optional<ExerciseCatalogItemDTO> getCatalogItem(String exactName) {
+        return exercises.findByName(exactName).map(this::catalogItem);
+    }
+
+    private ExerciseCatalogItemDTO catalogItem(Exercises exercise) {
+        String reference = exercise.getVideoUrl();
+        String url = reference == null || reference.isBlank() ? ""
+                : reference.startsWith("http://") || reference.startsWith("https://") ? reference : buildPublicUrl(reference);
+        return new ExerciseCatalogItemDTO(exercise.getName(), normalizeCategory(exercise.getCategory()),
+                exercise.getSubcategory(), url, exercise.getClinicalIndications(), exercise.getId());
     }
 
     @Override

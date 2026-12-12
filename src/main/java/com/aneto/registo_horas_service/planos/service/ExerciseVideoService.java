@@ -4,6 +4,7 @@ import com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 public interface ExerciseVideoService {
 
@@ -11,6 +12,9 @@ public interface ExerciseVideoService {
      * Retorna a URL do vídeo (do Cache ou DB).
      */
     String getVideoUrl(String exerciseName);
+
+    Optional<ExerciseCatalogItemDTO> getCatalogItem(long id);
+    Optional<ExerciseCatalogItemDTO> getCatalogItem(String exactName);
 
     Map<String, List<String>> getExerciseDictionary(); // NOVO
     /**
