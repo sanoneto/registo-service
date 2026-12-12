@@ -49,6 +49,6 @@ jobs:
           SQL
       - name: Run unit, HTTP and PostgreSQL regression tests
         run: |
-          mvn -B verify -Dtest='*Test,TrainingPlanPostgresIT,TrainingHistoryPostgresIT,TrainingAiQuotaPostgresIT' \
+          mvn -B verify -Dtest='*Test,TrainingPlanPostgresIT,TrainingHistoryPostgresIT,TrainingAiQuotaPostgresIT,LegacyTrainingDelegationPostgresIT' \
             -Dtraining.pg.url=jdbc:postgresql://127.0.0.1:5432/training_phase_one_test \
             -Dcatalog.pg.url=jdbc:postgresql://127.0.0.1:5432/exercise_catalog_test

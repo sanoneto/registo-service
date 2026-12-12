@@ -1,6 +1,8 @@
 package com.aneto.registo_horas_service.planos.service;
 
 import com.aneto.registo_horas_service.planos.repository.TreinoRepository;
+import com.aneto.registo_horas_service.planos.repository.LegacyTrainingDelegationRepository;
+import com.aneto.registo_horas_service.planos.modelos.LegacyTrainingDelegation.Operation;
 import com.aneto.registo_horas_service.security.TrainingBearerIdentity.VerifiedUsername;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -8,13 +10,19 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
 import java.util.Objects;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
 public class LegacyTrainingAccess {
     private final TreinoRepository accounts;
 
-    public record Scope(boolean administrator, String memberNumber) {}
+    private final LegacyTrainingDelegationRepository delegations;
+    private static final Set<String> PROFESSIONAL_ROLES = Set.of("PERSONAL_TRAINER", "GINASIO", "ESPECIALISTA");
+
+    public record Scope(boolean administrator, String memberNumber, UUID professionalId) {}
 
     public Scope resolve(Authentication actor) {
         if (actor == null || !actor.isAuthenticated() || !(actor.getDetails() instanceof VerifiedUsername signed)) {
@@ -25,20 +33,37 @@ public class LegacyTrainingAccess {
         var row = rows.getFirst();
         boolean admin = "ADMIN".equals(row.getAccountRole())
                 && actor.getAuthorities().stream().anyMatch(role -> "ROLE_ADMIN".equals(role.getAuthority()));
-        return new Scope(admin, row.getMemberNumber());
-    }
-
-    public void requireMember(Scope scope, String member) {
-        if (!scope.administrator() && (member == null || member.isBlank() || !Objects.equals(scope.memberNumber(), member))) {
-            throw denied();
-        }
+        String role = row.getAccountRole();
+        boolean professional = role != null && PROFESSIONAL_ROLES.contains(role)
+                && actor.getAuthorities().stream().anyMatch(a -> ("ROLE_" + role).equals(a.getAuthority()));
+        return new Scope(admin, row.getMemberNumber(), professional ? row.getPublicId() : null);
     }
 
     public void requireAdministrator(Authentication actor) {
         if (!resolve(actor).administrator()) throw denied();
     }
 
-    private static AccessDeniedException denied() {
+    public List<String> delegatedMembers(Scope scope, Operation operation) {
+        return scope.professionalId() == null ? List.of() : delegations.members(scope.professionalId(), operation.name());
+    }
+
+    public void requireRead(Scope scope, String member, Operation operation) {
+        if (!scope.administrator() && (member == null || member.isBlank()
+                || (!Objects.equals(scope.memberNumber(), member) && !delegatedMembers(scope, operation).contains(member)))) {
+            throw denied();
+        }
+    }
+
+    public void requireWrite(Scope scope, String member, Operation operation) {
+        if (!canWrite(scope, member, operation)) throw denied();
+    }
+
+    public boolean canWrite(Scope scope, String member, Operation operation) {
+        return scope.administrator() || (scope.professionalId() != null && member != null && !member.isBlank()
+                && !delegations.lockPermission(scope.professionalId(), operation.name(), member).isEmpty());
+    }
+
+    public static AccessDeniedException denied() {
         return new AccessDeniedException("Recurso de treino indisponível.");
     }
 }

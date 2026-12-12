@@ -4,6 +4,7 @@ import com.aneto.registo_horas_service.planos.dto.PlanoPagamentoDTO;
 import com.aneto.registo_horas_service.planos.service.PlanoPagamentoService;
 import lombok.RequiredArgsConstructor;
 import com.aneto.registo_horas_service.planos.service.LegacyTrainingAccess;
+import static com.aneto.registo_horas_service.planos.modelos.LegacyTrainingDelegation.Operation.READ_PAYMENT;
 import org.springframework.security.core.Authentication;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,7 +22,7 @@ public class PlanoPagamentoController {
 
     @GetMapping("/socio/{noSocio}")
     public ResponseEntity<PlanoPagamentoDTO> getPlanoAtivoBySocio(@PathVariable String noSocio, Authentication actor) {
-        access.requireMember(access.resolve(actor), noSocio);
+        access.requireRead(access.resolve(actor), noSocio, READ_PAYMENT);
         return planoService.buscarPlanoAtivo(noSocio)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());

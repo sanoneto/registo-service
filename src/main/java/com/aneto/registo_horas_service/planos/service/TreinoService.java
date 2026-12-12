@@ -9,9 +9,9 @@ import org.springframework.data.domain.Pageable;
 import java.util.List;
 
 public interface TreinoService {
-    List<Treino> salvarLista(List<Treino> registros);
-    void salvarTudoComCalculo(ComplexTrainingSaveDTO dto);
-    void reenviarComprovativoAssinaturas(Long planoPagamentoId);
+    List<Treino> salvarLista(List<Treino> registros, org.springframework.security.core.Authentication actor);
+    void salvarTudoComCalculo(ComplexTrainingSaveDTO dto, org.springframework.security.core.Authentication actor);
+    void reenviarComprovativoAssinaturas(Long planoPagamentoId, org.springframework.security.core.Authentication actor);
     Page<Treino> listarTodosPaginado(String termo, Pageable paginacao);
     boolean eliminarRegisto(Long id);
 }

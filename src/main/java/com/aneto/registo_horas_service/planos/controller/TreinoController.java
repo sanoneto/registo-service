@@ -18,6 +18,8 @@ import com.aneto.registo_horas_service.planos.service.LegacyTrainingAccess;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.HashSet;
+import static com.aneto.registo_horas_service.planos.modelos.LegacyTrainingDelegation.Operation.READ_RECORDS;
 import java.util.stream.Collectors;
 
 @RestController
@@ -33,15 +35,13 @@ public class TreinoController {
 
     @PostMapping("/save-complex")
     public ResponseEntity<String> saveComplex(@RequestBody ComplexTrainingSaveDTO dto, Authentication actor) {
-        access.requireAdministrator(actor);
-        service.salvarTudoComCalculo(dto);
+        service.salvarTudoComCalculo(dto, actor);
         return ResponseEntity.ok("Dados guardados com sucesso e saldo atualizado.");
     }
 
     @PostMapping("/plano/{planoId}/enviar-comprovativo")
     public ResponseEntity<String> enviarComprovativoAssinaturas(@PathVariable("planoId") Long planoId, Authentication actor) {
-        access.requireAdministrator(actor);
-        service.reenviarComprovativoAssinaturas(planoId);
+        service.reenviarComprovativoAssinaturas(planoId, actor);
         return ResponseEntity.ok("Comprovativo de assinaturas enviado por e-mail com sucesso.");
     }
 
@@ -49,9 +49,7 @@ public class TreinoController {
     public ResponseEntity<Page<TreinoDTO>> salvarLista(
             @RequestBody List<Treino> registros,
             @PageableDefault(sort = "id", direction = Sort.Direction.ASC, size = 10) Pageable paginacao, Authentication actor) {
-        access.requireAdministrator(actor);
-
-        List<Treino> salvos = service.salvarLista(registros);
+        List<Treino> salvos = service.salvarLista(registros, actor);
 
         List<TreinoDTO> dtos = salvos.stream()
                 .map(mapper::toTreinoDTO)
@@ -79,9 +77,10 @@ public class TreinoController {
             @PageableDefault(sort = "data", direction = Sort.Direction.DESC, size = 100) Pageable paginacao, Authentication actor) {
 
         var scope = access.resolve(actor);
+        var members = new HashSet<>(access.delegatedMembers(scope, READ_RECORDS));
+        if (scope.memberNumber() != null && !scope.memberNumber().isBlank()) members.add(scope.memberNumber());
         Page<Treino> found = scope.administrator() ? service.listarTodosPaginado(termo, paginacao)
-                : scope.memberNumber() == null || scope.memberNumber().isBlank() ? Page.empty(paginacao)
-                : records.findOwned(scope.memberNumber(), termo, paginacao);
+                : members.isEmpty() ? Page.empty(paginacao) : records.findOwned(members, termo, paginacao);
         return ResponseEntity.ok(found.map(mapper::toTreinoDTO));
     }
 
