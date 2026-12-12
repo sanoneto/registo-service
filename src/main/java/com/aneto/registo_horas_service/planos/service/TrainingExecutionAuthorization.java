@@ -102,7 +102,16 @@ public class TrainingExecutionAuthorization {
 
     public TrainingPlanResponse requireExecution(PlanoResponseDTO plan, Authentication actor) {
         requireOwner(plan, actor);
+        return requireExecutableContent(plan);
+    }
 
+    public TrainingPlanResponse requireObservedExecution(PlanoResponseDTO plan, Authentication actor) {
+        requireIdentity(actor);
+        if (!isAssignedSpecialist(plan, actor)) throw inaccessiblePlan();
+        return requireExecutableContent(plan);
+    }
+
+    private TrainingPlanResponse requireExecutableContent(PlanoResponseDTO plan) {
         TrainingPlanResponse content = requireCurrentContent(plan);
 
         String status = plan.getEstadoPedido();
