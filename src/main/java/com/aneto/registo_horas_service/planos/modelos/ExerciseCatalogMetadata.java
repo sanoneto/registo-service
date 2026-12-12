@@ -43,6 +43,6 @@ public class ExerciseCatalogMetadata {
     }
 
     @Embeddable
-    public record Relation(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive @Column(name = "target_exercise_id") Long targetExerciseId,
+    public record Relation(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.PositiveOrZero @Column(name = "target_exercise_id") Long targetExerciseId,
                            @jakarta.validation.constraints.NotNull @Enumerated(EnumType.STRING) RelationKind kind) {}
 }

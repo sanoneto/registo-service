@@ -36,4 +36,13 @@ class ExerciseCatalogIdentityTest {
         assertEquals(33L, result.getExerciseId());
         assertEquals(canonical.videoUrl(), result.getVideoUrl());
     }
+    @Test
+    void zeroAndTrailingSpaceStayAddressableById() {
+        var item = new ExerciseCatalogItemDTO("Fixture with space ", "CORE", null, "video", null, 0L);
+        when(catalog.getCatalogItem(0L)).thenReturn(Optional.of(item));
+        var input = TrainingExercise.builder().exerciseId(0L).name("Fixture with space").build();
+        var result = validator.enrichExercise(input, Set.of(), null);
+        assertEquals(0L, result.getExerciseId());
+        assertEquals("Fixture with space ", result.getName());
+    }
 }
