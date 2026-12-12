@@ -27,6 +27,7 @@ class LegacyTrainingDelegationPostgresIT {
         UUID owner = UUID.randomUUID();
         String member = "synthetic-" + owner;
         String fingerprint = UUID.randomUUID().toString().replace("-", "").repeat(2);
+        UUID purchaseKey = UUID.randomUUID();
         try (var db = configuration.buildSessionFactory()) {
             db.inTransaction(session -> {
                 session.createNativeMutationQuery("CREATE SCHEMA IF NOT EXISTS auth").executeUpdate();
@@ -55,7 +56,7 @@ class LegacyTrainingDelegationPostgresIT {
                         var repository = new JpaRepositoryFactory(session).getRepository(LegacyTrainingDelegationRepository.class);
                         repository.prepareGuard(member);
                         assertEquals(member, repository.lockMember(member));
-                        return repository.reserve(fingerprint);
+                        return repository.reservePurchase(purchaseKey, fingerprint);
                     });
                 };
                 var a = pool.submit(attempt);

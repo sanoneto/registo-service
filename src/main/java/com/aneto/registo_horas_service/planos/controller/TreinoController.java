@@ -34,8 +34,9 @@ public class TreinoController {
     private final TreinoRepository records;
 
     @PostMapping("/save-complex")
-    public ResponseEntity<String> saveComplex(@RequestBody ComplexTrainingSaveDTO dto, Authentication actor) {
-        service.salvarTudoComCalculo(dto, actor);
+    public ResponseEntity<String> saveComplex(@RequestBody ComplexTrainingSaveDTO dto, Authentication actor,
+                                               @RequestHeader(value = "Idempotency-Key", required = false) java.util.UUID key) {
+        service.salvarTudoComCalculo(dto, actor, key);
         return ResponseEntity.ok("Dados guardados com sucesso e saldo atualizado.");
     }
 

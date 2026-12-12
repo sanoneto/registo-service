@@ -16,5 +16,4 @@ public interface PlanoPagamentoRepository extends JpaRepository<PlanoPagamento, 
 
     Optional<PlanoPagamento> findFirstByNoSocioOrderByIdDesc(@Param("noSocio") String noSocio);
 
-    boolean existsByNoSocioAndDataPackAndPackNameIgnoreCase(String member, java.time.LocalDate date, String packName);
 }

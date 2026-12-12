@@ -32,6 +32,9 @@ import java.security.NoSuchAlgorithmException;
 import com.aneto.registo_horas_service.planos.repository.LegacyTrainingDelegationRepository;
 import com.aneto.registo_horas_service.planos.repository.PrecoPtRepository;
 import com.aneto.registo_horas_service.planos.service.LegacyTrainingAccess;
+import com.aneto.registo_horas_service.planos.service.PlanoPagamentoService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.UUID;
 import com.aneto.registo_horas_service.planos.modelos.LegacyTrainingDelegation.Operation;
 import static com.aneto.registo_horas_service.planos.modelos.LegacyTrainingDelegation.Operation.*;
 import org.springframework.http.HttpStatus;
@@ -57,6 +60,7 @@ public class TreinoServiceImpl implements TreinoService {
     private final LegacyTrainingAccess access;
     private final LegacyTrainingDelegationRepository delegations;
     private final PrecoPtRepository prices;
+    private final ObjectMapper json;
 
     @Transactional
     public List<Treino> salvarLista(List<Treino> registros, Authentication actor) {
@@ -85,7 +89,7 @@ public class TreinoServiceImpl implements TreinoService {
     }
 
     @Transactional
-    public void salvarTudoComCalculo(ComplexTrainingSaveDTO dto, Authentication actor) {
+    public void salvarTudoComCalculo(ComplexTrainingSaveDTO dto, Authentication actor, UUID key) {
         var scope = access.resolve(actor);
         var payments = dto.getPayments() == null ? List.<PlanoPagamentoDTO>of() : dto.getPayments();
         var trainings = dto.getTrainings() == null ? List.<TreinoDTO>of() : dto.getTrainings();
@@ -96,6 +100,12 @@ public class TreinoServiceImpl implements TreinoService {
         if (!payments.isEmpty()) access.requireWrite(scope, owner, CREATE_PAYMENT);
         if (!trainings.isEmpty()) access.requireWrite(scope, owner, CREATE_RECORD);
         lockMember(owner);
+        if (!payments.isEmpty() && isPurchaseReplay(actor, key, dto)) return;
+        if (payments.isEmpty() && dto.getExpectedPackId() != null
+                && planoRepo.findFirstByNoSocioOrderByIdDesc(owner)
+                        .filter(pack -> dto.getExpectedPackId().equals(pack.getId())).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "O pack activo mudou. Actualize o saldo.");
+        }
 
         PlanoPagamento affected = null;
         if (!payments.isEmpty()) affected = createPayment(payments.getFirst(), owner);
@@ -131,13 +141,20 @@ public class TreinoServiceImpl implements TreinoService {
         canonical.setDataPack(payment.getDataPack());
         canonical.setAssinatura(payment.getAssinatura());
         canonical.setEmailSocio(treinoRepo.verifiedMemberEmail(owner).orElse(null));
-        String key = owner + "\n" + payment.getDataPack() + "\n" + price.getId();
-        String fingerprint = HexFormat.of().formatHex(digest(key));
-        if (planoRepo.existsByNoSocioAndDataPackAndPackNameIgnoreCase(owner, payment.getDataPack(), price.getNomePack())
-                || delegations.reserve(fingerprint) == 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Pagamento já registado.");
-        }
         return planoRepo.saveAndFlush(planoMapper.toPlanoPagamento(canonical));
+    }
+
+    private boolean isPurchaseReplay(Authentication actor, UUID key, ComplexTrainingSaveDTO dto) {
+        if (key == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chave de idempotência obrigatória.");
+        final String fingerprint;
+        try {
+            fingerprint = HexFormat.of().formatHex(digest(actor.getName() + "\n" + json.writeValueAsString(dto)));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            throw invalid();
+        }
+        if (delegations.reservePurchase(key, fingerprint) == 1) return false;
+        if (fingerprint.equals(delegations.purchaseFingerprint(key))) return true;
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Chave de idempotência já utilizada com outro pedido.");
     }
 
     private Treino record(TreinoDTO entry) {
@@ -157,7 +174,8 @@ public class TreinoServiceImpl implements TreinoService {
         }
         long used = treinoRepo.sumUsedLessons(pack.getId()) + entry.getAulasFeitas();
         boolean limited = "PACK".equalsIgnoreCase(pack.getTipoPack());
-        if (limited && used > pack.getAulasPack()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Saldo insuficiente.");
+        int acquired = PlanoPagamentoService.resolverAulasPack(pack);
+        if (limited && used > acquired) throw new ResponseStatusException(HttpStatus.CONFLICT, "Saldo insuficiente.");
         var t = treinoMapper.ToTreino(entry);
         t.setHora(hour);
         t.setNomeSocio(pack.getNomeSocio());
@@ -165,8 +183,8 @@ public class TreinoServiceImpl implements TreinoService {
         t.setPackName(pack.getPackName());
         t.setValor(pack.getValor());
         t.setPackValor(pack.getValor());
-        t.setAulasPack(pack.getAulasPack());
-        t.setSaldo(limited ? (int) (pack.getAulasPack() - used) : 999);
+        t.setAulasPack(acquired);
+        t.setSaldo(limited ? (int) (acquired - used) : 999);
         return treinoRepo.saveAndFlush(t);
     }
 

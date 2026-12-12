@@ -26,8 +26,9 @@ class LegacyTrainingReceiptTest {
     void paymentReadOmitsLegacyRecordsWithConflictingOwnership() {
         var packs = mock(PlanoPagamentoRepository.class);
         var mapper = mock(PlanoPagamentoMapper.class);
-        var service = new PlanoPagamentoService(packs, mapper, mock(PrecoPtRepository.class));
-        var pack = PlanoPagamento.builder().noSocio("fixture").aulasPack(4).build();
+        var records = mock(TreinoRepository.class);
+        var service = new PlanoPagamentoService(packs, mapper, records);
+        var pack = PlanoPagamento.builder().id(1L).noSocio("fixture").tipoPack("PACK").aulasPack(4).build();
         var dto = new PlanoPagamentoDTO();
         dto.setAulasPack(4);
         var own = new TreinoDTO();
@@ -37,7 +38,9 @@ class LegacyTrainingReceiptTest {
         dto.setRegistosTreino(List.of(own, inconsistent));
         when(packs.findFirstByNoSocioOrderByIdDesc("fixture")).thenReturn(Optional.of(pack));
         when(mapper.toPlanoPagamentoDTO(pack)).thenReturn(dto);
+        when(records.sumUsedLessons(1L)).thenReturn(3L);
         assertEquals(List.of(own), service.buscarPlanoAtivo("fixture").orElseThrow().getRegistosTreino());
+        assertEquals(new PlanoPagamentoDTO.SaldoAulas(4, 3, 1L, PlanoPagamentoDTO.EstadoPack.ATIVO), dto.getSaldoAulas());
     }
 
     @Test
@@ -51,7 +54,7 @@ class LegacyTrainingReceiptTest {
         var grants = mock(LegacyTrainingDelegationRepository.class);
         var prices = mock(PrecoPtRepository.class);
         var service = new TreinoServiceImpl(records, packs, mapper, mock(TreinoMapper.class), pdf, email,
-                access, grants, prices);
+                access, grants, prices, new com.fasterxml.jackson.databind.ObjectMapper());
         var actor = mock(Authentication.class);
         var scope = new LegacyTrainingAccess.Scope(false, null, UUID.randomUUID());
         var pack = PlanoPagamento.builder().id(1L).noSocio("fixture").nomeSocio("Fixture")

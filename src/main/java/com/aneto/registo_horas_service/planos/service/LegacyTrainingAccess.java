@@ -43,6 +43,13 @@ public class LegacyTrainingAccess {
         if (!resolve(actor).administrator()) throw denied();
     }
 
+    public UUID requireAdministrationIdentity(Authentication actor) {
+        requireAdministrator(actor);
+        var signed = (VerifiedUsername) actor.getDetails();
+        return accounts.activeMembership(actor.getName(), signed.value()).stream().findFirst()
+                .map(TreinoRepository.Membership::getPublicId).orElseThrow(LegacyTrainingAccess::denied);
+    }
+
     public List<String> delegatedMembers(Scope scope, Operation operation) {
         return scope.professionalId() == null ? List.of() : delegations.members(scope.professionalId(), operation.name());
     }

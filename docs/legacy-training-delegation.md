@@ -18,8 +18,23 @@ A V10 cria as tabelas de delegação e controlo de escrita sem povoamento autom�
 
 Um registo legado cujo número de sócio diverge do número no pack associado fica de fora da consulta e do comprovativo. O registo histórico permanece intacto.
 
-O backend valida preço, tipo e aulas do pack e calcula o saldo pela soma de aulas usadas dentro da transacção. Os lançamentos ao mesmo sócio são serializados por PostgreSQL. Repetir uma sessão no mesmo dia e hora ou o mesmo pack no mesmo dia devolve HTTP 409. Este último critério exige confirmação funcional se existirem compras legítimas repetidas do mesmo pack num dia. O comprovativo segue para o e-mail da conta activa inequívoca. O envio automático só é iniciado após o commit e com permissão de comprovativo.
+O backend valida preço, tipo e aulas do pack e calcula o saldo pela soma de aulas usadas. Os lançamentos ao mesmo sócio são serializados por PostgreSQL. A leitura devolve `saldoAulas` com aulas adquiridas, usadas, disponíveis e estado. Mantém-se a leitura sem pack com 404. Os totais inaplicáveis ou indeterminados são nulos. O comprovativo segue para o e-mail da conta activa inequívoca. O envio automático só é iniciado após o commit e com permissão de comprovativo.
 
-O painel do frontend ainda calcula o saldo visual pela quantidade de registos. Quando um registo antigo representa mais de uma aula, o valor mostrado pode divergir do saldo imposto pelo backend.
+## Compras e decisões comerciais
+
+A selecção existente usa o pack com o ID mais recente para cada sócio. O saldo dos packs anteriores não é transferido. A correcção mantém essa selecção e as regras existentes de utilização e validade. Uma compra pela API com nova chave pode activar um novo pack do mesmo tipo no mesmo dia. O formulário mantém a regra anterior de exposição das compras quando não há pack seleccionado. Antecipar explicitamente uma renovação pelo formulário, acumular aulas ou alterar validade exige aprovação comercial.
+
+A V11 guarda a chave e a impressão do pedido. A reserva, o pagamento, o consumo de aulas no mesmo pedido e o commit pertencem à mesma transacção. A repetição da chave com a mesma identidade e conteúdo devolve o mesmo resultado HTTP e evita novo comprovativo. Com conteúdo diferente devolve 409. Pedidos sem chave de compra devolvem 400. A compra deve seguir pelo frontend compatível aquando da futura activação.
+
+## Inventário e activação das delegações
+
+O serviço de autenticação versionado emite ADMIN, USER, ESTAGIARIO, ESPECIALISTA e GESTOR. O gateway lê os papéis assinados e o backend confirma o papel actual da conta. O frontend reconhece PERSONAL_TRAINER e GINASIO, mas estes dois papéis não constam do emissor em análise. ESPECIALISTA só pode desempenhar operações legadas de personal training quando existe uma delegação explícita para cada operação. Uma atribuição clínica não equivale a uma delegação financeira.
+
+Em ambiente isolado, o inventário contém apenas fixtures. Os números e as identidades de atribuições reais requerem um inventário de leitura autorizado. Para o preparar:
+
+1. Listar as delegações existentes em `GET /api/registros-treino/delegacoes`. A visão administrativa inclui IDs do profissional e do praticante, operação, revogação e elegibilidade actual. Uma linha activa com conta desactivada ou sócio ambíguo é inelegível.
+2. Conferir separadamente os vínculos por plano clínico com o registo operacional e os responsáveis. Uma associação com texto livre, conta obsoleta ou números de sócio repetidos é candidata a revisão manual. Preservar todos os vínculos históricos.
+3. Registar uma decisão por par e operação com `PUT /api/registros-treino/delegacoes/{profissional}/{praticante}/{operação}`, incluindo `active` e uma referência à evidência. A V11 guarda responsável, data, operação, estado e referência. A concessão de leitura não concede gravação, pagamentos ou reenvio.
+4. Antes de activar, comparar a lista confirmada com o inventário de profissionais em operação e ensaiar uma operação legítima por permissão necessária. A V10 é aditiva e pode ser aplicada antes da troca do backend. Provisionar as delegações validadas em ambiente controlado e aprovar a cobertura antes de activar as restrições de tráfego. Manter a versão anterior até concluir esta etapa.
 
 Ordem de integração proposta após nova aprovação: gateway seguido do backend. Antes de disponibilizar o percurso, conceder e validar as delegações de forma controlada. Para rollback, manter as tabelas aditivas e a verificação de Bearer. Não restaurar a confiança em cabeçalhos nem reabrir operações financeiras por papel genérico.
