@@ -61,17 +61,18 @@ class TrainingExecutionAuthorizationTest {
     }
 
     @Test
-    void legacyReadRequiresOwnershipFromCurrentDatabaseContentWithoutLocking() {
+    void legacyAliasRequiresEvidenceThatTheAccountPredatesThePlan() {
         var id = java.util.UUID.randomUUID();
-        plan.setNomeAluno("Nome de apresentação");
+        plan.setDataCreate("2026-01-02");
         when(plans.getByPlanoById(id)).thenReturn(plan);
-        var profile = com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder()
-                .studentName("Nome de apresentação").studentUsername("aluno").build();
-        when(storage.load(plan.getLink())).thenReturn(Optional.of(TrainingPlanResponse.builder()
-                .userProfile(profile).build()));
-        assertSame(plan, authorization.requirePlanAccess(id.toString(), verified("aluno")));
-        assertThrows(AccessDeniedException.class, () -> authorization.requirePlanAccess(id.toString(), verified("outro")));
-        verify(storage, never()).loadForExecution(anyString());
+        var actor = verified(java.util.UUID.randomUUID().toString());
+        actor.setDetails(new VerifiedUsername("aluno", java.time.LocalDate.of(2026, 1, 1)));
+        assertSame(plan, authorization.requirePlanAccess(id.toString(), actor));
+        actor.setDetails(new VerifiedUsername("aluno", java.time.LocalDate.of(2026, 1, 2)));
+        assertThrows(AccessDeniedException.class, () -> authorization.requirePlanAccess(id.toString(), actor));
+        actor.setDetails(new VerifiedUsername("aluno"));
+        assertThrows(AccessDeniedException.class, () -> authorization.requirePlanAccess(id.toString(), actor));
+        verifyNoInteractions(storage);
     }
 
     private UsernamePasswordAuthenticationToken verified(String account) {

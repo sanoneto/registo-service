@@ -37,7 +37,7 @@ class TrainingHistoryServiceTest {
     private final ExerciseCatalogMetadataRepository exercise = mock(ExerciseCatalogMetadataRepository.class);
     private final TrainingSessionObservationRepository entries = mock(TrainingSessionObservationRepository.class);
     private final TrainingHistoryService history = new TrainingHistoryService(
-            new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService()), plans, exercise, entries,
+            new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService()), exercise, entries,
             new ObjectMapper().findAndRegisterModules());
     private final PlanoResponseDTO plan = PlanoResponseDTO.builder().nomeAluno(OWNER).contaAssociada(true)
             .estadoPlano("ATIVO").estadoPedido("FINALIZADO").especialista(SPECIALIST).link("synthetic-content").build();

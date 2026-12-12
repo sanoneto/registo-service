@@ -4,7 +4,7 @@ import com.aneto.registo_horas_service.exception.GlobalExceptionHandler;
 import com.aneto.registo_horas_service.planos.service.*;
 import com.aneto.registo_horas_service.planos.service.Impl.PlanoDbStorage;
 import com.aneto.registo_horas_service.security.GatewayAuthFilter;
-import com.aneto.registo_horas_service.security.TrainingBearerIdentity;
+import com.aneto.registo_horas_service.security.TrainingBearerTestSupport;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
@@ -33,7 +33,7 @@ class ExerciseMetadataAdminHttpTest {
         principal.afterPropertiesSet();
         var mvc = standaloneSetup(new ExerciseMetadataAdminController(service, authorization))
                 .setControllerAdvice(new GlobalExceptionHandler())
-                .addFilters(new GatewayAuthFilter(new TrainingBearerIdentity(key)), principal).build();
+                .addFilters(new GatewayAuthFilter(TrainingBearerTestSupport.identity(key)), principal).build();
         var root = "/api/v1/planos/exercicios/admin";
         try {
             mvc.perform(get(root).header("X-User-Roles", "ROLE_ADMIN")).andExpect(status().isUnauthorized());
@@ -47,7 +47,7 @@ class ExerciseMetadataAdminHttpTest {
                             .contentType("application/json").content("{\"revision\":0,\"decision\":\"VERIFIED\",\"justification\":\"fixture\"}"))
                     .andExpect(status().isOk());
             verify(service).review(12L, 0L,
-                    com.aneto.registo_horas_service.planos.modelos.ExerciseCatalogMetadata.State.VERIFIED, "fixture", "fixture");
+                    com.aneto.registo_horas_service.planos.modelos.ExerciseCatalogMetadata.State.VERIFIED, "fixture", java.util.UUID.nameUUIDFromBytes("fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
             mvc.perform(get(root + "/schema").header("Authorization", bearer(key, "ADMIN")))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.optPhases.length()").value(5));
         } finally {

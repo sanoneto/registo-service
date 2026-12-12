@@ -64,15 +64,11 @@ public class TrainingExecutionAuthorization {
     }
 
     private boolean isOwner(PlanoResponseDTO plan, Authentication actor) {
-        if (!plan.isContaAssociada()) return false;
-        if (matchesActor(plan.getNomeAluno(), actor)) return true;
-        String link = plan.getLink();
-        return link != null && storage.load(link)
-                .filter(content -> ownsPlan(plan, content, actor)).isPresent();
+        return plan.isContaAssociada() && matchesPlanIdentity(plan.getNomeAluno(), plan, actor);
     }
 
     public boolean isAssignedSpecialist(PlanoResponseDTO plan, Authentication actor) {
-        return hasRole(actor, "ESPECIALISTA") && matchesActor(plan.getEspecialista(), actor);
+        return hasRole(actor, "ESPECIALISTA") && matchesPlanIdentity(plan.getEspecialista(), plan, actor);
     }
 
     public void requireSpecialist(Authentication actor) {
@@ -89,11 +85,18 @@ public class TrainingExecutionAuthorization {
         return ((VerifiedUsername) actor.getDetails()).value();
     }
 
-    public boolean ownsPlan(PlanoResponseDTO plan, String target) {
+    public java.time.LocalDate accountChangedOn(Authentication actor) {
+        requireIdentity(actor);
+        return ((VerifiedUsername) actor.getDetails()).accountChangedOn();
+    }
+
+    public boolean ownsPlan(PlanoResponseDTO plan, String target, Authentication actor) {
+        if (!plan.isContaAssociada() || target == null || target.isBlank()) return false;
         String owner = plan.getNomeAluno();
-        return plan.isContaAssociada() && (target.equals(owner) || (owner != null
-                && plans.resolveUserPublicIdByUsername(owner).filter(target::equals).isPresent())
-                || plans.resolveUserPublicIdByUsername(target).filter(id -> id.equals(owner)).isPresent());
+        if (stableId(owner)) {
+            return owner.equals(target) || plans.resolveUserPublicIdByUsername(target).filter(owner::equals).isPresent();
+        }
+        return matchesActor(target, actor) && matchesPlanIdentity(owner, plan, actor);
     }
 
     public AccessDeniedException inaccessiblePlan() {
@@ -155,25 +158,27 @@ public class TrainingExecutionAuthorization {
         if (identity == null || identity.isBlank()) return false;
         if (identity.equals(actor.getName())) return true;
         if (actor.getDetails() instanceof VerifiedUsername username && identity.equals(username.value())) return true;
-        return plans.resolveUserPublicIdByUsername(identity).filter(actor.getName()::equals).isPresent();
+        return false;
     }
 
     public boolean hasRole(Authentication actor, String role) {
         return actor.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
     }
 
-    private boolean ownsPlan(PlanoResponseDTO plan, TrainingPlanResponse content, Authentication actor) {
-        String owner = plan.getNomeAluno();
-        if (matchesActor(owner, actor)) return true;
+    private boolean matchesPlanIdentity(String identity, PlanoResponseDTO plan, Authentication actor) {
+        if (identity == null) return false;
+        if (identity.equals(actor.getName())) return true;
+        if (!matchesActor(identity, actor) || accountChangedOn(actor) == null || plan.getDataCreate() == null) return false;
+        // A date-only legacy record cannot establish which account held the alias on the same day.
+        try {
+            return java.time.LocalDate.parse(plan.getDataCreate()).isAfter(accountChangedOn(actor));
+        } catch (java.time.format.DateTimeParseException invalidDate) {
+            return false;
+        }
+    }
 
-        // An account recorded as the owner takes precedence over stale JSON or a legacy storage path.
-        if (owner != null && (owner.matches("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
-                || plans.resolveUserPublicIdByUsername(owner).isPresent())) return false;
-
-        // Older plans can use a display name in the relational record.
-        var profile = content.getUserProfile();
-        return profile != null && owner != null && owner.equals(profile.getStudentName())
-                && matchesActor(profile.getStudentUsername(), actor);
+    private boolean stableId(String identity) {
+        return identity != null && identity.matches("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}");
     }
 
     private TrainingPlanResponse requireCurrentContent(PlanoResponseDTO plan) {
