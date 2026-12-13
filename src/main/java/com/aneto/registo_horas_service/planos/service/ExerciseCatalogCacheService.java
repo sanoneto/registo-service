@@ -16,9 +16,11 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ExerciseCatalogCacheService {
 
+    public static final String CACHE_NAME = "allExercises:v2";
+
     private final ExerciseRepository repository;
 
-    @Cacheable(value = "allExercises")
+    @Cacheable(value = CACHE_NAME)
     public Map<String, CachedExercise> loadExerciseMap() {
         log.info("Carregando dicionário de exercícios da BD (cache miss)...");
         return repository.findAll().stream()
@@ -35,7 +37,7 @@ public class ExerciseCatalogCacheService {
                 ));
     }
 
-    @CacheEvict(value = "allExercises", allEntries = true)
+    @CacheEvict(value = CACHE_NAME, allEntries = true)
     public void evictAllExercisesCache(String exerciseName) {
         log.info("Cache de exercícios invalidado (alteração em: {})", exerciseName);
     }

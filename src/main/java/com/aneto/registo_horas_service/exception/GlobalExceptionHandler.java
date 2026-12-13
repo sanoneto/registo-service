@@ -3,6 +3,9 @@ package com.aneto.registo_horas_service.exception;
 import com.aneto.registo_horas_service.registoHoras.dto.response.ErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.RedisSystemException;
+import org.springframework.data.redis.serializer.SerializationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -44,6 +47,14 @@ public class GlobalExceptionHandler {
 
         return new ResponseEntity<>(body, HttpStatus.NOT_FOUND);
     }
+    @ExceptionHandler({ClassCastException.class, SerializationException.class,
+            RedisSystemException.class, RedisConnectionFailureException.class})
+    public ResponseEntity<ErrorResponse> handleInternalTypeOrCacheError(RuntimeException ex) {
+        log.error("Falha interna de tipo ou cache: {}", ex.getClass().getSimpleName());
+        return ResponseEntity.internalServerError()
+                .body(new ErrorResponse("Erro interno ao processar o pedido.", HttpStatus.INTERNAL_SERVER_ERROR.value()));
+    }
+
     // Captura erros de lógica de negócio (ex: "Limite do Pack atingido")
     // 2. Altera o handleRuntimeException para não usar o DTO ErrorResponse por enquanto
     @ExceptionHandler(RuntimeException.class)
