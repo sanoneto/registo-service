@@ -63,6 +63,11 @@ public record BodyAssessment(boolean confirmed, List<Reading> readings, boolean 
             Map.entry("trunkFat", 250),
             Map.entry("trunkPct", 100));
 
+    public static boolean validTarget(String code, double value) {
+        return code != null && MAX.containsKey(code) && Double.isFinite(value)
+                && value > 0 && value <= MAX.get(code) && (!code.equals("bodyFat") || value < 100);
+    }
+
     public void validate() {
         require(confirmed && readings != null && !readings.isEmpty() && readings.size() <= 20);
         LocalDate previous = null;

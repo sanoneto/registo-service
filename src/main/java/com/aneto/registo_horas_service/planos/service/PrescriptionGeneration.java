@@ -49,6 +49,7 @@ public class PrescriptionGeneration {
     private final ExerciseCatalogMetadataRepository metadata;
     private final ExerciseRepository exercises;
     private final EntityManager entityManager;
+    private final BodyTimeline timeline;
 
     private List<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session> checkedHistory(
             PlanoResponseDTO subject, Authentication actor, Instant now) {
@@ -219,7 +220,11 @@ public class PrescriptionGeneration {
                 .primaryObjective(request.getObjective()).summary(registry.require(context.protocolId()).label() + TrainingQuality.guidance(evaluation.context(), result))
                 .validationStatus("VALIDACAO_TECNICA").reviewRequiredForEdits(true)
                 .deterministicPrescription(result).plan(toClassic(result, ids, evaluation.context())).build();
-        if (body != null) response.setSummary(response.getSummary() + body.guidance());
+        if (body != null) {
+            var longitudinal = request.privateRecipient() ? "" : timeline.guidance(UUID.fromString(owner),actor,body,sessions,
+                    evaluation.context().recovery() == Recovery.REDUCED);
+            response.setSummary(response.getSummary() + body.guidance() + longitudinal);
+        }
         var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
         if (v1Only && !quality.gaps().isEmpty()) throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
         if (!quality.gaps().isEmpty()) response.setSummary(response.getSummary() + " · Cobertura incompleta: " + String.join(", ", quality.gaps()));

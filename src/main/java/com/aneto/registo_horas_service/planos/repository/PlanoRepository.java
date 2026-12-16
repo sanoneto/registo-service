@@ -20,6 +20,7 @@ import java.util.UUID;
 
 @Repository
 public interface PlanoRepository extends JpaRepository<Plano, UUID> {
+    List<Plano> findByNomeAlunoAndContaAssociadaTrueOrderByDataCreateDesc(String nomeAluno);
     interface AssignedPractitioner {
         UUID getPublicId();
         String getUsername();
