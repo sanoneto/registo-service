@@ -20,20 +20,24 @@ public class NutritionService {
     public record Food(int id,String name,int kcal,double protein,double carbs,double fats){}
     public record Portion(int id,double grams){}
     public record Meal(String time,String name,String description,List<Portion> portions){}
-    public record Draft(String strategy,String considerations,List<Meal> meals){}
+    public record Draft(String strategy,String considerations,List<Meal> meals,NutritionEngine.Rules rules){
+        public Draft(String strategy,String considerations,List<Meal> meals){this(strategy,considerations,meals,null);}
+    }
     public record Totals(int kcal,double protein,double carbs,double fats){}
     public record Result(Draft draft,List<Totals> meals,Totals daily,String source){}
     public enum Action { DRAFT, VALIDATED, PUBLISHED }
     public record Command(int expectedVersion,Action action,Draft draft,boolean checked){}
     public record Revision(int version,String status,Instant recordedAt,Result result){}
-    public record View(boolean edit,boolean accredited,List<Food> foods,List<Revision> revisions){}
+    public record View(boolean edit,boolean accredited,List<Food> foods,List<Revision> revisions,Map<Integer,String> groups){}
 
     private final NutritionRepository repository;
     private final TrainingExecutionAuthorization authorization;
     private final ObjectMapper json;
+    private final com.aneto.registo_horas_service.planos.service.Impl.PlanoDbStorage storage;
     private final List<Food> foods;
 
-    public NutritionService(NutritionRepository repository,TrainingExecutionAuthorization authorization,ObjectMapper json) throws IOException {
+    public NutritionService(NutritionRepository repository,TrainingExecutionAuthorization authorization,ObjectMapper json,com.aneto.registo_horas_service.planos.service.Impl.PlanoDbStorage storage) throws IOException {
+        this.storage=storage;
         this.repository=repository;
         this.authorization=authorization;
         this.json=json;
@@ -42,6 +46,7 @@ public class NutritionService {
         }
     }
 
+    List<Food> catalogue(){return foods;}
     private boolean editor(PlanoResponseDTO plan,Authentication actor){
         return authorization.isAssignedSpecialist(plan,actor);
     }
@@ -55,7 +60,15 @@ public class NutritionService {
                         && Objects.equals(r.getSubject(),plan.getNomeAluno()) && actor.getName().equals(plan.getNomeAluno())))
                 .map(r->new Revision(r.getVersion(),r.getStatus(),r.getRecordedAt(),decode(r))).toList();
         return new View(edit,edit && plan.isContaAssociada() && repository.accredited(UUID.fromString(actor.getName())),
-                foods,revisions);
+                foods,revisions,Map.copyOf(NutritionEngine.GROUPS));
+    }
+
+    @Transactional(readOnly=true)
+    public NutritionEngine.Proposal prepare(UUID id,Authentication actor,NutritionEngine.Input input){
+        var plan=authorization.requirePlanAccess(id.toString(),actor);
+        if(!editor(plan,actor))throw authorization.inaccessiblePlan();
+        var profile=storage.load(plan.getLink()).orElseThrow(NutritionService::invalid).getUserProfile();
+        return NutritionEngine.propose(profile,input,foods,this);
     }
 
     @Transactional
@@ -78,6 +91,12 @@ public class NutritionService {
                     ||!(cmd.action()==Action.VALIDATED?"DRAFT":"VALIDATED").equals(last.getStatus())) throw invalid();
             result=decode(last);
             if(!result.equals(calculate(result.draft(),true)))throw invalid();
+        }
+        if(result.draft().rules()!=null){
+            var rules=result.draft().rules();
+            var profile=storage.load(plan.getLink()).orElseThrow(NutritionService::invalid).getUserProfile();
+            var expected=NutritionEngine.propose(profile,rules.input(),foods,this).result().draft().rules();
+            if(!expected.equals(rules))throw invalid();
         }
         try {
             var row=new NutritionRevision(UUID.randomUUID(),id,cmd.expectedVersion()+1,author,
@@ -126,6 +145,7 @@ public class NutritionService {
                 tenth(totals.stream().mapToDouble(Totals::protein).sum()),
                 tenth(totals.stream().mapToDouble(Totals::carbs).sum()),
                 tenth(totals.stream().mapToDouble(Totals::fats).sum()));
+        NutritionEngine.validate(draft.rules(),daily,draft,complete);
         return new Result(draft,totals,daily,"USDA SR Legacy 2018");
     }
 }

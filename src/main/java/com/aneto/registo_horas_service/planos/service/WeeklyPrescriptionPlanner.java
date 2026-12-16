@@ -57,7 +57,7 @@ public class WeeklyPrescriptionPlanner {
         }
         Draft fallback = null;
         for (var choice : dayChoices) {
-            var draft = construct(choice, available, context, rule, catalogue, limits, 0, false);
+            var draft = construct(choice, available, context, rule, catalogue, limits, 0, false, false);
             if (draft.plan() == null) continue;
             if (fallback == null) fallback = draft;
             // Do not reserve a separate visit for one isolated movement if a spaced split covers more.
@@ -78,9 +78,9 @@ public class WeeklyPrescriptionPlanner {
         int score = Integer.MIN_VALUE;
         for (var days : choices) {
             if (best != null && days.size() < best.plan().sessions().size()) break;
-            for (int pass = 0; pass < days.size() * 2; pass++) {
+            for (int pass = 0; pass < days.size() * 3; pass++) {
                 var draft = construct(days, available, context, rule, catalogue, limits,
-                        pass % days.size(), pass >= days.size());
+                        pass % days.size(), pass >= days.size(), pass >= 2 * days.size());
                 if (draft.plan() == null) continue;
                 var week = draft.plan().sessions();
                 var totals = volume.calculate(week, catalogue);
@@ -118,21 +118,23 @@ public class WeeklyPrescriptionPlanner {
             if (sets > 0 && totals.get(m).workDays() >= 2) value += 5;
         }
         int shortest = 100;
+        int usage = 0;
         for (var day : week) {
             long demands = day.blocks().stream().filter(b -> b.purpose()==Purpose.WORK)
                     .flatMap(b -> b.items().stream())
                     .filter(i -> spinalDemand(catalogue.get(i.dose().exerciseId()))).count();
             value -= (int) Math.max(0, demands - 1) * 25;
             int share = duration.calculate(day,catalogue).totalSeconds()*100/(60*available.get(day.day()));
+            usage += Math.min(85,share);
             shortest = Math.min(shortest,share);
             if (day.blocks().stream().filter(b -> b.purpose()==Purpose.WORK).count() < 2) value -= 50;
         }
-        return value + Math.min(70,shortest)/3
+        return value + Math.min(85,shortest)/2 + usage/week.size()/2
                 + (int) selection.stream().filter(s -> context.preferredIds().contains(s.exerciseId())).count()*5;
     }
 
     private Draft construct(List<DayOfWeek> days, Map<DayOfWeek, Integer> available, Context context, Rule rule,
-                            Map<Long, Candidate> catalogue, Limits limits, int offset, boolean reserveVolume) {
+                            Map<Long, Candidate> catalogue, Limits limits, int offset, boolean reserveVolume, boolean timeAware) {
         var sessions = new ArrayList<Session>();
         days.forEach(day -> sessions.add(new Session(day, new ArrayList<>())));
         var selections = new ArrayList<Selection>();
@@ -148,6 +150,9 @@ public class WeeklyPrescriptionPlanner {
                 allocation.sort(Comparator.comparingInt(day -> day.blocks().stream()
                         .flatMap(block -> block.items().stream()).mapToInt(item -> item.dose().sets()).sum()));
             }
+            // Try a second allocation using actual time, including unilateral work and rests.
+            if (timeAware) allocation.sort(Comparator.comparingDouble(s ->
+                    (double) duration.calculate(s,catalogue).totalSeconds()/available.get(s.day())));
             for (var session : allocation) {
                 var muscleSets = new EnumMap<Muscle, Integer>(Muscle.class);
                 volume.calculate(sessions, catalogue).forEach((muscle, amounts) ->
@@ -168,6 +173,8 @@ public class WeeklyPrescriptionPlanner {
                                 || !dayPatterns.containsAll(candidate.metadata().patterns()))
                         .map(candidate -> ranker.rank(candidate, context, covered, muscleSets))
                         .sorted(Comparator.comparingInt((Ranked item) -> item.score()
+                                - (timeAware ? 120 * item.candidate().metadata().primaryMuscles().stream()
+                                    .mapToInt(m -> muscleSets.getOrDefault(m,0)).max().orElse(0) : 0)
                                 - (reserveVolume && spinalDemand(item.candidate()) ? 900 : 0)
                                 - (reserveVolume && selections.stream().anyMatch(s -> s.exerciseId()==item.candidate().id()) ? 350 : 0)).reversed().thenComparingLong(item -> item.candidate().id()))
                         .toList();

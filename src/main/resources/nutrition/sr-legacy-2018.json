@@ -182,5 +182,341 @@
     "protein": 22.1,
     "carbs": 0,
     "fats": 12.35
+  },
+  {
+    "id": 167703,
+    "name": "Queijo cottage com lactose reduzida",
+    "kcal": 74,
+    "protein": 12.4,
+    "carbs": 3.2,
+    "fats": 1
+  },
+  {
+    "id": 167755,
+    "name": "Framboesas",
+    "kcal": 52,
+    "protein": 1.2,
+    "carbs": 11.94,
+    "fats": 0.65
+  },
+  {
+    "id": 167762,
+    "name": "Morangos",
+    "kcal": 32,
+    "protein": 0.67,
+    "carbs": 7.68,
+    "fats": 0.3
+  },
+  {
+    "id": 167765,
+    "name": "Melancia",
+    "kcal": 30,
+    "protein": 0.61,
+    "carbs": 7.55,
+    "fats": 0.15
+  },
+  {
+    "id": 168153,
+    "name": "Kiwi verde",
+    "kcal": 61,
+    "protein": 1.14,
+    "carbs": 14.66,
+    "fats": 0.52
+  },
+  {
+    "id": 168250,
+    "name": "Lombinho de porco assado magro",
+    "kcal": 143,
+    "protein": 26.17,
+    "carbs": 0,
+    "fats": 3.51
+  },
+  {
+    "id": 168409,
+    "name": "Pepino com casca",
+    "kcal": 15,
+    "protein": 0.65,
+    "carbs": 3.63,
+    "fats": 0.11
+  },
+  {
+    "id": 168483,
+    "name": "Batata-doce assada sem pele",
+    "kcal": 90,
+    "protein": 2.01,
+    "carbs": 20.71,
+    "fats": 0.15
+  },
+  {
+    "id": 168593,
+    "name": "Sementes de girassol torradas com sal",
+    "kcal": 592,
+    "protein": 20.06,
+    "carbs": 22.89,
+    "fats": 51.3
+  },
+  {
+    "id": 168917,
+    "name": "Quinoa cozida",
+    "kcal": 120,
+    "protein": 4.4,
+    "carbs": 21.3,
+    "fats": 1.92
+  },
+  {
+    "id": 168928,
+    "name": "Massa cozida sem sal",
+    "kcal": 158,
+    "protein": 5.8,
+    "carbs": 30.86,
+    "fats": 0.93
+  },
+  {
+    "id": 169092,
+    "name": "Meloa",
+    "kcal": 34,
+    "protein": 0.84,
+    "carbs": 8.16,
+    "fats": 0.19
+  },
+  {
+    "id": 169124,
+    "name": "Ananás",
+    "kcal": 50,
+    "protein": 0.54,
+    "carbs": 13.12,
+    "fats": 0.12
+  },
+  {
+    "id": 169141,
+    "name": "Feijão-verde cozido sem sal",
+    "kcal": 35,
+    "protein": 1.89,
+    "carbs": 7.88,
+    "fats": 0.28
+  },
+  {
+    "id": 169249,
+    "name": "Alface verde",
+    "kcal": 15,
+    "protein": 1.36,
+    "carbs": 2.87,
+    "fats": 0.15
+  },
+  {
+    "id": 169291,
+    "name": "Curgete crua",
+    "kcal": 17,
+    "protein": 1.21,
+    "carbs": 3.11,
+    "fats": 0.32
+  },
+  {
+    "id": 169700,
+    "name": "Cuscuz cozido",
+    "kcal": 112,
+    "protein": 3.79,
+    "carbs": 23.22,
+    "fats": 0.16
+  },
+  {
+    "id": 169910,
+    "name": "Manga",
+    "kcal": 60,
+    "protein": 0.82,
+    "carbs": 14.98,
+    "fats": 0.38
+  },
+  {
+    "id": 169928,
+    "name": "Pêssego",
+    "kcal": 39,
+    "protein": 0.91,
+    "carbs": 9.54,
+    "fats": 0.25
+  },
+  {
+    "id": 169949,
+    "name": "Ameixa",
+    "kcal": 46,
+    "protein": 0.7,
+    "carbs": 11.42,
+    "fats": 0.28
+  },
+  {
+    "id": 169975,
+    "name": "Couve crua",
+    "kcal": 25,
+    "protein": 1.28,
+    "carbs": 5.8,
+    "fats": 0.1
+  },
+  {
+    "id": 170000,
+    "name": "Cebola crua",
+    "kcal": 40,
+    "protein": 1.1,
+    "carbs": 9.34,
+    "fats": 0.1
+  },
+  {
+    "id": 170108,
+    "name": "Pimento vermelho cru",
+    "kcal": 26,
+    "protein": 0.99,
+    "carbs": 6.03,
+    "fats": 0.3
+  },
+  {
+    "id": 170162,
+    "name": "Caju cru",
+    "kcal": 553,
+    "protein": 18.22,
+    "carbs": 30.19,
+    "fats": 43.85
+  },
+  {
+    "id": 170187,
+    "name": "Nozes",
+    "kcal": 654,
+    "protein": 15.23,
+    "carbs": 13.71,
+    "fats": 65.21
+  },
+  {
+    "id": 170285,
+    "name": "Cevada perlada cozida",
+    "kcal": 123,
+    "protein": 2.26,
+    "carbs": 28.22,
+    "fats": 0.44
+  },
+  {
+    "id": 170397,
+    "name": "Couve-flor cozida sem sal",
+    "kcal": 23,
+    "protein": 1.84,
+    "carbs": 4.11,
+    "fats": 0.45
+  },
+  {
+    "id": 170420,
+    "name": "Ervilhas cozidas sem sal",
+    "kcal": 84,
+    "protein": 5.36,
+    "carbs": 15.63,
+    "fats": 0.22
+  },
+  {
+    "id": 170554,
+    "name": "Sementes de chia secas",
+    "kcal": 486,
+    "protein": 16.54,
+    "carbs": 42.12,
+    "fats": 30.74
+  },
+  {
+    "id": 170686,
+    "name": "Trigo-sarraceno cozido",
+    "kcal": 92,
+    "protein": 3.38,
+    "carbs": 19.94,
+    "fats": 0.62
+  },
+  {
+    "id": 170886,
+    "name": "Iogurte natural magro",
+    "kcal": 63,
+    "protein": 5.25,
+    "carbs": 7.04,
+    "fats": 1.55
+  },
+  {
+    "id": 171269,
+    "name": "Leite magro",
+    "kcal": 34,
+    "protein": 3.37,
+    "carbs": 4.96,
+    "fats": 0.08
+  },
+  {
+    "id": 171705,
+    "name": "Abacate",
+    "kcal": 160,
+    "protein": 2,
+    "carbs": 8.53,
+    "fats": 14.66
+  },
+  {
+    "id": 171711,
+    "name": "Mirtilos",
+    "kcal": 57,
+    "protein": 0.74,
+    "carbs": 14.49,
+    "fats": 0.33
+  },
+  {
+    "id": 171956,
+    "name": "Bacalhau fresco assado",
+    "kcal": 105,
+    "protein": 22.83,
+    "carbs": 0,
+    "fats": 0.86
+  },
+  {
+    "id": 172430,
+    "name": "Amendoim cru",
+    "kcal": 567,
+    "protein": 25.8,
+    "carbs": 16.13,
+    "fats": 49.24
+  },
+  {
+    "id": 172467,
+    "name": "Tempeh cozido",
+    "kcal": 195,
+    "protein": 19.91,
+    "carbs": 7.62,
+    "fats": 11.38
+  },
+  {
+    "id": 173709,
+    "name": "Atum ao natural escorrido",
+    "kcal": 86,
+    "protein": 19.44,
+    "carbs": 0,
+    "fats": 0.96
+  },
+  {
+    "id": 173735,
+    "name": "Feijão preto cozido sem sal",
+    "kcal": 132,
+    "protein": 8.86,
+    "carbs": 23.71,
+    "fats": 0.54
+  },
+  {
+    "id": 174683,
+    "name": "Uvas",
+    "kcal": 69,
+    "protein": 0.72,
+    "carbs": 18.1,
+    "fats": 0.16
+  },
+  {
+    "id": 175139,
+    "name": "Sardinha em óleo escorrida",
+    "kcal": 208,
+    "protein": 24.62,
+    "carbs": 0,
+    "fats": 11.45
+  },
+  {
+    "id": 175194,
+    "name": "Feijão vermelho cozido sem sal",
+    "kcal": 127,
+    "protein": 8.67,
+    "carbs": 22.8,
+    "fats": 0.5
   }
 ]
