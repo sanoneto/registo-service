@@ -3,7 +3,7 @@ package com.aneto.registo_horas_service.planos.service;
 import com.aneto.registo_horas_service.planos.dto.Prescription.*;
 import com.aneto.registo_horas_service.planos.dto.TrainingDay;
 import com.aneto.registo_horas_service.planos.dto.TrainingExercise;
-import com.aneto.registo_horas_service.planos.service.DevPrescriptionGeneration.*;
+import com.aneto.registo_horas_service.planos.service.PrescriptionGeneration.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.DayOfWeek;
@@ -20,12 +20,12 @@ class DevRevisionTest {
 
     @Test void changeScope() {
         var base = plan(1,12);
-        DevPrescriptionGeneration.validateChange(new Revision(Operation.EDIT,base,plan(1,13)));
-        DevPrescriptionGeneration.validateChange(new Revision(Operation.SUBSTITUTE,base,plan(2,12)));
-        DevPrescriptionGeneration.validateChange(new Revision(Operation.IMPORT,base,plan(3,14)));
-        assertThrows(ResponseStatusException.class, () -> DevPrescriptionGeneration.validateChange(
+        PrescriptionGeneration.validateChange(new Revision(Operation.EDIT,base,plan(1,13)));
+        PrescriptionGeneration.validateChange(new Revision(Operation.SUBSTITUTE,base,plan(2,12)));
+        PrescriptionGeneration.validateChange(new Revision(Operation.IMPORT,base,plan(3,14)));
+        assertThrows(ResponseStatusException.class, () -> PrescriptionGeneration.validateChange(
                 new Revision(Operation.EDIT,base,plan(2,12))));
-        assertThrows(ResponseStatusException.class, () -> DevPrescriptionGeneration.validateChange(
+        assertThrows(ResponseStatusException.class, () -> PrescriptionGeneration.validateChange(
                 new Revision(Operation.SUBSTITUTE,base,plan(1,13))));
     }
 

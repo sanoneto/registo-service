@@ -29,13 +29,13 @@ import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
-@Service
-@Profile("(dev | test) & !prod & !production")
-@ConditionalOnProperty(name = "training.prescription.persistence", havingValue = "true")
 @RequiredArgsConstructor
-public class DevPrescriptionGeneration {
+public class PrescriptionGeneration {
     @org.springframework.beans.factory.annotation.Value("${training.prescription.v1-only:false}")
     private boolean v1Only;
+
+    @org.springframework.beans.factory.annotation.Value("${training.prescription.commercial:false}")
+    private boolean commercial;
     private final TrainingExecutionAuthorization authorization;
     private final ClinicalEligibilityService clinical;
     private final TrainingHistoryService history;
@@ -50,37 +50,13 @@ public class DevPrescriptionGeneration {
     private final ExerciseRepository exercises;
     private final EntityManager entityManager;
 
-    @Transactional
-    public PlanoResponseDTO assignDemoReviewer(UUID planId, UUID reviewerId, Authentication actor) {
-        String administrator = authorization.requireIdentity(actor);
-        if (!authorization.hasRole(actor, "ADMIN")) throw authorization.inaccessiblePlan();
-
-        var current = authorization.loadPlan(planId, true);
-        if (!current.isContaAssociada() || !("phase71/demo/" + planId).equals(current.getLink())
-                || EstadoPedido.fromDescricao(current.getEstadoPedido()) != EstadoPedido.PENDENTE
-                || storage.load(current.getLink()).filter(plan -> plan.getDeterministicPrescription() != null
-                        && plan.getClinicalReview() == null).isEmpty()) {
-            throw authorization.inaccessiblePlan();
-        }
-        String reviewer = reviewerId.toString();
-        if (reviewer.equals(current.getEspecialista())) return current;
-        if (!"Sem Especialista".equals(current.getEspecialista())) throw authorization.inaccessiblePlan();
-
-        boolean eligible = !entityManager.createNativeQuery("""
-                SELECT 1 FROM auth.tb_users
-                WHERE public_id = :reviewer AND enabled AND CAST(role AS text) = 'ESPECIALISTA'
-                """).setParameter("reviewer", reviewerId).getResultList().isEmpty();
-        if (!eligible) throw authorization.inaccessiblePlan();
-
-        var update = com.aneto.registo_horas_service.planos.dto.request.PlanoRequestDTO.builder()
-                .nomeAluno(current.getNomeAluno()).objetivo(current.getObjetivo()).especialista(reviewer)
-                .estadoPlano(com.aneto.registo_horas_service.planos.enums.EstadoPlano.valueOf(current.getEstadoPlano()))
-                .estadoPedido(EstadoPedido.PENDENTE).link(current.getLink()).recommended(current.getRecommended())
-                .semanaCiclo(current.getSemanaCiclo()).deload(current.isDeload()).contaAssociada(true).build();
-        plans.updatePlano(planId.toString(), update);
-        org.slf4j.LoggerFactory.getLogger(DevPrescriptionGeneration.class)
-                .info("dev_plan_reviewer_assigned plan={} actor={} reviewer={}", planId, administrator, reviewer);
-        return plans.getByPlanoById(planId);
+    private List<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session> checkedHistory(
+            PlanoResponseDTO subject, Authentication actor, Instant now) {
+        var sessions = history.recentForPrescription(subject, actor, now);
+        if (commercial && sessions.stream().flatMap(session -> session.details().sets().stream())
+                .anyMatch(set -> !CommercialPrescriptionConfiguration.RELEASE_IDS.contains(set.observation().exerciseId())))
+            throw refused("V1_HISTORY_REQUIRES_REVIEW");
+        return sessions;
     }
 
     @Transactional
@@ -95,7 +71,7 @@ public class DevPrescriptionGeneration {
         var now = Instant.now();
         var subject = existing == null && !owner.equals(actor.getName())
                 ? plans.findAtivoAndConcluidoByUsername(owner).orElseThrow(authorization::inaccessiblePlan) : existing;
-        var screened = progression.screeningContext(context, now, history.recentForPrescription(subject, actor, now));
+        var screened = progression.screeningContext(context, now, checkedHistory(subject, actor, now));
         var issues = phasePolicy.preparationIssues(rule, screened.readiness());
         if (!issues.isEmpty()) throw refused("REVIEW_REQUIRED: " + String.join(", ", issues));
         if (orchestrator.currentCandidates(screened).size() < rule.sequence().size())
@@ -120,7 +96,7 @@ public class DevPrescriptionGeneration {
         var historyPlan = current == null && !owner.equals(actor.getName())
                 ? plans.findAtivoAndConcluidoByUsername(owner).orElseThrow(authorization::inaccessiblePlan)
                 : current;
-        var sessions = history.recentForPrescription(historyPlan, actor, now);
+        var sessions = checkedHistory(historyPlan, actor, now);
         var evaluation = progression.evaluateAuthorizedHistory(null, context, now, sessions);
         var generated = evaluation.preview().prescription();
         if (generated.plan() == null) throw refused(generated.status() + ": " + String.join(", ", generated.issues()));
@@ -162,6 +138,8 @@ public class DevPrescriptionGeneration {
 
     private PlanoResponseDTO authorizedPlan(String owner, String id, Authentication actor, boolean lock) {
         String actorId = authorization.requireIdentity(actor);
+        if (commercial && (!CommercialPrescriptionConfiguration.validSubject(actorId)
+                || !CommercialPrescriptionConfiguration.validSubject(owner))) throw authorization.inaccessiblePlan();
         if (!UUID.fromString(owner).toString().equals(owner)) throw authorization.inaccessiblePlan();
         if (id == null || id.isBlank()) {
             if (!owner.equals(actorId)) {
@@ -304,8 +282,10 @@ public class DevPrescriptionGeneration {
                 new OptPhasePolicy.Readiness(OptPhasePolicy.Screening.CLEARED, input.goal(),
                         Set.copyOf(input.professionallyObservedPreparation()), Capacity.INDEPENDENT, List.of()),
                 level, input.initialRecovery(), Set.copyOf(input.equipment()), Set.of(), List.copyOf(availability),
-                Set.of(), preferred == null ? Set.of() : Set.copyOf(preferred), Map.of(), Set.copyOf(power.keySet()), profile.getFrequencyPerWeek());
-        if (v1Only && !TrainingQuality.v1Profile(context)) throw refused("V1_PROFILE_UNAVAILABLE");
+                v1Only ? Set.copyOf(TrainingQuality.coveragePatterns()) : Set.of(),
+                preferred == null ? Set.of() : Set.copyOf(preferred), Map.of(), Set.copyOf(power.keySet()), profile.getFrequencyPerWeek());
+        if (v1Only && (!TrainingQuality.v1Profile(context) || profile.getCommercialGoal() != null
+                || "Casa".equalsIgnoreCase(profile.getTrainingLocation()))) throw refused("V1_PROFILE_UNAVAILABLE");
         return context;
     }
 

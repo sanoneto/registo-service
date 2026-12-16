@@ -55,10 +55,12 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     private final TrainingGenerationAsyncService trainingGenerationAsyncService;
 
     @org.springframework.beans.factory.annotation.Autowired
-    private Optional<com.aneto.registo_horas_service.planos.service.DevPrescriptionGeneration> devPrescription = Optional.empty();
+    private Optional<com.aneto.registo_horas_service.planos.service.PrescriptionGeneration> prescriptionGeneration = Optional.empty();
 
     @Value("${training.prescription.v1-only:false}")
     private boolean v1Only;
+    @Value("${training.prescription.commercial:false}")
+    private boolean commercial;
 
     // Só serve para formar o prefixo do "link" do plano. Com valor por omissão,
     // a configuração do S3 pode ser removida sem partir o arranque.
@@ -87,13 +89,13 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             return loaded.orElse(null);
         }
 
-        if (v1Only && devPrescription.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
+        if ((commercial || v1Only || request != null && request.getPrescriptionIntake() != null) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE");
-        profileValidation.validate(request, devPrescription.isPresent());
-        clinicalEligibility.requireAutomaticEligibility(request, devPrescription.isPresent());
+        profileValidation.validate(request, prescriptionGeneration.isPresent());
+        clinicalEligibility.requireAutomaticEligibility(request, prescriptionGeneration.isPresent());
 
-        if (devPrescription.isPresent()) {
-            return devPrescription.get().generate(request, username, key, planId, currentActor(), false);
+        if (prescriptionGeneration.isPresent()) {
+            return prescriptionGeneration.get().generate(request, username, key, planId, currentActor(), false);
         }
 
         // 2. Geração síncrona com IA
@@ -112,15 +114,15 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
 
     @Override
     public PlanoResponseDTO iniciarGeracaoAssincrona(UserProfileRequest request, String username, String planId, String specialist) {
-        if (v1Only && devPrescription.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
+        if ((commercial || v1Only || request != null && request.getPrescriptionIntake() != null) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE");
-        profileValidation.validate(request, devPrescription.isPresent());
-        clinicalEligibility.requireAutomaticEligibility(request, devPrescription.isPresent());
+        profileValidation.validate(request, prescriptionGeneration.isPresent());
+        clinicalEligibility.requireAutomaticEligibility(request, prescriptionGeneration.isPresent());
 
         String key = buscarChaveDoPlano(planId, username, request);
-        if (devPrescription.isPresent()) {
+        if (prescriptionGeneration.isPresent()) {
             var actor = currentActor();
-            var reservation = devPrescription.get().reserve(request, username, key, planId, actor);
+            var reservation = prescriptionGeneration.get().reserve(request, username, key, planId, actor);
             trainingGenerationAsyncService.gerarPrescricao(request, username, reservation.getId(),
                     reservation.getLink(), actor);
             return reservation;

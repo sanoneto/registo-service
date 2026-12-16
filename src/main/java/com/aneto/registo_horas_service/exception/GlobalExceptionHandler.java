@@ -156,6 +156,16 @@ public class GlobalExceptionHandler {
     }
 
 
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public org.springframework.http.ResponseEntity<Void> missingResource() {
+        return org.springframework.http.ResponseEntity.notFound().build();
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public org.springframework.http.ResponseEntity<Void> unsupportedMethod(org.springframework.web.HttpRequestMethodNotSupportedException ex) {
+        return org.springframework.http.ResponseEntity.status(ex.getStatusCode()).headers(ex.getHeaders()).build();
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleException(Exception e) {
         // ESTA LINHA É A MAIS IMPORTANTE AGORA:

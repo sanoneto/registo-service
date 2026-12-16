@@ -18,7 +18,7 @@ public final class EligibilityWireContract {
         var legacy = mapper.treeToValue(wire.required("legacy"), Proposal.class);
         var proposal = mapper.treeToValue(wire.required("proposal"), Proposal.class);
         var intake = mapper.treeToValue(wire.required("profile"), UserProfileRequest.class).getPrescriptionIntake();
-        var revision = mapper.treeToValue(wire.required("revision"), DevPrescriptionGeneration.Revision.class);
+        var revision = mapper.treeToValue(wire.required("revision"), PrescriptionGeneration.Revision.class);
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validation = factory.getValidator();
             assertTrue(validation.validate(proposal).isEmpty());
@@ -31,7 +31,7 @@ public final class EligibilityWireContract {
         assertFalse(ExerciseEligibilityFilter.allowed(9001,m,OptPhase.MUSCULAR_DEVELOPMENT,Level.LOW));
         assertTrue(ExerciseEligibilityFilter.allowed(9001,m,OptPhase.MUSCULAR_DEVELOPMENT,Level.HIGH));
         assertEquals(Map.of(190L,6L),intake.observedPowerRevisions());
-        assertEquals(DevPrescriptionGeneration.Operation.EDIT,revision.operation());
+        assertEquals(PrescriptionGeneration.Operation.EDIT,revision.operation());
         var before = revision.expected().sessions().getFirst().blocks().getFirst();
         var after = revision.proposed().sessions().getFirst().blocks().getFirst();
         assertEquals(120,before.restAfterRoundSeconds());
@@ -47,7 +47,7 @@ public final class EligibilityWireContract {
         assertEquals(intake.observedPowerRevisions().get(power.exerciseId()).longValue(),power.catalogRevision());
         assertTrue(power.lowLoadHighVelocityObserved());
         assertNull(power.percent1rm());
-        assertEquals(revision,mapper.readValue(mapper.writeValueAsBytes(revision),DevPrescriptionGeneration.Revision.class));
+        assertEquals(revision,mapper.readValue(mapper.writeValueAsBytes(revision),PrescriptionGeneration.Revision.class));
         assertEquals(proposal,mapper.readValue(mapper.writeValueAsBytes(proposal),Proposal.class));
         System.out.println("PASS: legacy, phase x level, specialist observation, strength and power, JSON round-trip");
     }

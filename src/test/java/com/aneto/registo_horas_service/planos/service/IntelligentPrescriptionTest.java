@@ -332,7 +332,7 @@ class IntelligentPrescriptionTest {
     void powerNeedsProfessionalAndCurrentRevision() {
         var auth = mock(TrainingExecutionAuthorization.class);
         var actor = mock(org.springframework.security.core.Authentication.class);
-        var svc = new DevPrescriptionGeneration(auth, mock(ClinicalEligibilityService.class), null,null,null,null,null,null,null,null,catalogue,null,null);
+        var svc = new PrescriptionGeneration(auth, mock(ClinicalEligibilityService.class), null,null,null,null,null,null,null,null,catalogue,null,null);
         var profile = com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder()
                 .protocol("nasm_potencia").frequencyPerWeek(1).exerciseHistory("advanced_2_5y")
                 .prescriptionIntake(new com.aneto.registo_horas_service.planos.dto.request.PrescriptionIntake(
