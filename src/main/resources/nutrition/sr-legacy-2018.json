@@ -1,0 +1,186 @@
+[
+  {
+    "id": 167776,
+    "name": "Pera Bartlett",
+    "kcal": 63,
+    "protein": 0.39,
+    "carbs": 15.01,
+    "fats": 0.16
+  },
+  {
+    "id": 168462,
+    "name": "Espinafres crus",
+    "kcal": 23,
+    "protein": 2.86,
+    "carbs": 3.63,
+    "fats": 0.39
+  },
+  {
+    "id": 168935,
+    "name": "Arroz branco cozido com sal",
+    "kcal": 130,
+    "protein": 2.69,
+    "carbs": 28.17,
+    "fats": 0.28
+  },
+  {
+    "id": 169097,
+    "name": "Laranja",
+    "kcal": 47,
+    "protein": 0.94,
+    "carbs": 11.75,
+    "fats": 0.12
+  },
+  {
+    "id": 169704,
+    "name": "Arroz integral cozido",
+    "kcal": 123,
+    "protein": 2.74,
+    "carbs": 25.58,
+    "fats": 0.97
+  },
+  {
+    "id": 169967,
+    "name": "Brócolos cozidos sem sal",
+    "kcal": 35,
+    "protein": 2.38,
+    "carbs": 7.18,
+    "fats": 0.41
+  },
+  {
+    "id": 170393,
+    "name": "Cenoura crua",
+    "kcal": 41,
+    "protein": 0.93,
+    "carbs": 9.58,
+    "fats": 0.24
+  },
+  {
+    "id": 170438,
+    "name": "Batata cozida sem pele",
+    "kcal": 87,
+    "protein": 1.87,
+    "carbs": 20.13,
+    "fats": 0.1
+  },
+  {
+    "id": 170457,
+    "name": "Tomate cru",
+    "kcal": 18,
+    "protein": 0.88,
+    "carbs": 3.89,
+    "fats": 0.2
+  },
+  {
+    "id": 170567,
+    "name": "Amêndoas",
+    "kcal": 579,
+    "protein": 21.15,
+    "carbs": 21.55,
+    "fats": 49.93
+  },
+  {
+    "id": 170872,
+    "name": "Leite com 1% de gordura",
+    "kcal": 42,
+    "protein": 3.37,
+    "carbs": 4.99,
+    "fats": 0.97
+  },
+  {
+    "id": 170894,
+    "name": "Iogurte grego natural magro",
+    "kcal": 59,
+    "protein": 10.19,
+    "carbs": 3.6,
+    "fats": 0.39
+  },
+  {
+    "id": 171413,
+    "name": "Azeite",
+    "kcal": 884,
+    "protein": 0,
+    "carbs": 0,
+    "fats": 100
+  },
+  {
+    "id": 171477,
+    "name": "Peito de frango assado sem pele",
+    "kcal": 165,
+    "protein": 31.02,
+    "carbs": 0,
+    "fats": 3.57
+  },
+  {
+    "id": 171688,
+    "name": "Maçã com casca",
+    "kcal": 52,
+    "protein": 0.26,
+    "carbs": 13.81,
+    "fats": 0.17
+  },
+  {
+    "id": 172421,
+    "name": "Lentilhas cozidas sem sal",
+    "kcal": 116,
+    "protein": 9.02,
+    "carbs": 20.13,
+    "fats": 0.38
+  },
+  {
+    "id": 172475,
+    "name": "Tofu firme com sulfato de cálcio",
+    "kcal": 144,
+    "protein": 17.27,
+    "carbs": 2.78,
+    "fats": 8.72
+  },
+  {
+    "id": 172688,
+    "name": "Pão integral de trigo",
+    "kcal": 252,
+    "protein": 12.45,
+    "carbs": 42.71,
+    "fats": 3.5
+  },
+  {
+    "id": 173424,
+    "name": "Ovo cozido",
+    "kcal": 155,
+    "protein": 12.58,
+    "carbs": 1.12,
+    "fats": 10.61
+  },
+  {
+    "id": 173757,
+    "name": "Grão-de-bico cozido sem sal",
+    "kcal": 164,
+    "protein": 8.86,
+    "carbs": 27.42,
+    "fats": 2.59
+  },
+  {
+    "id": 173904,
+    "name": "Flocos de aveia secos",
+    "kcal": 379,
+    "protein": 13.15,
+    "carbs": 67.7,
+    "fats": 6.52
+  },
+  {
+    "id": 173944,
+    "name": "Banana",
+    "kcal": 89,
+    "protein": 1.09,
+    "carbs": 22.84,
+    "fats": 0.33
+  },
+  {
+    "id": 175168,
+    "name": "Salmão do Atlântico assado",
+    "kcal": 206,
+    "protein": 22.1,
+    "carbs": 0,
+    "fats": 12.35
+  }
+]

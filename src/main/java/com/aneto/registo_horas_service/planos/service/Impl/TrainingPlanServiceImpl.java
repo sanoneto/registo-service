@@ -257,6 +257,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         }
         profile.setAlunoTempId(isBlank(student) ? UUID.randomUUID().toString() : null);
         String username = isBlank(student) ? reviewer : student;
+        if (plan.getDietPlan() != null) throw new IllegalArgumentException("Utilize o editor nutricional.");
         validateEditedPrescription(plan, profile, true, false, true);
         plan.setPrimaryDiagnosis(null);
         recordReview(plan, profile, reviewer);
@@ -302,6 +303,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             return;
         }
 
+        plan.setDietPlan(stored.getDietPlan());
         validateEditedPrescription(plan, profile, clinical, existing.isDeload(), reviewer != null);
         plan.setPrimaryDiagnosis(stored.getPrimaryDiagnosis());
         if (reviewer == null) plan.setSafetyDirectives(stored.getSafetyDirectives());

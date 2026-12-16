@@ -66,6 +66,8 @@ public class UserProfileRequest {
     @lombok.ToString.Exclude
     private BodyAssessment bodyAssessment;
     private Integer mealsPerDay;
+    @lombok.ToString.Exclude
+    private FoodPreferences foodPreferences;
 
     private String medicalReportText;
 
