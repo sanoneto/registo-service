@@ -153,7 +153,9 @@ public class TrainingExecutionService {
 
     @Transactional
     public void associateAccount(UUID id, String username, Authentication actor) {
-        authorization.requirePublisher(authorization.loadPlan(id, true), actor);
+        var source = authorization.loadPlan(id, true);
+        authorization.requirePublisher(source, actor);
+        if (source.isContaAssociada()) throw authorization.inaccessiblePlan();
         var requested = username == null ? "" : username.strip();
         String account;
         try {

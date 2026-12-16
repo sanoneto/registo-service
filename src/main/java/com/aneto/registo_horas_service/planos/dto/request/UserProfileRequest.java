@@ -19,6 +19,11 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class UserProfileRequest {
 
+    public enum RecipientMode { EXISTING, NEW_CLIENT, DRAFT }
+    private RecipientMode recipientMode;
+    public boolean privateRecipient() {
+        return recipientMode == RecipientMode.NEW_CLIENT || recipientMode == RecipientMode.DRAFT;
+    }
     private String studentUsername;
 
     @NotNull(message = "Tipo de corpo é obrigatório")

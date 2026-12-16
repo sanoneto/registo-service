@@ -37,11 +37,32 @@ public class TrainingExecutionAuthorization {
         return actor.getName();
     }
 
+    public static boolean privateDraft(PlanoResponseDTO plan) {
+        return plan != null && !plan.isContaAssociada() && plan.getAlunoTempId() != null
+                && plan.getAlunoTempId().startsWith("private:");
+    }
+
+    public void prepareRecipient(com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest profile,
+                                 Authentication actor) {
+        if (!profile.privateRecipient()) return;
+        requireSpecialist(actor);
+        if (profile.getStudentUsername() != null && !profile.getStudentUsername().isBlank())
+            throw inaccessiblePlan();
+        String name = java.util.Objects.toString(profile.getStudentName(), "").strip();
+        if (name.length() > 80 || name.chars().anyMatch(Character::isISOControl)
+                || (profile.getRecipientMode().name().equals("NEW_CLIENT") && name.isBlank()))
+            throw new IllegalArgumentException("Indique uma referência válida para o cliente.");
+        profile.setStudentName(name.isBlank() ? "Rascunho privado" : name);
+        profile.setStudentUsername(null);
+        profile.setAlunoTempId("private:" + UUID.randomUUID());
+    }
+
     // Only GET handlers may use historical bindings. All mutations retain requirePlanAccess.
     public PlanoResponseDTO requirePlanRead(String planId, Authentication actor) {
         String principal = requireIdentity(actor);
         UUID id = UUID.fromString(planId);
         var plan = loadPlan(id, false);
+        if (privateDraft(plan)) return requirePlanAccess(plan, actor);
         if (hasRole(actor, "ADMIN") || isAssignedSpecialist(plan, actor) || isOwner(plan, actor)
                 || plans.legacyRead(id, hasRole(actor, "ESPECIALISTA"), principal)) return plan;
         throw inaccessiblePlan();
@@ -55,6 +76,7 @@ public class TrainingExecutionAuthorization {
 
     public PlanoResponseDTO requirePlanAccess(PlanoResponseDTO plan, Authentication actor) {
         requireIdentity(actor);
+        if (privateDraft(plan) && !isAssignedSpecialist(plan, actor)) throw inaccessiblePlan();
         if (!hasRole(actor, "ADMIN") && !isAssignedSpecialist(plan, actor) && !isOwner(plan, actor)) {
             throw inaccessiblePlan();
         }
@@ -127,6 +149,7 @@ public class TrainingExecutionAuthorization {
     }
 
     private TrainingPlanResponse requireExecutableContent(PlanoResponseDTO plan, TrainingPlanResponse content) {
+        if (!plan.isContaAssociada()) throw inaccessiblePlan();
         requireCurrentCatalogue(content);
 
         String status = plan.getEstadoPedido();
@@ -146,6 +169,7 @@ public class TrainingExecutionAuthorization {
     }
 
     public void requirePublisher(PlanoResponseDTO plan, Authentication actor) {
+        if (privateDraft(plan) && !isAssignedSpecialist(plan, actor)) throw inaccessiblePlan();
         requireIdentity(actor);
         if (!hasRole(actor, "ADMIN")
                 && !isAssignedSpecialist(plan, actor)) {
@@ -154,6 +178,7 @@ public class TrainingExecutionAuthorization {
     }
 
     public void requirePublishable(PlanoResponseDTO plan) {
+        if (privateDraft(plan)) throw inaccessiblePlan();
         if (EstadoPedido.A_PROCESSAR.getDescricao().equals(plan.getEstadoPedido())
                 || EstadoPedido.ERRO.getDescricao().equals(plan.getEstadoPedido())) {
             throw new AccessDeniedException("A geração do plano ainda não terminou com sucesso.");

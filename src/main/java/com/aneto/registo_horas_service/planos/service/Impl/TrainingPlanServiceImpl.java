@@ -341,7 +341,14 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     public void associarPlanoAConta(String planId, String novoUsername) {
         if (isBlank(novoUsername)) throw new IllegalArgumentException("Indique a conta do praticante.");
         PlanoResponseDTO plano = planoService.lockPlanForUpdate(UUID.fromString(planId));
-        boolean reviewInvalidated = planoStorage.load(plano.getLink()).map(content -> {
+        if (plano.isContaAssociada()) throw new org.springframework.security.access.AccessDeniedException("Plano já associado.");
+        boolean privateDraft = com.aneto.registo_horas_service.planos.service.TrainingExecutionAuthorization.privateDraft(plano);
+        if (privateDraft) {
+            var stored = planoStorage.load(plano.getLink()).orElseThrow(EntityNotFoundException::new);
+            prescriptionGeneration.orElseThrow().validateAssociation(plano, stored, novoUsername, currentActor());
+            planoStorage.save(plano.getLink(), stored);
+        }
+        boolean reviewInvalidated = privateDraft || planoStorage.load(plano.getLink()).map(content -> {
             if (content.getUserProfile() == null) return false;
             boolean hadReview = content.getClinicalReview() != null;
             content.getUserProfile().setStudentUsername(novoUsername);
@@ -361,7 +368,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
                 .estadoPlano(EstadoPlano.valueOf(plano.getEstadoPlano()))
                 .estadoPedido(reviewInvalidated ? EstadoPedido.PENDENTE : EstadoPedido.fromDescricao(plano.getEstadoPedido()))
                 .link(plano.getLink())
-                .recommended(plano.getRecommended())
+                .recommended(privateDraft ? novoUsername : plano.getRecommended())
                 .semanaCiclo(plano.getSemanaCiclo())
                 .deload(plano.isDeload())
                 .contaAssociada(true)

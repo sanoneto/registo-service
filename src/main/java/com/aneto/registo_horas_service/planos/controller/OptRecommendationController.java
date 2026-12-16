@@ -41,6 +41,7 @@ public class OptRecommendationController {
     @PostMapping("/recommendation")
     public PrescriptionGeneration.Recommendation recommend(@RequestBody UserProfileRequest profile, Authentication actor) {
         String owner = authorization.requireIdentity(actor);
+        authorization.prepareRecipient(profile, actor);
         String requested = profile.getStudentUsername();
         if (requested != null && !requested.isBlank() && !authorization.matchesActor(requested, actor)) {
             if (!authorization.canManagePlans(actor)) throw authorization.inaccessiblePlan();

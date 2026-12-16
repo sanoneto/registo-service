@@ -78,7 +78,10 @@ public class TrainingController {
                 && request.getStudentUsername() != null
                 && !request.getStudentUsername().isBlank();
 
-        if (temAlunoComConta) {
+        if (request != null && request.privateRecipient()) {
+            if (planId != null && !planId.isBlank()) throw executionAuthorization.inaccessiblePlan();
+            executionAuthorization.prepareRecipient(request, auth);
+        } else if (temAlunoComConta) {
             username = request.getStudentUsername();
         } else if (request != null) {
             request.setStudentUsername(null);
@@ -182,7 +185,7 @@ public class TrainingController {
         executionAuthorization.requireIdentity(authentication);
         executionAuthorization.requireSpecialist(authentication);
         PlanoResponseDTO stored = executionAuthorization.loadPlan(UUID.fromString(planId), false);
-        if (!executionAuthorization.isAssignedSpecialist(stored, authentication)) {
+        if (TrainingExecutionAuthorization.privateDraft(stored) || !executionAuthorization.isAssignedSpecialist(stored, authentication)) {
             throw executionAuthorization.inaccessiblePlan();
         }
         trainingPlanService.publishReviewedPlan(plan, stored.getEspecialista(), planId);
@@ -193,9 +196,13 @@ public class TrainingController {
     @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA')")
     public ResponseEntity<?> associarConta(
             @PathVariable String planId,
-            @RequestParam String novoUsername) {
+            @RequestParam String novoUsername, @RequestParam(defaultValue = "false") boolean suitabilityConfirmed) {
 
         Authentication actor = SecurityContextHolder.getContext().getAuthentication();
+        var target = executionAuthorization.requirePlanAccess(planId, actor);
+        if (TrainingExecutionAuthorization.privateDraft(target) && (!suitabilityConfirmed ||
+                !UUID.fromString(novoUsername).toString().equals(novoUsername)))
+            throw new IllegalArgumentException("Confirme a identidade do praticante e a adequação da avaliação.");
         execution.associateAccount(UUID.fromString(planId), novoUsername, actor);
         return ResponseEntity.ok(Map.of("message", "Plano associado ao aluno com sucesso"));
     }

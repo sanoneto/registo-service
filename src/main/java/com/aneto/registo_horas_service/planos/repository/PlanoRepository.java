@@ -170,7 +170,7 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
 
     @Query("""
             SELECT p FROM Plano p
-            WHERE (:admin = true
+            WHERE ((:admin = true AND (p.alunoTempId IS NULL OR p.alunoTempId NOT LIKE 'private:%'))
                 OR (:specialist = true AND p.especialista = :principal)
                 OR (p.contaAssociada = true AND p.nomeAluno = :principal)
                 OR """ + " " + LEGACY_READ + """

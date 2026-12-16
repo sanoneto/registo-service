@@ -92,7 +92,7 @@ public class PrescriptionGeneration {
         if (input == null || input.goal() == null || request.getFrequencyPerWeek() == null)
             throw refused("INCOMPLETE_PRESCRIPTION_INTAKE");
         var now = Instant.now();
-        var sessions = creationHistory(owner, null, actor, now);
+        var sessions = request.privateRecipient() ? List.<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session>of() : creationHistory(owner, null, actor, now);
         boolean reduced = input.initialRecovery() == Recovery.REDUCED;
         var options = new ArrayList<PhaseOption>();
         for (var rule : registry.rules()) {
@@ -169,7 +169,7 @@ public class PrescriptionGeneration {
         if (!context.readiness().observedPreparation().containsAll(rule.preparation())) throw refused("REVIEW_REQUIRED");
         if (!rule.goals().contains(context.readiness().goal())) throw refused("GOAL_PROTOCOL_MISMATCH");
         var now = Instant.now();
-        var screened = progression.screeningContext(context, now, creationHistory(owner, existing, actor, now));
+        var screened = progression.screeningContext(context, now, request.privateRecipient() ? List.of() : creationHistory(owner, existing, actor, now));
         var issues = phasePolicy.preparationIssues(rule, screened.readiness());
         if (!issues.isEmpty()) throw refused("REVIEW_REQUIRED: " + String.join(", ", issues));
         if (orchestrator.currentCandidates(screened).size() < rule.sequence().size())
@@ -191,7 +191,7 @@ public class PrescriptionGeneration {
         }
         var context = intake(request, actor, current, owner);
         var now = Instant.now();
-        var sessions = creationHistory(owner, current, actor, now);
+        var sessions = request.privateRecipient() ? List.<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session>of() : creationHistory(owner, current, actor, now);
         var evaluation = progression.evaluateAuthorizedHistory(null, context, now, sessions);
         var generated = evaluation.preview().prescription();
         if (generated.plan() == null) throw refused(generated.status() + ": " + String.join(", ", generated.issues()));
@@ -208,7 +208,7 @@ public class PrescriptionGeneration {
         var result = new Result(checked.status(), checked.plan(), checked.sessionSeconds(), checked.sessionDuration(),
                 checked.muscleVolume(), generated.selection(), checked.issues());
 
-        request.setStudentUsername(owner);
+        request.setStudentUsername(request.privateRecipient() ? null : owner);
         var response = TrainingPlanResponse.builder().isExistingPlan(true).userProfile(request)
                 .primaryObjective(request.getObjective()).summary(registry.require(context.protocolId()).label() + TrainingQuality.guidance(evaluation.context(), result))
                 .validationStatus("VALIDACAO_TECNICA").reviewRequiredForEdits(true)
@@ -255,6 +255,8 @@ public class PrescriptionGeneration {
             return null;
         }
         var plan = authorization.loadPlan(UUID.fromString(id), lock);
+        if (TrainingExecutionAuthorization.privateDraft(plan) && actorId.equals(owner)
+                && authorization.isAssignedSpecialist(plan, actor)) return plan;
         if (!plan.isContaAssociada() || !owner.equals(plan.getNomeAluno())
                 || (!owner.equals(actorId) && !authorization.isAssignedSpecialist(plan, actor))) {
             throw authorization.inaccessiblePlan();
@@ -269,13 +271,13 @@ public class PrescriptionGeneration {
     public List<Option> options(UUID id, Authentication actor) {
         authorization.requireSpecialist(actor);
         var current = authorization.loadPlan(id, false);
-        if (!current.isContaAssociada() || !authorization.isAssignedSpecialist(current, actor))
+        if ((!current.isContaAssociada() && !TrainingExecutionAuthorization.privateDraft(current)) || !authorization.isAssignedSpecialist(current, actor))
             throw authorization.inaccessiblePlan();
         var stored = storage.load(current.getLink()).orElseThrow(authorization::inaccessiblePlan);
         if (stored.getDeterministicPrescription() == null) throw authorization.inaccessiblePlan();
         var now = Instant.now();
         var evaluation = progression.evaluateAuthorizedHistory(null, intake(stored.getUserProfile(), actor, current), now,
-                history.recentForPrescription(current, actor, now));
+                TrainingExecutionAuthorization.privateDraft(current) ? List.of() : history.recentForPrescription(current, actor, now));
         if (evaluation.preview().prescription().plan() == null) throw refused("PRESCRIPTION_UNAVAILABLE");
         return orchestrator.currentCandidates(evaluation.context()).values().stream()
                 .map(row -> new Option(row.id(), row.revision(), row.name())).sorted(Comparator.comparingLong(Option::id)).toList();
@@ -288,7 +290,7 @@ public class PrescriptionGeneration {
     public TrainingPlanResponse revise(UUID id, Revision change, Authentication actor) {
         authorization.requireSpecialist(actor);
         var current = authorization.loadPlan(id, true);
-        if (!current.isContaAssociada() || !authorization.isAssignedSpecialist(current, actor)
+        if ((!current.isContaAssociada() && !TrainingExecutionAuthorization.privateDraft(current)) || !authorization.isAssignedSpecialist(current, actor)
                 || !Set.of(EstadoPedido.PENDENTE, EstadoPedido.FINALIZADO)
                     .contains(EstadoPedido.fromDescricao(current.getEstadoPedido()))) throw authorization.inaccessiblePlan();
         var stored = storage.load(current.getLink()).orElseThrow(authorization::inaccessiblePlan);
@@ -300,7 +302,7 @@ public class PrescriptionGeneration {
         var profile = stored.getUserProfile();
         var now = Instant.now();
         var evaluation = progression.evaluateAuthorizedHistory(null, intake(profile, actor, current), now,
-                history.recentForPrescription(current, actor, now));
+                TrainingExecutionAuthorization.privateDraft(current) ? List.of() : history.recentForPrescription(current, actor, now));
         if (evaluation.preview().prescription().plan() == null) throw refused("PRESCRIPTION_UNAVAILABLE");
         var ids = next.sessions().stream().flatMap(s -> s.blocks().stream()).flatMap(b -> b.items().stream())
                 .map(i -> i.dose().exerciseId()).distinct().sorted().toList();
@@ -322,6 +324,34 @@ public class PrescriptionGeneration {
         storage.save(current.getLink(), stored);
         plans.markReviewedRevisionPending(id);
         return stored;
+    }
+
+    @Transactional
+    public void validateAssociation(PlanoResponseDTO source, TrainingPlanResponse stored, String owner, Authentication actor) {
+        authorization.requireSpecialist(actor);
+        if (!TrainingExecutionAuthorization.privateDraft(source) || !authorization.isAssignedSpecialist(source, actor)
+                || !EstadoPedido.PENDENTE.name().equals(source.getEstadoPedido())
+                || stored.getDeterministicPrescription() == null || stored.getUserProfile() == null
+                || !stored.getUserProfile().privateRecipient()
+                || !Objects.equals(source.getAlunoTempId(), stored.getUserProfile().getAlunoTempId())
+                || !plans.canPrescribeFor(owner, authorization.requireIdentity(actor))) throw authorization.inaccessiblePlan();
+        var profile = stored.getUserProfile().toBuilder().studentName(null).studentUsername(owner)
+                .recipientMode(UserProfileRequest.RecipientMode.EXISTING).alunoTempId(null).build();
+        var now = Instant.now();
+        var context = progression.screeningContext(intake(profile, actor, null, owner), now,
+                creationHistory(owner, null, actor, now));
+        var proposed = stored.getDeterministicPrescription().plan();
+        proposed.sessions().stream().flatMap(s -> s.blocks().stream()).flatMap(b -> b.items().stream())
+                .map(i -> i.dose().exerciseId()).distinct().sorted().forEach(key ->
+                    entityManager.refresh(metadata.findById(key).orElseThrow(() -> refused("UNKNOWN_EXERCISE")),
+                            LockModeType.PESSIMISTIC_READ));
+        var result = orchestrator.validateManual(context, proposed);
+        if (result.plan() == null || (v1Only && !TrainingQuality.assess(result,
+                orchestrator.currentCandidates(context)).gaps().isEmpty())) throw refused("PRESCRIPTION_UNAVAILABLE");
+        stored.setUserProfile(profile);
+        stored.setClinicalReview(null);
+        stored.setReviewRequiredForEdits(true);
+        stored.setValidationStatus("VALIDACAO_TECNICA");
     }
 
     static void validateChange(Revision change) {
@@ -356,17 +386,26 @@ public class PrescriptionGeneration {
         clinical.requireAutomaticEligibility(profile, true);
         var input = profile.getPrescriptionIntake();
         if (input == null || input.goal() == null || input.availability() == null || input.equipment() == null
-                || input.professionallyObservedPreparation() == null || profile.getAlunoTempId() != null
+                || input.professionallyObservedPreparation() == null || (profile.getAlunoTempId() != null && !profile.privateRecipient())
                 || input.availability().size() < profile.getFrequencyPerWeek()) {
             throw refused("INCOMPLETE_PRESCRIPTION_INTAKE");
         }
+        if (profile.privateRecipient()) {
+            authorization.requireSpecialist(actor);
+            if (profile.getStudentUsername() != null || profile.getAlunoTempId() == null
+                    || !profile.getAlunoTempId().startsWith("private:")
+                    || (owner != null && !owner.equals(authorization.requireIdentity(actor)))
+                    || (existing != null && (!TrainingExecutionAuthorization.privateDraft(existing)
+                        || !existing.getAlunoTempId().equals(profile.getAlunoTempId())
+                        || !authorization.isAssignedSpecialist(existing, actor)))) throw authorization.inaccessiblePlan();
+        } else if (TrainingExecutionAuthorization.privateDraft(existing)) throw authorization.inaccessiblePlan();
         var assessment = input.initialAssessment();
         if (assessment != null) {
             authorization.requireSpecialist(actor);
             String professional = authorization.requireIdentity(actor);
             // owner is supplied by the authorised reservation/generation path only.
             // Edits use the persisted intake, never an updated questionnaire.
-            if (owner != null && (owner.equals(professional) || (existing != null && !processing(existing))
+            if (!profile.privateRecipient() && owner != null && (owner.equals(professional) || (existing != null && !processing(existing))
                     || !plans.initialAssessmentAvailable(owner, professional)))
                 throw refused("INITIAL_ASSESSMENT_NOT_APPLICABLE");
             if (owner == null && (existing == null || !authorization.isAssignedSpecialist(existing, actor)))
@@ -450,6 +489,8 @@ public class PrescriptionGeneration {
     }
 
     private static UserProfileRequest creationProfile(UserProfileRequest request) {
+        if (request.privateRecipient()) return UserProfileRequest.builder().objective(request.getObjective())
+                .studentName(request.getStudentName()).alunoTempId(request.getAlunoTempId()).build();
         return UserProfileRequest.builder().objective(request.getObjective()).build();
     }
 
