@@ -7,7 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 final class PrescriptionSessionContract {
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    static void check(TrainingDay day, String previous, String payload) {
+    static JsonNode check(TrainingDay day, String previous, String payload) {
         try {
             var old = JSON.readTree(previous);
             var next = JSON.readTree(payload);
@@ -28,7 +28,7 @@ final class PrescriptionSessionContract {
             }
             if (delta == 0 && !next.has("active")) {
                 require(!old.has("active"));
-                return;
+                return null;
             }
             JsonNode entries = (delta == 1 ? completed.get(past.size()) : next.path("active")).path("entries");
             require(entries.isArray());
@@ -43,12 +43,22 @@ final class PrescriptionSessionContract {
                     if (result.isMissingNode()) continue;
                     require("skipped".equals(result.path("status").textValue())
                             || ("recorded".equals(result.path("status").textValue())
-                            && result.path("reps").isInt() && result.path("reps").intValue() >= 0
-                            && result.path("load").isTextual()
+                            && result.path("reps").isInt() && result.path("reps").intValue() >= 0 && result.path("reps").intValue() <= 200
+                            && result.path("load").isTextual() && result.path("load").textValue().length() <= 16
                             && result.path("load").textValue().matches("([0-9]+([.,][0-9]+)?)?")));
                 }
             }
+            for (var entry : entries) {
+                var result = entry.path("result");
+                String load = result.path("load").asText("");
+                if ("recorded".equals(result.path("status").asText()) && !load.isEmpty())
+                    require(new java.math.BigDecimal(load.replace(',', '.')).compareTo(java.math.BigDecimal.valueOf(1500)) <= 0);
+            }
             require(entries.size() == index);
+            if (delta != 1) return null;
+            // A partial closure remains resumable and must not count as a second exposure.
+            for (var entry : entries) if (!entry.has("result")) return null;
+            return entries;
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalArgumentException("Histórico inválido.");
         }

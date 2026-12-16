@@ -1,5 +1,6 @@
 package com.aneto.registo_horas_service.registoHoras.controller;
 
+import com.aneto.registo_horas_service.registoHoras.HoursScope;
 import com.aneto.registo_horas_service.registoHoras.dto.request.RegisterRequest;
 import com.aneto.registo_horas_service.registoHoras.dto.response.MonthlySummary;
 import com.aneto.registo_horas_service.registoHoras.dto.response.PageResponse;
@@ -31,20 +32,19 @@ public class RegistroHorasController {
     private final RegistosHorasService registroHorasService;
 
     // Header injetado pelo API Gateway para identificar o utilizador de forma segura
-    private static final String X_USER_ID = "X-User-Id";
 
     @Operation(summary = "Submete um novo registro de horas")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Registro criado com sucesso"),
             @ApiResponse(responseCode = "401", description = "Não autorizado")
     })
-    @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA','USER') or (hasRole('ESTAGIARIO') and #username == authentication.name)")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA','USER') or (hasRole('ESTAGIARIO') and #account.name == authentication.name)")
     @PostMapping
     public ResponseEntity<RegisterResponse> submeterHoras(
             @Valid @RequestBody RegisterRequest request,
-            @RequestHeader(X_USER_ID) String username) {
+            java.security.Principal account) {
 
-        RegisterResponse response = registroHorasService.submeterHoras(request, username);
+        RegisterResponse response = registroHorasService.submeterHoras(request, account.getName());
         return new ResponseEntity<>(response, HttpStatus.CREATED);
     }
 
@@ -52,8 +52,8 @@ public class RegistroHorasController {
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO','USER')")
     @GetMapping
     public ResponseEntity<List<RegisterResponse>> buscarMeusRegistros(
-            @RequestHeader(X_USER_ID) String username) {
-        List<RegisterResponse> registros = registroHorasService.buscarRegistrosPorUsuario(username);
+            java.security.Principal account) {
+        List<RegisterResponse> registros = registroHorasService.buscarRegistrosPorUsuario(account.getName());
         return ResponseEntity.ok(registros);
     }
 
@@ -61,7 +61,9 @@ public class RegistroHorasController {
     @GetMapping("/{uuid}")
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA','USER') or (hasRole('ESTAGIARIO'))")
     public ResponseEntity<RegisterResponse> getRegisterById(@PathVariable UUID uuid) {
-        return registroHorasService.findAllRegisteredHours().stream()
+        var scope = HoursScope.current();
+        return (scope.admin() ? registroHorasService.findAllRegisteredHours()
+                : registroHorasService.buscarRegistrosPorUsuario(scope.id())).stream()
                 .filter(r -> r.publicId().equals(uuid))
                 .findFirst()
                 .map(ResponseEntity::ok)
@@ -85,13 +87,13 @@ public class RegistroHorasController {
     }
 
     @Operation(summary = "Atualiza um registro existente")
-    @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA','USER') or (hasRole('ESTAGIARIO') and #username == authentication.name)")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA','USER') or (hasRole('ESTAGIARIO') and #account.name == authentication.name)")
     @PutMapping("/{publicId}")
     public ResponseEntity<RegisterResponse> updateRegister(
             @PathVariable UUID publicId,
             @Valid @RequestBody RegisterRequest request,
-            @RequestHeader(X_USER_ID) String username) throws Exception {
-        RegisterResponse response = registroHorasService.atualizarRegistro(publicId, request, username);
+            java.security.Principal account) throws Exception {
+        RegisterResponse response = registroHorasService.atualizarRegistro(publicId, request, account.getName());
         return ResponseEntity.ok(response);
     }
 
@@ -107,10 +109,10 @@ public class RegistroHorasController {
     @GetMapping("/total_user")
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
     public ResponseEntity<Map<String, Object>> getTotalHoras(
-            @RequestHeader(X_USER_ID) String username) {
-        double total = registroHorasService.getTotalHorasPorUsuarioProjrct(username, null);
+            java.security.Principal account) {
+        double total = registroHorasService.getTotalHorasPorUsuarioProjrct(account.getName(), null);
         Map<String, Object> body = Map.of(
-                "user", username,
+                "user", account.getName(),
                 "totalHoursDecimal", total
         );
         return ResponseEntity.ok(body);
@@ -122,7 +124,7 @@ public class RegistroHorasController {
     public ResponseEntity<Double> getTotalHorasPorUser(
             @RequestParam(defaultValue = "all") String username,
             @RequestParam(defaultValue = "all") String projectName) {
-        double total = registroHorasService.getTotalHorasPorUsuarioProjrct(username, projectName);
+        double total = registroHorasService.getTotalHorasPorUsuarioProjrct(HoursScope.current().filter(username), projectName);
         return ResponseEntity.ok(total);
     }
 
@@ -130,8 +132,8 @@ public class RegistroHorasController {
     @GetMapping("/monthly-summary")
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
     public ResponseEntity<List<MonthlySummary>> findMonthlySummary(
-            @RequestHeader(X_USER_ID) String username) {
-        List<MonthlySummary> total = registroHorasService.findMonthlySummary(username);
+            java.security.Principal account) {
+        List<MonthlySummary> total = registroHorasService.findMonthlySummary(account.getName());
         return ResponseEntity.ok(total);
     }
 
@@ -163,7 +165,7 @@ public class RegistroHorasController {
         Sort.Direction sortDirection = direction.equalsIgnoreCase("ASC") ? Sort.Direction.ASC : Sort.Direction.DESC;
         Pageable pageable = PageRequest.of(page, size, Sort.by(sortDirection, sortBy));
 
-        PageResponse<RegisterResponse> response = registroHorasService.findAllRegisteredHoursUserProjectName(name, projectName, pageable);
+        PageResponse<RegisterResponse> response = registroHorasService.findAllRegisteredHoursUserProjectName(HoursScope.current().filter(name), projectName, pageable);
         return ResponseEntity.ok(response);
     }
 

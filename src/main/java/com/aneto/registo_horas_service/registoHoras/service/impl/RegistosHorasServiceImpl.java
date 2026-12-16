@@ -2,6 +2,7 @@
 package com.aneto.registo_horas_service.registoHoras.service.impl;
 
 
+import com.aneto.registo_horas_service.registoHoras.HoursScope;
 import com.aneto.registo_horas_service.registoHoras.dto.request.RegisterRequest;
 import com.aneto.registo_horas_service.registoHoras.dto.response.MonthlySummary;
 import com.aneto.registo_horas_service.registoHoras.dto.response.PageResponse;
@@ -98,10 +99,13 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public RegisterResponse atualizarRegistro(UUID publicId, RegisterRequest request, String username) throws Exception {
         RegistosHoras existing = registroHorasRepository.findByPublicId(publicId)
                 .orElseThrow(() -> new RuntimeException("Registro não encontrado."));
 
+        if (!HoursScope.current().permits(existing.getUserName()))
+            throw new org.springframework.security.access.AccessDeniedException("Sem acesso ao registo");
         String dadosAnteriores = objectMapper.writeValueAsString(existing);
 
         // Atualiza campos
@@ -138,7 +142,7 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
 
     @Override
     public double getTotalHorasPorUsuarioProjrct(String username, String project_name) {
-        Optional<Double> total = registroHorasRepository.findSumHorasTrabalhadasByProjectName(project_name);
+        Optional<Double> total = registroHorasRepository.findSumHorasTrabalhadasByProjectName(username, project_name);
         return total.orElse(0.0);
 
     }

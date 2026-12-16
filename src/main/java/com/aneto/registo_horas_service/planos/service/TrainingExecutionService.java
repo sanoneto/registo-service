@@ -14,7 +14,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
+import com.aneto.registo_horas_service.planos.dto.TrainingHistory;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -26,21 +31,58 @@ public class TrainingExecutionService {
     private final TrainingPlanService trainingPlans;
     private final TrainingExecutionAuthorization authorization;
     private final WorkoutSessionRepository sessions;
+    private final TrainingHistoryService history;
 
     @Transactional
     public boolean saveSession(Authentication actor, UUID planId, String day, int revision, String payload) {
         String principal = authorization.requireIdentity(actor);
         TrainingPlanResponse plan = authorization.requireExecution(authorization.loadPlan(planId, true), actor);
-        if (days(plan).noneMatch(item -> day.equals(item.getDay()))) {
+        var prescribed = days(plan).filter(item -> day.equals(item.getDay())).findFirst();
+        if (prescribed.isEmpty()) {
             throw new IllegalArgumentException("O dia indicado não pertence ao plano.");
         }
+        JsonNode completed = null;
         if (plan.getDeterministicPrescription() != null) {
             var old = sessions.findSnapshot(principal, planId, day);
             if (old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::revision).orElse(0) != revision) return false;
-            PrescriptionSessionContract.check(days(plan).filter(d -> day.equals(d.getDay())).findFirst().orElseThrow(),
+            completed = PrescriptionSessionContract.check(prescribed.orElseThrow(),
                     old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::history).orElse("{\"completed\":[]}"), payload);
         }
-        return sessions.save(principal, planId, day, revision, payload);
+        if (!sessions.save(principal, planId, day, revision, payload)) return false;
+        if (completed != null) {
+            recordCompletion(actor, planId, plan, prescribed.orElseThrow(), completed);
+        }
+        return true;
+    }
+
+    private void recordCompletion(Authentication actor, UUID planId, TrainingPlanResponse plan,
+                                  TrainingDay day, JsonNode completed) {
+        var revisions = new java.util.HashMap<Long, Long>();
+        for (var session : plan.getDeterministicPrescription().plan().sessions())
+            for (var block : session.blocks())
+                for (var item : block.items())
+                    revisions.put(item.dose().exerciseId(), item.dose().catalogRevision());
+
+        var sets = new ArrayList<TrainingHistory.SetInput>();
+        int index = 0;
+        for (var exercise : day.getExercises()) {
+            Long id = exercise.getExerciseId();
+            if (id == null || !revisions.containsKey(id))
+                throw new IllegalArgumentException("Exercicio sem revisao na prescricao.");
+            for (int set = 1; set <= Integer.parseInt(exercise.getSets()); set++) {
+                var result = completed.get(index++).path("result");
+                boolean done = "recorded".equals(result.path("status").asText());
+                String load = result.path("load").asText("");
+                BigDecimal kg = done && !load.isEmpty() ? new BigDecimal(load.replace(',', '.')) : null;
+                sets.add(new TrainingHistory.SetInput(id, revisions.get(id), set, kg,
+                        done ? result.path("reps").intValue() : null, null, null, null,
+                        null, null, null, done, null));
+            }
+        }
+        // Server confirmation time. No inferred per-set timestamps, effort or clinical observations.
+        var submission = new TrainingHistory.Submission(history.planVersion(planId, actor),
+                day.getDay(), Instant.now(), sets, null);
+        history.record(planId, UUID.randomUUID(), submission, actor);
     }
 
     @Transactional

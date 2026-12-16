@@ -63,7 +63,7 @@ class TrainingExecutionHttpIntegrationTest {
         new SecureRandom().nextBytes(random);
         secret = java.util.HexFormat.of().formatHex(random);
         var authorization = new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService());
-        var execution = new TrainingExecutionService(plans, training, authorization, sessions);
+        var execution = new TrainingExecutionService(plans, training, authorization, sessions, mock(com.aneto.registo_horas_service.planos.service.TrainingHistoryService.class));
         var controller = new TrainingController(training, plans, mock(GuideProgressRepository.class), sessions,
                 execution, authorization);
         var principalFilter = new org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter();

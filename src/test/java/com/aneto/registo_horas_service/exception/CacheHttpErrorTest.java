@@ -14,7 +14,7 @@ class CacheHttpErrorTest {
     void internalCacheAndTypeFailuresAreSanitizedButClientErrorsRemainBadRequests() throws Exception {
         var mvc = standaloneSetup(new Stub()).setControllerAdvice(new GlobalExceptionHandler()).build();
 
-        for (String endpoint : new String[]{"/type", "/cache"}) {
+        for (String endpoint : new String[]{"/type", "/cache", "/db"}) {
             mvc.perform(get(endpoint))
                     .andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.message").value("Erro interno ao processar o pedido."));
@@ -33,6 +33,9 @@ class CacheHttpErrorTest {
         void badCacheEntry() {
             throw new SerializationException("Internal cache information");
         }
+
+        @GetMapping("/db")
+        void databaseError() { throw new org.springframework.dao.InvalidDataAccessResourceUsageException("private SQL"); }
 
         @GetMapping("/input")
         void invalidInput() {

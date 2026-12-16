@@ -39,7 +39,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(UsuarioNaoEncontradoException.class)
     public ResponseEntity<Object> handleUsuarioNaoEncontrado(UsuarioNaoEncontradoException ex) {
 
-        log.error("message -> UserNaoEncontrado: {}", ex.getMessage());
+        log.error("message -> UserNaoEncontrado: {}", ex.getClass().getSimpleName());
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("timestamp", LocalDateTime.now());
         body.put("error", "Usuário não encontrado");
@@ -47,7 +47,8 @@ public class GlobalExceptionHandler {
 
         return new ResponseEntity<>(body, HttpStatus.NOT_FOUND);
     }
-    @ExceptionHandler({ClassCastException.class, SerializationException.class,
+    @ExceptionHandler({org.springframework.dao.DataAccessException.class, jakarta.persistence.PersistenceException.class,
+            org.springframework.transaction.TransactionException.class, ClassCastException.class, SerializationException.class,
             RedisSystemException.class, RedisConnectionFailureException.class})
     public ResponseEntity<ErrorResponse> handleInternalTypeOrCacheError(RuntimeException ex) {
         log.error("Falha interna de tipo ou cache: {}", ex.getClass().getSimpleName());
@@ -57,9 +58,15 @@ public class GlobalExceptionHandler {
 
     // Captura erros de lógica de negócio (ex: "Limite do Pack atingido")
     // 2. Altera o handleRuntimeException para não usar o DTO ErrorResponse por enquanto
+    @ExceptionHandler({org.springframework.http.converter.HttpMessageNotReadableException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<Map<String, String>> invalidRequest(Exception ex) {
+        return ResponseEntity.badRequest().body(Map.of("message", "Formato do pedido invalido."));
+    }
+
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<Map<String, Object>> handleRuntimeException(RuntimeException e) {
-        log.error("Erro de lógica/negócio: {}", e.getMessage());
+        log.error("Erro de lógica/negócio: {}", e.getClass().getSimpleName());
 
         Map<String, Object> body = new HashMap<>();
         body.put("message", e.getMessage());
@@ -69,13 +76,12 @@ public class GlobalExceptionHandler {
     }
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotWritableException.class)
     public ResponseEntity<Map<String, Object>> handleJsonWritableException(org.springframework.http.converter.HttpMessageNotWritableException ex) {
-        log.error("ERRO FATAL DE SERIALIZAÇÃO JSON: {}", ex.getMessage());
+        log.error("ERRO FATAL DE SERIALIZAÇÃO JSON: {}", ex.getClass().getSimpleName());
 
         Map<String, Object> body = new HashMap<>();
         body.put("timestamp", LocalDateTime.now().toString());
         body.put("status", HttpStatus.INTERNAL_SERVER_ERROR.value());
         body.put("error", "Erro ao transformar resposta em JSON");
-        body.put("cause", "Provável lista imutável ou proxy do Hibernate");
 
         return new ResponseEntity<>(body, HttpStatus.INTERNAL_SERVER_ERROR);
     }
@@ -90,7 +96,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgumentException(IllegalArgumentException e) {
-        log.error("Argumento inválido: {}", e.getMessage());
+        log.error("Argumento inválido: {}", e.getClass().getSimpleName());
         ErrorResponse error = new ErrorResponse(
                 e.getMessage(),
                 HttpStatus.BAD_REQUEST.value()
@@ -136,7 +142,7 @@ public class GlobalExceptionHandler {
     // Captura erros de conectividade (Ex: Vault, base de dados externa)
     @ExceptionHandler(ResourceAccessException.class)
     public ResponseEntity<ErrorResponse> handleResourceAccessException(ResourceAccessException e) {
-        log.error("Erro de comunicação externa (SSL/Timeout): {}", e.getMessage());
+        log.error("Erro de comunicação externa (SSL/Timeout): {}", e.getClass().getSimpleName());
         ErrorResponse error = new ErrorResponse(
                 "O sistema não conseguiu comunicar com os serviços de segurança. Tente novamente.",
                 HttpStatus.SERVICE_UNAVAILABLE.value()
@@ -147,7 +153,7 @@ public class GlobalExceptionHandler {
     // Captura falha total de conexão de rede
     @ExceptionHandler(java.net.ConnectException.class)
     public ResponseEntity<ErrorResponse> handleConnectException(java.net.ConnectException e) {
-        log.error("Falha de conexão física/rede: {}", e.getMessage());
+        log.error("Falha de conexão física/rede: {}", e.getClass().getSimpleName());
         ErrorResponse error = new ErrorResponse(
                 "Servidor remoto indisponível. Verifique a sua ligação.",
                 HttpStatus.SERVICE_UNAVAILABLE.value()
@@ -168,13 +174,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleException(Exception e) {
-        // ESTA LINHA É A MAIS IMPORTANTE AGORA:
-        log.error("--- STACKTRACE DO ERRO REAL ---", e);
-
-        Map<String, Object> errorDetails = new HashMap<>();
-        errorDetails.put("message", "Erro ao processar JSON. Verifique o console.");
-        errorDetails.put("details", e.getMessage());
-
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorDetails);
+        log.error("Erro interno: {}", e.getClass().getSimpleName());
+        return ResponseEntity.internalServerError().body(Map.of("message", "Erro interno ao processar o pedido."));
     }
 }
