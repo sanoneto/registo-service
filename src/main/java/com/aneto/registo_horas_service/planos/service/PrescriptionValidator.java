@@ -28,6 +28,8 @@ public class PrescriptionValidator {
             issues.add("POLICY_VERSION_MISMATCH");
         }
         var available = availability(context);
+        if (context.requestedDays() > available.size() || plan.sessions().size() > context.requestedDays())
+            issues.add("REQUESTED_FREQUENCY_MISMATCH");
         var limits = policy.limits(context, rule);
         if (plan.sessions().size() > limits.systemicDays()) issues.add("WEEKLY_RECOVERY_LIMIT");
         var usedDays = EnumSet.noneOf(DayOfWeek.class);
@@ -35,6 +37,7 @@ public class PrescriptionValidator {
 
         for (var session : plan.sessions()) {
             if (!usedDays.add(session.day()) || !available.containsKey(session.day())) issues.add("SESSION_DAY_UNAVAILABLE");
+            boolean coreSeen = false;
             var workIds = new HashSet<Long>();
             for (var block : session.blocks()) {
                 for (var item : block.items()) {
@@ -48,11 +51,20 @@ public class PrescriptionValidator {
                         issues.add("EXERCISE_NOT_ELIGIBLE_OR_REVISION_CHANGED:" + dose.exerciseId());
                         continue;
                     }
+                    if (!ExerciseEligibilityFilter.roleAllowed(dose.exerciseId(), rule.phase(), dose.role()))
+                        issues.add("STRENGTH_ONLY_VARIANT");
                     boolean isometric = isIsometric(candidate);
                     if (isometric != (item.holdSeconds() > 0) || (isometric && item.holdSeconds() < 5)) {
                         issues.add("INVALID_ISOMETRIC_DURATION:" + dose.exerciseId());
                     }
-                    if (block.purpose() == Purpose.WORK) {
+                    if (block.purpose() == Purpose.CORE) {
+                        if (coreSeen || candidate.revision() != 1 || !TrainingQuality.core(candidate.id(), candidate.metadata())
+                                || !block.equals(TrainingQuality.accessory(candidate, context, rule))) issues.add("INVALID_CORE_DOSE");
+                        coreSeen = true;
+                    } else if (TrainingQuality.core(candidate.id(), candidate.metadata()) || !ExerciseEligibilityFilter.allowed(candidate.id(), candidate.metadata(), rule.phase(), context.experience())) {
+                        issues.add("INVALID_PHASE_OR_CORE_ROLE");
+                    } else if (block.purpose() == Purpose.WORK) {
+                        if (coreSeen) issues.add("CORE_BEFORE_PRIMARY_WORK");
                         if (!workIds.add(dose.exerciseId())) issues.add("DUPLICATE_WORK_EXERCISE_IN_SESSION");
                         patterns.addAll(candidate.metadata().patterns());
                         if (dose.percent1rm() != null && dose.percent1rm() > limits.maxPercent1rm()) issues.add("INTENSITY_ABOVE_POLICY");
@@ -84,21 +96,37 @@ public class PrescriptionValidator {
                         block.restBetweenExercisesSeconds(), block.restAfterRoundSeconds())).toList())).toList();
         if (optSessions.stream().anyMatch(session -> session.blocks().isEmpty())) issues.add("SESSION_WITHOUT_WORK_BLOCK");
         else issues.addAll(optPolicy.assess(new OptPhasePolicy.Assessment(context.protocolId(), context.readiness(),
-                context.equipment(), context.declaredConditions(), optSessions)).issues());
+                context.equipment(), context.declaredConditions(), optSessions, context.experience())).issues());
         return List.copyOf(issues);
     }
 
     List<String> volumeIssues(List<Session> sessions, Map<Long, Candidate> catalogue, Limits limits) {
         var issues = new ArrayList<String>();
         var muscleDays = new EnumMap<Muscle, Set<DayOfWeek>>(Muscle.class);
-        sessions.forEach(session -> session.blocks().stream().filter(block -> block.purpose() == Purpose.WORK)
+        sessions.forEach(session -> session.blocks().stream().filter(block -> block.purpose() == Purpose.WORK || block.purpose() == Purpose.CORE)
                 .flatMap(block -> block.items().stream()).forEach(item ->
                         catalogue.get(item.dose().exerciseId()).metadata().primaryMuscles().forEach(muscle ->
                                 muscleDays.computeIfAbsent(muscle, ignored -> EnumSet.noneOf(DayOfWeek.class)).add(session.day()))));
 
+        // A loaded press exposes the shoulder and elbow extensors in both directions.
+        var pressDays = new TreeSet<DayOfWeek>();
+        for (var session : sessions) for (var block : session.blocks()) {
+            if (block.purpose() != Purpose.WORK) continue;
+            for (var item : block.items()) {
+                var dose = item.dose();
+                if (dose.percent1rm() == null || dose.percent1rm() < 70 || dose.sets() < 2) continue;
+                var patterns = catalogue.get(dose.exerciseId()).metadata().patterns();
+                if (TrainingQuality.press(patterns))
+                    pressDays.add(session.day());
+            }
+        }
+        if (pressDays.size() > 1 && TrainingQuality.minimumGap(List.copyOf(pressDays)) < limits.minRecoveryDays())
+            issues.add("PRESS_RECOVERY_GAP_TOO_SHORT");
         volume.calculate(sessions, catalogue).forEach((muscle, metrics) -> {
             var work = metrics.byPurpose().getOrDefault(Purpose.WORK, new Counts(0, 0));
-            if (work.direct() > limits.directSets() || work.direct() + work.indirect() > limits.totalSets()) {
+            var core = metrics.byPurpose().getOrDefault(Purpose.CORE, new Counts(0, 0));
+            int direct = work.direct() + core.direct();
+            if (direct > limits.directSets() || direct + work.indirect() + core.indirect() > limits.totalSets()) {
                 issues.add("MUSCLE_VOLUME_EXCEEDED:" + muscle);
             }
             if (metrics.workDays() > limits.muscleDays()) issues.add("MUSCLE_FREQUENCY_EXCEEDED:" + muscle);

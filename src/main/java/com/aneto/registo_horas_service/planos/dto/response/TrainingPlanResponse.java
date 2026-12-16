@@ -42,6 +42,9 @@ public class TrainingPlanResponse implements Serializable {
     private String primaryObjective;
 
     private ClinicalReview clinicalReview;
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private com.aneto.registo_horas_service.planos.dto.Prescription.Result deterministicPrescription;
     private Boolean reviewRequiredForEdits;
 
     public record ClinicalReview(String reviewer, java.time.Instant reviewedAt, String policyVersion) {}

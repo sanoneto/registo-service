@@ -115,6 +115,41 @@ class TrainingReadinessMatrixTest {
         System.out.println("READINESS_MATRIX " + results.size());
     }
 
+    @Test
+    void fivePreparedProfilesDev() throws Exception {        var registry = new ProtocolRegistry();
+        var baselinePolicy = new PrescriptionPolicy("readiness-fixture", "25,20,20,15,10,5,5", 8, 12, 12, "3,4,2", "85,95,80");
+        var metadata = mock(ExerciseCatalogMetadataRepository.class);
+        var inventory = mock(ExerciseRepository.class);
+        var fixture = catalogueFixture();
+        when(metadata.findAllByStateOrderByExerciseId(ExerciseCatalogMetadata.State.VERIFIED)).thenReturn(fixture);
+        when(metadata.findAllById(any())).thenReturn(fixture);
+        when(inventory.findAllById(any())).thenReturn(fixture.stream().map(row ->
+                Exercises.builder().id(row.getExerciseId()).name("SYNTHETIC-" + row.getExerciseId()).build()).toList());
+        var opt = new OptPhasePolicy(registry, metadata);
+        var eligible = new ExerciseEligibilityFilter(metadata, inventory);
+        var duration = new SessionDurationCalculator();
+        var volume = new MuscleVolumeCalculator();
+        var ranker = new ExerciseRanker(baselinePolicy);
+        var validator = new PrescriptionValidator(opt, baselinePolicy, duration, volume);
+        var engine = new PrescriptionOrchestrator(registry, opt, eligible,
+                new WeeklyPrescriptionPlanner(ranker, duration, volume, validator, baselinePolicy), validator, duration, volume);
+
+        var examples = new java.util.LinkedHashMap<String,Object>();
+        for (var row : profiles(registry)) {
+            if (!row.profile().endsWith("-3")) continue;
+            var result = engine.generate(row.context());
+            assertNotNull(result.plan(), row.profile() + result.issues());
+            assertFalse(result.muscleVolume().isEmpty());
+            assertTrue(result.sessionSeconds().values().stream().allMatch(n -> n <= row.minutes()*60));
+            if (row.profile().equals("SYNTH-P1-3")) {
+                assertTrue(result.muscleVolume().containsKey(Muscle.QUADRICEPS));
+                for (var session : result.plan().sessions()) assertTrue(session.blocks().size() <= 4);
+            }
+            examples.put(row.profile(), Map.of("profile",row,"prescription",result));
+        }
+        assertEquals(5, examples.size());
+        JSON.writerWithDefaultPrettyPrinter().writeValue(new java.io.File("target/five-prepared-dev.json"),examples);
+    }
     private static List<Row> profiles(ProtocolRegistry registry) {
         var rows = new ArrayList<Row>();
         for (int phase = 0; phase < registry.rules().size(); phase++) {
@@ -158,7 +193,7 @@ class TrainingReadinessMatrixTest {
                 row.setRevision(1);
                 var restrictions = family == 0 ? Set.of(new Restriction("FIXTURE_KNEE_LIMITATION",
                         RestrictionAction.REQUIRE_PROFESSIONAL_REVIEW, "Synthetic only")) : Set.<Restriction>of();
-                row.setMetadata(new ExerciseMetadata(Set.of(main.get(family)), Set.of(secondary.get(family)),
+                row.setMetadata(new ExerciseMetadata(family == 0 ? Set.of(Muscle.QUADRICEPS, Muscle.GLUTEALS) : Set.of(main.get(family)), Set.of(secondary.get(family)),
                         Set.of(patterns.get(family)), Set.of(Plane.SAGITTAL),
                         variant == 1 ? Set.of(Equipment.DUMBBELL) : Set.of(), Set.of(), Level.LOW,
                         variant == 0 ? Level.LOW : Level.HIGH, Level.LOW, Level.LOW,

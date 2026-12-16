@@ -139,6 +139,11 @@ public class ExerciseMetadataService {
     }
 
     private void validateProposal(long id, ExerciseMetadata proposal, Set<Relation> relations) {
+        for (var extension : proposal.eligibilityExtensions()) {
+            if (extension.phase() == null || extension.level() == null || TrainingQuality.core(id, proposal)
+                    || !ExerciseEligibilityFilter.allowed(id, proposal, extension.phase(), extension.level()))
+                throw new IllegalArgumentException("Extensão incompatível com a variante ou o nível técnico.");
+        }
         if (!Collections.disjoint(proposal.primaryMuscles(), proposal.secondaryMuscles())) {
             throw new IllegalArgumentException("O mesmo músculo não deve constar como principal e secundário.");
         }

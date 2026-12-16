@@ -34,6 +34,12 @@ public class TrainingExecutionService {
         if (days(plan).noneMatch(item -> day.equals(item.getDay()))) {
             throw new IllegalArgumentException("O dia indicado não pertence ao plano.");
         }
+        if (plan.getDeterministicPrescription() != null) {
+            var old = sessions.findSnapshot(principal, planId, day);
+            if (old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::revision).orElse(0) != revision) return false;
+            PrescriptionSessionContract.check(days(plan).filter(d -> day.equals(d.getDay())).findFirst().orElseThrow(),
+                    old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::history).orElse("{\"completed\":[]}"), payload);
+        }
         return sessions.save(principal, planId, day, revision, payload);
     }
 

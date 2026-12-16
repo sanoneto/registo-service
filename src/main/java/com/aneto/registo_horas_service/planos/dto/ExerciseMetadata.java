@@ -23,8 +23,47 @@ public record ExerciseMetadata(
         @NotNull Set<@NotNull Level> experience,
         @NotNull Set<@NotNull Capacity> functionalCapacity,
         @NotNull @Size(max = 20) Set<@NotNull @Valid Restriction> restrictions,
-        @NotNull @Size(max = 20) Set<@NotBlank @Size(max = 300) String> references
+        @NotNull @Size(max = 20) Set<@NotBlank @Size(max = 300) String> references,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+        @Size(max = 15) Set<@NotNull @Valid PhaseLevel> eligibilityExtensions
 ) {
+    public record PhaseLevel(@NotNull OptPhase phase, @NotNull Level level) {}
+
+    public ExerciseMetadata {
+        eligibilityExtensions = eligibilityExtensions == null ? Set.of() : Set.copyOf(eligibilityExtensions);
+    }
+
+    // Existing callers and JSON records keep their original eligibility.
+    public ExerciseMetadata(Set<Muscle> primaryMuscles,
+                            Set<Muscle> secondaryMuscles,
+                            Set<Pattern> patterns,
+                            Set<Plane> planes,
+                            Set<Equipment> equipment,
+                            Set<Set<Equipment>> alternativeEquipment,
+                            Level difficulty,
+                            Level stabilityDemand,
+                            Level motorControlDemand,
+                            Level impact,
+                            Laterality laterality,
+                            Set<Contraction> contractions,
+                            Articulation articulation,
+                            Set<OptPhase> optPhases,
+                            Set<Goal> goals,
+                            Set<Level> experience,
+                            Set<Capacity> functionalCapacity,
+                            Set<Restriction> restrictions,
+                            Set<String> references) {
+        this(primaryMuscles, secondaryMuscles, patterns, planes, equipment, alternativeEquipment,
+                difficulty, stabilityDemand, motorControlDemand, impact, laterality, contractions, articulation,
+                optPhases, goals, experience, functionalCapacity, restrictions, references, Set.of());
+    }
+
+    public ExerciseMetadata withoutExtensions() {
+        return new ExerciseMetadata(primaryMuscles, secondaryMuscles, patterns, planes, equipment, alternativeEquipment,
+                difficulty, stabilityDemand, motorControlDemand, impact, laterality, contractions, articulation,
+                optPhases, goals, experience, functionalCapacity, restrictions, references);
+    }
+
     public enum Muscle {
         PECTORALS, LATISSIMUS_DORSI, TRAPEZIUS, RHOMBOIDS, DELTOIDS, ROTATOR_CUFF, BICEPS, TRICEPS, FOREARMS,
         ABDOMINALS, OBLIQUES, ERECTOR_SPINAE, GLUTEALS, QUADRICEPS, HAMSTRINGS, ADDUCTORS, HIP_FLEXORS, CALVES, TIBIALIS_ANTERIOR

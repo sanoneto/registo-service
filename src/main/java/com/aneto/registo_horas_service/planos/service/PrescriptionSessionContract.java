@@ -1,0 +1,60 @@
+package com.aneto.registo_horas_service.planos.service;
+
+import com.aneto.registo_horas_service.planos.dto.TrainingDay;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+final class PrescriptionSessionContract {
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    static void check(TrainingDay day, String previous, String payload) {
+        try {
+            var old = JSON.readTree(previous);
+            var next = JSON.readTree(payload);
+            var past = old.path("completed");
+            var completed = next.path("completed");
+            require(past.isArray() && completed.isArray());
+            int delta = completed.size() - past.size();
+            require(delta >= -1 && delta <= 1);
+            for (int i = 0; i < Math.min(past.size(), completed.size()); i++)
+                require(past.get(i).equals(completed.get(i)));
+            if (delta == 1) require(old.has("active") && !next.has("active")
+                    && old.path("active").equals(completed.get(past.size())));
+            if (delta == -1) {
+                require(!old.has("active") && next.path("active").equals(past.get(past.size() - 1)));
+                boolean partial = false;
+                for (var entry : next.path("active").path("entries")) partial |= !entry.has("result");
+                require(partial);
+            }
+            if (delta == 0 && !next.has("active")) {
+                require(!old.has("active"));
+                return;
+            }
+            JsonNode entries = (delta == 1 ? completed.get(past.size()) : next.path("active")).path("entries");
+            require(entries.isArray());
+            int index = 0;
+            for (var exercise : day.getExercises()) {
+                for (int n = 1; n <= Integer.parseInt(exercise.getSets()); n++) {
+                    var entry = entries.path(index++);
+                    require(exercise.getName().equals(entry.path("name").textValue())
+                            && entry.path("number").isInt() && entry.path("number").intValue() == n
+                            && exercise.getReps().equals(entry.path("targetReps").textValue()));
+                    var result = entry.path("result");
+                    if (result.isMissingNode()) continue;
+                    require("skipped".equals(result.path("status").textValue())
+                            || ("recorded".equals(result.path("status").textValue())
+                            && result.path("reps").isInt() && result.path("reps").intValue() >= 0
+                            && result.path("load").isTextual()
+                            && result.path("load").textValue().matches("([0-9]+([.,][0-9]+)?)?")));
+                }
+            }
+            require(entries.size() == index);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalArgumentException("Histórico inválido.");
+        }
+    }
+
+    private static void require(boolean valid) {
+        if (!valid) throw new IllegalArgumentException("A sessão não corresponde à prescrição ou ao histórico.");
+    }
+}

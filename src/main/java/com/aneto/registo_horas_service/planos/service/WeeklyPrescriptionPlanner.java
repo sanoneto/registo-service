@@ -26,9 +26,10 @@ public class WeeklyPrescriptionPlanner {
     Draft plan(Context context, Rule rule, Map<Long, Candidate> catalogue) {
         var limits = policy.limits(context, rule);
         var available = PrescriptionValidator.availability(context);
-        int requestedDays = Math.min(available.size(), Math.min(rule.weeklyFrequency().max(), limits.systemicDays()));
+        if (context.requestedDays() > available.size()) return insufficient("INSUFFICIENT_AVAILABLE_DAYS");
+        int requestedDays = Math.min(context.requestedDays(), Math.min(rule.weeklyFrequency().max(), limits.systemicDays()));
         if (requestedDays < rule.weeklyFrequency().min()) return insufficient("INSUFFICIENT_AVAILABLE_DAYS");
-        if (catalogue.size() < rule.sequence().size()) return insufficient("INSUFFICIENT_ELIGIBLE_EXERCISES");
+        if (catalogue.values().stream().filter(c -> !TrainingQuality.core(c.id(), c.metadata())).count() < rule.sequence().size()) return insufficient("INSUFFICIENT_ELIGIBLE_EXERCISES");
         if (rule.sequence().stream().anyMatch(dose -> dose.percent1rm() != null
                 && dose.percent1rm().min() > limits.maxPercent1rm())) return insufficient("PHASE_INTENSITY_INCOMPATIBLE_WITH_RECOVERY");
 
@@ -46,12 +47,20 @@ public class WeeklyPrescriptionPlanner {
             }
         }
         dayChoices.sort(Comparator.<List<DayOfWeek>>comparingInt(List::size).reversed()
+                .thenComparing(Comparator.comparingInt(TrainingQuality::minimumGap).reversed())
                 .thenComparing(Comparator.comparingInt((List<DayOfWeek> option) -> option.stream()
                         .mapToInt(available::get).sum()).reversed()));
+        Draft fallback = null;
         for (var choice : dayChoices) {
             var draft = construct(choice, available, context, rule, catalogue, limits);
-            if (draft.plan() != null) return draft;
+            if (draft.plan() == null) continue;
+            if (fallback == null) fallback = draft;
+            // Do not reserve a separate visit for one isolated movement if a spaced split covers more.
+            if (rule.phase() != OptPhase.MUSCULAR_DEVELOPMENT || draft.plan().sessions().stream()
+                    .allMatch(day -> day.blocks().stream().filter(b -> b.purpose() == Purpose.WORK).count() >= 2))
+                return draft;
         }
+        if (fallback != null) return fallback;
         return insufficient("INSUFFICIENT_ELIGIBLE_EXERCISES_OR_SESSION_BUDGET");
     }
 
@@ -64,13 +73,31 @@ public class WeeklyPrescriptionPlanner {
         boolean added;
         do {
             added = false;
-            for (var session : sessions) {
+            // Once the main patterns are represented, allocate additional work to lighter days first.
+            var allocation = new ArrayList<>(sessions);
+            if (context.readiness().goal() == Goal.HYPERTROPHY
+                    && covered.containsAll(TrainingQuality.coveragePatterns())) {
+                allocation.sort(Comparator.comparingInt(day -> day.blocks().stream()
+                        .flatMap(block -> block.items().stream()).mapToInt(item -> item.dose().sets()).sum()));
+            }
+            for (var session : allocation) {
                 var muscleSets = new EnumMap<Muscle, Integer>(Muscle.class);
                 volume.calculate(sessions, catalogue).forEach((muscle, amounts) ->
                         muscleSets.put(muscle, amounts.byPurpose().getOrDefault(Purpose.WORK, new Counts(0, 0)).direct()));
                 var used = new HashSet<Long>();
                 session.blocks().forEach(block -> block.items().forEach(item -> used.add(item.dose().exerciseId())));
-                var ranked = catalogue.values().stream().filter(candidate -> !used.contains(candidate.id()))
+                var dayPatterns = EnumSet.noneOf(Pattern.class);
+                used.forEach(id -> dayPatterns.addAll(catalogue.get(id).metadata().patterns()));
+                // Spread overlapping presses before allocating additional work for the same chain.
+                boolean splitPresses = rule.phase() == OptPhase.MUSCULAR_DEVELOPMENT
+                        && TrainingQuality.minimumGap(days) >= limits.minRecoveryDays()
+                        && TrainingQuality.press(dayPatterns);
+                var ranked = catalogue.values().stream()
+                        .filter(candidate -> !splitPresses || !TrainingQuality.press(candidate.metadata().patterns())).filter(candidate -> !used.contains(candidate.id()) && !TrainingQuality.core(candidate.id(), candidate.metadata()))
+                        .filter(candidate -> rule.phase() != OptPhase.MUSCULAR_DEVELOPMENT || used.stream()
+                                .map(catalogue::get).noneMatch(other -> redundant(candidate, other)))
+                        .filter(candidate -> rule.paired() || !"nasm_estabilizacao".equals(rule.id())
+                                || !dayPatterns.containsAll(candidate.metadata().patterns()))
                         .map(candidate -> ranker.rank(candidate, context, covered, muscleSets))
                         .sorted(Comparator.comparingInt(Ranked::score).reversed().thenComparingLong(item -> item.candidate().id()))
                         .toList();
@@ -88,8 +115,15 @@ public class WeeklyPrescriptionPlanner {
         if (sessions.stream().anyMatch(session -> session.blocks().isEmpty()) || !covered.containsAll(context.requiredPatterns())) {
             return insufficient("REQUIRED_COVERAGE_OR_MINIMUM_DOSE_UNAVAILABLE");
         }
+        TrainingQuality.addCore(context, rule, catalogue, sessions, selections, available, limits, duration, validator);
         var immutable = sessions.stream().map(session -> new Session(session.day(), List.copyOf(session.blocks()))).toList();
         return new Draft(new Plan(rule.version(), policy.version, immutable), List.copyOf(selections), List.of());
+    }
+
+    static boolean redundant(Candidate next, Candidate previous) {
+        var a = next.metadata();
+        var b = previous.metadata();
+        return a.patterns().equals(b.patterns()) && a.primaryMuscles().equals(b.primaryMuscles());
     }
 
     private List<Ranked> choose(List<Ranked> ranked, Context context, Rule rule, List<Session> sessions, Session session,
@@ -99,7 +133,7 @@ public class WeeklyPrescriptionPlanner {
         for (var first : ranked) {
             if (heavy && first.candidate().metadata().articulation() != Articulation.MULTI_JOINT) continue;
             if (!rule.paired()) {
-                if (tryBlock(List.of(first), rule, sessions, session, minutes, catalogue, limits)) return List.of(first);
+                if (tryBlock(context, List.of(first), rule, sessions, session, minutes, catalogue, limits)) return List.of(first);
                 continue;
             }
             for (var second : ranked) {
@@ -107,26 +141,35 @@ public class WeeklyPrescriptionPlanner {
                 var b = second.candidate();
                 if (a.id() == b.id() || !OptPhasePolicy.compatiblePatterns(rule, a.metadata().patterns(), b.metadata().patterns())
                         || Collections.disjoint(a.metadata().primaryMuscles(), b.metadata().primaryMuscles())) continue;
-                if (heavy && (!context.observedPowerVariants().contains(b.id()) || PrescriptionValidator.isIsometric(b))) continue;
+                if (heavy && (!ExerciseEligibilityFilter.roleAllowed(b.id(), rule.phase(), Role.POWER) || !context.observedPowerVariants().contains(b.id()) || PrescriptionValidator.isIsometric(b))) continue;
                 if (!heavy && b.metadata().stabilityDemand().ordinal() <= a.metadata().stabilityDemand().ordinal()) continue;
-                if (tryBlock(List.of(first, second), rule, sessions, session, minutes, catalogue, limits)) return List.of(first, second);
+                if (tryBlock(context, List.of(first, second), rule, sessions, session, minutes, catalogue, limits)) return List.of(first, second);
             }
         }
         return List.of();
     }
 
-    private boolean tryBlock(List<Ranked> choice, Rule rule, List<Session> week, Session session, int minutes,
+    private boolean tryBlock(Context context, List<Ranked> choice, Rule rule, List<Session> week, Session session, int minutes,
                              Map<Long, Candidate> catalogue, Limits limits) {
+        var profile = TrainingQuality.dose(context, rule, choice.getFirst().candidate(), limits);
+        if (append(profile, choice, rule, week, session, minutes, catalogue, limits)) return true;
+        var minimum = rule.sequence().getFirst();
+        var compact = new TrainingQuality.Target(minimum.sets().min(), minimum.reps().min(), 0, profile.rest());
+        return !profile.equals(compact) && append(compact, choice, rule, week, session, minutes, catalogue, limits);
+    }
+
+    private boolean append(TrainingQuality.Target profile, List<Ranked> choice, Rule rule, List<Session> week,
+                           Session session, int minutes, Map<Long, Candidate> catalogue, Limits limits) {
         var items = new ArrayList<Item>();
         for (int i = 0; i < choice.size(); i++) {
             var candidate = choice.get(i).candidate();
             var dose = rule.sequence().get(i);
             boolean power = dose.role() == Role.POWER;
             items.add(new Item(new OptPhasePolicy.ExerciseDose(candidate.id(), candidate.revision(), dose.role(),
-                    dose.sets().min(), dose.reps().min(), dose.tempo(), power ? null : dose.percent1rm().min(), power),
+                    profile.sets(), TrainingQuality.reps(dose, profile), dose.tempo(), power ? null : TrainingQuality.intensity(dose, profile), power),
                     PrescriptionValidator.isIsometric(candidate) ? 7 : 0));
         }
-        int rest = Math.max(rule.restAfterBlockSeconds().min(), Math.min(45, rule.restAfterBlockSeconds().max()));
+        int rest = profile.rest();
         session.blocks().add(new Block(Purpose.WORK, List.copyOf(items), 0, rest));
         if (duration.calculate(session, catalogue).totalSeconds() <= minutes * 60
                 && validator.volumeIssues(week, catalogue, limits).isEmpty()) return true;

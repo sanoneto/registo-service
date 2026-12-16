@@ -35,6 +35,10 @@ public class UserProfileRequest {
     private String exerciseHistory;
     private String pathology;
     private ClinicalScreening clinicalScreening;
+    private PrescriptionIntake prescriptionIntake;
+    private java.util.Set<Long> preferredExerciseIds;
+    public enum CommercialGoal { FAT_LOSS }
+    private CommercialGoal commercialGoal;
 
     @NotNull(message = "A frequência deve ser informada")
     @Min(1) @Max(7)

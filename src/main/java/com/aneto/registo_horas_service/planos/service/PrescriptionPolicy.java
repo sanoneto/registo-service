@@ -45,7 +45,7 @@ public class PrescriptionPolicy {
                 || intensities.get(2) > intensities.getFirst() || intensities.getFirst() > intensities.get(1)) {
             throw new IllegalArgumentException("Os limites de recuperação devem ser tão conservadores quanto os limites normais.");
         }
-        this.version = version + "/" + this.weights + "/" + generalWeeklySets + "-" + hypertrophyWeeklySets
+        this.version = version + "/quality-dev2/" + this.weights + "/" + generalWeeklySets + "-" + hypertrophyWeeklySets
                 + "-" + highIntensityWeeklySets + "/" + frequencies + "/" + intensities;
         this.generalWeeklySets = generalWeeklySets;
         this.hypertrophyWeeklySets = hypertrophyWeeklySets;
@@ -71,7 +71,7 @@ public class PrescriptionPolicy {
         boolean reduced = context.recovery() == Recovery.REDUCED;
         int direct = Math.max(1, target - reduction - (reduced ? 2 : 0));
         int frequency = reduced ? frequencies.get(2) : frequencies.getFirst();
-        return new Limits(direct, direct + 4, frequency, reduced ? frequencies.get(2) : frequencies.get(1), reduced || highIntensity ? 2 : 1,
+        return new Limits(direct, direct + 4, frequency, reduced ? frequencies.get(2) : frequencies.get(1), reduced && highIntensity ? 3 : 2,
                 reduced ? intensities.get(2) : context.experience() == Level.LOW ? intensities.getFirst() : intensities.get(1));
     }
 }

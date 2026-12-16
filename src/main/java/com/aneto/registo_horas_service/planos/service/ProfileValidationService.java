@@ -17,6 +17,10 @@ public class ProfileValidationService {
             "(?iu)^\\s*(?:[0-9]{1,3}(?:\\s*(?:min(?:uto(?:s)?)?\\.?))?|[0-9]{1,2}\\s*h(?:\\s*[0-9]{1,2}(?:\\s*(?:min(?:uto(?:s)?)?\\.?))?)?)\\s*$");
 
     public void validate(UserProfileRequest profile) {
+        validate(profile, false);
+    }
+
+    public void validate(UserProfileRequest profile, boolean deterministic) {
         if (profile == null) throw new IllegalArgumentException("Informe o perfil do praticante.");
         if (profile.getAge() == null || profile.getAge() < 1 || profile.getAge() > 120) {
             throw new IllegalArgumentException("Informe uma idade válida em anos.");
@@ -43,7 +47,9 @@ public class ProfileValidationService {
         if (profile.getMealsPerDay() != null && profile.getMealsPerDay() < 1) {
             throw new IllegalArgumentException("O número de refeições deve ser positivo.");
         }
-        profile.setProtocol(TrainingProtocol.fromId(profile.getProtocol()).getId());
+        if (!(deterministic && "nasm_resistencia_forca".equals(profile.getProtocol()))) {
+            profile.setProtocol(TrainingProtocol.fromId(profile.getProtocol()).getId());
+        }
     }
 
     private boolean isPositiveFinite(Double value) {

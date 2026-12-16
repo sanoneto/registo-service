@@ -42,7 +42,12 @@ public class OptPhasePolicy {
     public record Assessment(@NotBlank String protocolId, @NotNull @Valid Readiness readiness,
                              @NotNull Set<@NotNull Equipment> equipment,
                              @NotNull @Size(max = 30) Set<@NotBlank String> declaredConditions,
-                             @NotEmpty @Size(max = 7) List<@NotNull @Valid Session> sessions) {}
+                             @NotEmpty @Size(max = 7) List<@NotNull @Valid Session> sessions, Level experience) {
+        public Assessment(String protocolId, Readiness readiness, Set<Equipment> equipment,
+                          Set<String> declaredConditions, List<Session> sessions) {
+            this(protocolId, readiness, equipment, declaredConditions, sessions, null);
+        }
+    }
     public record Result(String version, OptPhase phase, boolean valid, List<String> issues) {}
 
     private final ProtocolRegistry registry;
@@ -114,6 +119,11 @@ public class OptPhasePolicy {
                 continue;
             }
             var data = item.getMetadata();
+            if (!ExerciseEligibilityFilter.roleAllowed(prescription.exerciseId(), rule.phase(), prescription.role()))
+                issues.add(location + "STRENGTH_ONLY_VARIANT");
+            if ((!data.eligibilityExtensions().isEmpty() || prescription.exerciseId() == 49 && rule.phase() == OptPhase.POWER)
+                    && !ExerciseEligibilityFilter.allowed(prescription.exerciseId(), data, rule.phase(), assessment.experience()))
+                issues.add(location + "PHASE_LEVEL_NOT_APPROVED");
             var eligibility = ExerciseMetadataService.evaluate(data, assessment.equipment(), assessment.declaredConditions());
             if (!eligibility.equipmentAvailable()) issues.add(location + "EQUIPMENT_UNAVAILABLE");
             if (!eligibility.matchedRestrictions().isEmpty()) issues.add(location + "CONDITIONAL_RESTRICTION");

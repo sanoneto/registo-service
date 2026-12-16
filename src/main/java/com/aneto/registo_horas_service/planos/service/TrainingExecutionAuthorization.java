@@ -23,6 +23,9 @@ public class TrainingExecutionAuthorization {
     private final PlanoDbStorage storage;
     private final ClinicalEligibilityService clinicalEligibility;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private PrescriptionCatalogueGuard prescriptionCatalogue;
+
     public String requireIdentity(Authentication actor) {
         if (actor == null || !actor.isAuthenticated() || actor instanceof AnonymousAuthenticationToken
                 || !(actor.getDetails() instanceof VerifiedUsername)
@@ -114,6 +117,7 @@ public class TrainingExecutionAuthorization {
     }
 
     private TrainingPlanResponse requireExecutableContent(PlanoResponseDTO plan, TrainingPlanResponse content) {
+        requireCurrentCatalogue(content);
 
         String status = plan.getEstadoPedido();
         if (!EstadoPlano.ATIVO.name().equals(plan.getEstadoPlano())
@@ -145,7 +149,15 @@ public class TrainingExecutionAuthorization {
             throw new AccessDeniedException("A geração do plano ainda não terminou com sucesso.");
         }
         TrainingPlanResponse content = requireCurrentContent(plan);
+        requireCurrentCatalogue(content);
         if (clinicalEligibility.requiresReviewForExecution(content)) requireValidReview(plan, content);
+    }
+
+    private void requireCurrentCatalogue(TrainingPlanResponse content) {
+        if (content.getDeterministicPrescription() != null) {
+            if (prescriptionCatalogue == null) throw inaccessiblePlan();
+            prescriptionCatalogue.requireCurrent(content.getDeterministicPrescription());
+        }
     }
 
     public boolean requiresClinicalReview(PlanoResponseDTO plan) {

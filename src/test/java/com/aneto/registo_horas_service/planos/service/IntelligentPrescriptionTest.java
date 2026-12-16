@@ -26,6 +26,19 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class IntelligentPrescriptionTest {
+    @Test
+    void moreAvailableDaysThanRequested() {
+        fixtures(generalFixtures());
+        var c = general(45, 5);
+        assertEquals(5, c.requestedDays());
+        var selected = new Context(c.protocolId(), c.readiness(), c.experience(), c.recovery(), c.equipment(),
+                c.declaredConditions(), c.availability(), c.requiredPatterns(), c.preferredIds(),
+                c.latestTolerated(), c.observedPowerVariants(), 2);
+        var result = engine.generate(selected);
+        assertEquals("VALIDATED_PREVIEW", result.status(), result.issues().toString());
+        assertEquals(2, result.plan().sessions().size());
+        assertTrue(TrainingQuality.guidance(selected, result).contains("5 dias disponíveis"));
+    }
     private final ProtocolRegistry registry = new ProtocolRegistry();
     private final PrescriptionPolicy policy = new PrescriptionPolicy("fixture-policy", "25,20,20,15,10,5,5", 8, 12, 10, "3,4,2", "85,95,80");
     private final ExerciseCatalogMetadataRepository catalogue = mock(ExerciseCatalogMetadataRepository.class);
@@ -39,6 +52,19 @@ class IntelligentPrescriptionTest {
     private final PrescriptionOrchestrator engine = new PrescriptionOrchestrator(registry, opt, eligibility,
             new WeeklyPrescriptionPlanner(ranker, duration, volume, validator, policy), validator, duration, volume);
 
+
+    @Test
+    void exportsSyntheticDevReviewPlan() throws Exception {
+        fixtures(generalFixtures());
+        var context = general(30, 2);
+        var result = engine.generate(context);
+        assertEquals("VALIDATED_PREVIEW", result.status(), result.issues().toString());
+        assertEquals("VALIDATED_PREVIEW", engine.validateManual(context, result.plan()).status());
+        var target = java.nio.file.Path.of("target", "phase71-synthetic-plan.json");
+        var mapper = new ObjectMapper();
+        mapper.writerWithDefaultPrettyPrinter().writeValue(target.toFile(),
+                Map.of("syntheticOnly", true, "context", context, "result", result));
+    }
     @ParameterizedTest
     @ValueSource(ints = {20, 30, 45, 60, 90})
     void generatesWithinEachTimeBudget(int minutes) {
@@ -190,6 +216,72 @@ class IntelligentPrescriptionTest {
         assertEquals(List.of("INSUFFICIENT_ELIGIBLE_EXERCISES"), engine.generate(context).issues());
     }
 
+    @Test
+    void coreIsSeparateAndCannotBeRedosedOrReplaceMissingWork() {
+        var core = row(71, Pattern.ANTI_EXTENSION, Muscle.ABDOMINALS, Level.MODERATE, Set.of(), Laterality.ALTERNATING);
+        core.setRevision(1);
+        var m = core.getMetadata();
+        core.setMetadata(new ExerciseMetadata(m.primaryMuscles(), m.secondaryMuscles(), m.patterns(), m.planes(),
+                m.equipment(), m.alternativeEquipment(), m.difficulty(), m.stabilityDemand(), m.motorControlDemand(),
+                m.impact(), m.laterality(), m.contractions(), m.articulation(), Set.of(OptPhase.STABILIZATION_ENDURANCE),
+                m.goals(), m.experience(), m.functionalCapacity(), m.restrictions(), m.references()));
+        var ctx = context("nasm_hipertrofia", Goal.HYPERTROPHY, Level.HIGH, 60, 2, Set.of(), Set.of());
+        fixtures(List.of(core));
+        assertNull(engine.generate(ctx).plan());
+        var rows = new ArrayList<>(generalFixtures().subList(0, 3));
+        rows.add(core);
+        fixtures(rows);
+        var result = engine.generate(ctx);
+        assertNotNull(result.plan(), result.issues().toString());
+        var day = result.plan().sessions().getFirst();
+        var last = day.blocks().getLast();
+        assertEquals(Purpose.CORE, last.purpose());
+        assertNull(last.items().getFirst().dose().percent1rm());
+        assertEquals(6,last.items().getFirst().dose().reps());
+        var bad = new Block(Purpose.CORE,last.items(),0,0);
+        assertNull(engine.validateManual(ctx,changeFirst(result.plan(),bad)).plan());
+        core.setRevision(2);
+        assertNull(engine.validateManual(ctx,result.plan()).plan());
+    }
+
+    @Test
+    void refusesAdjacentHeavyExposureAcrossWeekBoundary() {
+        var ctx = context("nasm_hipertrofia", Goal.HYPERTROPHY, Level.HIGH, 60, 2, Set.of(), Set.of());
+        fixtures(List.of(row(123, Pattern.SQUAT, Muscle.QUADRICEPS, Level.LOW, Set.of(), Laterality.BILATERAL)));
+        var adjacent = new Context(ctx.protocolId(),ctx.readiness(),ctx.experience(),ctx.recovery(),ctx.equipment(),
+                Set.of(), List.of(new Availability(DayOfWeek.SUNDAY,60),new Availability(DayOfWeek.MONDAY,60)),
+                Set.of(),Set.of(),Map.of(),Set.of());
+        assertNull(engine.generate(adjacent).plan());
+        assertNotNull(engine.generate(ctx).plan());
+    }
+    @Test
+    void reducedRecoveryPrefersSpacedDaysAndReportsMissingHinge() {
+        var ctx = context("nasm_hipertrofia", Goal.HYPERTROPHY, Level.HIGH, 45, 3, Set.of(), Set.of());
+        var exercisesForSplit = new ArrayList<>(generalFixtures().subList(0,3));
+        exercisesForSplit.add(row(1157,Pattern.VERTICAL_PUSH,Muscle.DELTOIDS,Level.MODERATE,Set.of(),Laterality.BILATERAL));
+        fixtures(exercisesForSplit);
+        var limited = new Context(ctx.protocolId(),ctx.readiness(),ctx.experience(),Recovery.REDUCED,Set.of(),
+                Set.of(),List.of(new Availability(DayOfWeek.MONDAY,45),new Availability(DayOfWeek.TUESDAY,45),
+                new Availability(DayOfWeek.THURSDAY,45)),Set.of(),Set.of(),Map.of(),Set.of());
+        var result = engine.generate(limited);
+        assertEquals(Set.of(DayOfWeek.MONDAY,DayOfWeek.THURSDAY),result.sessionSeconds().keySet());
+        for (var session : result.plan().sessions()) assertEquals(1, session.blocks().stream()
+                .flatMap(b -> b.items().stream()).filter(i -> Set.of(1002L,1157L).contains(i.dose().exerciseId())).count());
+        assertTrue(TrainingQuality.assess(result,engine.currentCandidates(limited)).gaps().contains("MISSING_HINGE"));
+    }
+    @Test
+    void devCatalogRestrictsSelectionAndRevalidationWithoutDeletingFixtures() {
+        fixtures(generalFixtures());
+        var ctx = general(45, 3);
+        var original = engine.generate(ctx);
+        assertNotNull(original.plan());
+        eligibility.restrictCatalogue("37,44,79");
+        assertTrue(engine.currentCandidates(ctx).isEmpty());
+        assertNull(engine.generate(ctx).plan());
+        assertNull(engine.validateManual(ctx,original.plan()).plan());
+        eligibility.restrictCatalogue("1001,1002");
+        assertEquals(Set.of(1001L,1002L), engine.currentCandidates(ctx).keySet());
+    }
     private Plan changeFirst(Plan original, Block block) {
         var sessions = new ArrayList<>(original.sessions());
         var day = sessions.getFirst();
@@ -214,6 +306,33 @@ class IntelligentPrescriptionTest {
                 experience, Recovery.NORMAL, equipment, Set.of(), week, Set.of(), Set.of(), Map.of(), observedPower);
     }
 
+    @Test
+    void powerNeedsProfessionalAndCurrentRevision() {
+        var auth = mock(TrainingExecutionAuthorization.class);
+        var actor = mock(org.springframework.security.core.Authentication.class);
+        var svc = new DevPrescriptionGeneration(auth, mock(ClinicalEligibilityService.class), null,null,null,null,null,null,null,null,catalogue,null,null);
+        var profile = com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder()
+                .protocol("nasm_potencia").frequencyPerWeek(1).exerciseHistory("advanced_2_5y")
+                .prescriptionIntake(new com.aneto.registo_horas_service.planos.dto.request.PrescriptionIntake(
+                        Goal.POWER, List.of(new Availability(DayOfWeek.MONDAY,60)), Set.of(),
+                        Set.of(Preparation.FAST_FORCE_CONTROL), Recovery.NORMAL, Map.of(1001L,4L))).build();
+        var variant = generalFixtures().getFirst();
+        fixtures(List.of(variant));
+        assertEquals(Set.of(1001L),svc.intake(profile,actor,null).observedPowerVariants());
+        verify(auth).requireSpecialist(actor);
+        variant.setRevision(5);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->svc.intake(profile,actor,null));
+        doThrow(new SecurityException()).when(auth).requireSpecialist(actor);
+        assertThrows(SecurityException.class,()->svc.intake(profile,actor,null));
+    }
+
+    @Test
+    void ignoresNamesForDuplicatePrimeMovers() {
+        var rows=generalFixtures();
+        var a=new ExerciseEligibilityFilter.Candidate(1,1,"A",rows.get(1).getMetadata());
+        assertTrue(WeeklyPrescriptionPlanner.redundant(a,new ExerciseEligibilityFilter.Candidate(2,1,"B",a.metadata())));
+        assertFalse(WeeklyPrescriptionPlanner.redundant(a,new ExerciseEligibilityFilter.Candidate(3,1,"C",rows.get(2).getMetadata())));
+    }
     private void fixtures(List<ExerciseCatalogMetadata> rows) {
         when(catalogue.findAllByStateOrderByExerciseId(State.VERIFIED)).thenReturn(rows);
         when(catalogue.findAllById(any())).thenReturn(rows);

@@ -19,7 +19,7 @@ public final class Prescription {
     private Prescription() {}
 
     public enum Recovery { NORMAL, REDUCED }
-    public enum Purpose { WORK, WARM_UP, MOBILITY }
+    public enum Purpose { WORK, WARM_UP, MOBILITY, CORE }
 
     public record Availability(@NotNull DayOfWeek day, @Min(20) @Max(90) int minutes) {}
     public record Context(@NotBlank String protocolId, @NotNull @Valid Readiness readiness, @NotNull Level experience,
@@ -29,7 +29,16 @@ public final class Prescription {
                           @NotNull Set<@NotNull Pattern> requiredPatterns,
                           @NotNull @Size(max = 453) Set<@PositiveOrZero Long> preferredIds,
                           @NotNull @Size(max = 453) Map<@PositiveOrZero Long, @NotNull Boolean> latestTolerated,
-                          @NotNull @Size(max = 453) Set<@PositiveOrZero Long> observedPowerVariants) {}
+                          @NotNull @Size(max = 453) Set<@PositiveOrZero Long> observedPowerVariants,
+                          @Min(1) @Max(7) Integer preferredFrequency) {
+        public Context(String protocolId, Readiness readiness, Level experience, Recovery recovery,
+                       Set<Equipment> equipment, Set<String> conditions, List<Availability> availability,
+                       Set<Pattern> patterns, Set<Long> preferred, Map<Long,Boolean> tolerated, Set<Long> power) {
+            this(protocolId, readiness, experience, recovery, equipment, conditions, availability, patterns,
+                    preferred, tolerated, power, null);
+        }
+        public int requestedDays() { return preferredFrequency == null ? availability.size() : preferredFrequency; }
+    }
 
     public record Item(@NotNull @Valid ExerciseDose dose, @Min(0) @Max(120) int holdSeconds) {}
     public record Block(@NotNull Purpose purpose, @NotEmpty @Size(max = 2) List<@NotNull @Valid Item> items,

@@ -54,6 +54,9 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     private final PlanoRegistoHelper planoRegistoHelper;
     private final TrainingGenerationAsyncService trainingGenerationAsyncService;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private Optional<com.aneto.registo_horas_service.planos.service.DevPrescriptionGeneration> devPrescription = Optional.empty();
+
     // Só serve para formar o prefixo do "link" do plano. Com valor por omissão,
     // a configuração do S3 pode ser removida sem partir o arranque.
     @Value("${spring.cloud.aws.s3.folder-name:planos/}")
@@ -81,8 +84,12 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             return loaded.orElse(null);
         }
 
-        profileValidation.validate(request);
-        clinicalEligibility.requireAutomaticEligibility(request);
+        profileValidation.validate(request, devPrescription.isPresent());
+        clinicalEligibility.requireAutomaticEligibility(request, devPrescription.isPresent());
+
+        if (devPrescription.isPresent()) {
+            return devPrescription.get().generate(request, username, key, planId, currentActor(), false);
+        }
 
         // 2. Geração síncrona com IA
         ContextoGeracao ctx = prepararContextoGeracao(request, username);
@@ -100,10 +107,17 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
 
     @Override
     public PlanoResponseDTO iniciarGeracaoAssincrona(UserProfileRequest request, String username, String planId, String specialist) {
-        profileValidation.validate(request);
-        clinicalEligibility.requireAutomaticEligibility(request);
+        profileValidation.validate(request, devPrescription.isPresent());
+        clinicalEligibility.requireAutomaticEligibility(request, devPrescription.isPresent());
 
         String key = buscarChaveDoPlano(planId, username, request);
+        if (devPrescription.isPresent()) {
+            var actor = currentActor();
+            var reservation = devPrescription.get().reserve(request, username, key, planId, actor);
+            trainingGenerationAsyncService.gerarPrescricao(request, username, reservation.getId(),
+                    reservation.getLink(), actor);
+            return reservation;
+        }
         ContextoGeracao ctx = prepararContextoGeracao(request, username);
 
         PlanoResponseDTO planoRegistado = planoRegistoHelper.upsert(username, request, key, planId,
@@ -242,6 +256,17 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         if (reviewer == null && clinicalEligibility.requiresReviewForExecution(stored)) {
             throw new com.aneto.registo_horas_service.planos.exception.ClinicalReviewRequiredException(
                     "A alteração de um plano clínico requer nova revisão profissional.");
+        }
+
+        if (stored.getDeterministicPrescription() != null) {
+            if (reviewer == null || !java.util.Objects.equals(stored.getPlan(), plan.getPlan())) {
+                throw new IllegalArgumentException("Nesta versão DEV, a revisão da prescrição exige manter a dose original.");
+            }
+            plan = stored;
+            recordReview(plan, profile, reviewer);
+            planoStorage.save(existing.getLink(), plan);
+            planoService.markReviewedRevisionPending(id);
+            return;
         }
 
         validateEditedPrescription(plan, profile, clinical, existing.isDeload(), reviewer != null);
@@ -478,6 +503,10 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         String pasta = s3Folder.endsWith("/") ? s3Folder : s3Folder + "/";
         String timestamp = LocalDateTime.now().format(TIMESTAMP_FORMAT);
         return String.format("%s%s/plan/%s_%s_%s.json", pasta, username, username, timestamp, UUID.randomUUID());
+    }
+
+    private org.springframework.security.core.Authentication currentActor() {
+        return org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
     }
 
     private void configurarNovoPlano(TrainingPlanResponse plan, UserProfileRequest request) {

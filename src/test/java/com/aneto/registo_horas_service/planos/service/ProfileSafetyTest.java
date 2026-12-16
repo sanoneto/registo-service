@@ -69,6 +69,21 @@ class ProfileSafetyTest {
         assertTrue(eligibility.requiresReview(profile));
     }
 
+    @Test
+    void phaseTwoIntakeKeepsLegacyAndClinicalGuards() {
+        var p = adult();
+        p.setProtocol("nasm_resistencia_forca");
+        assertThrows(IllegalArgumentException.class, () -> validation.validate(p));
+        validation.validate(p, true);
+        assertThrows(ClinicalReviewRequiredException.class, () -> eligibility.requireAutomaticEligibility(p, true));
+        p.setExerciseHistory("intermediate_1_2y");
+        p.setClinicalScreening(new ClinicalScreening(true, false, false, INDEPENDENT));
+        eligibility.requireAutomaticEligibility(p, true);
+        assertTrue(eligibility.requiresReview(p));
+        p.setClinicalScreening(new ClinicalScreening(true, true, false, INDEPENDENT));
+        assertThrows(ClinicalReviewRequiredException.class, () -> eligibility.requireAutomaticEligibility(p, true));
+    }
+
     private UserProfileRequest adult() {
         return UserProfileRequest.builder().age(30).weightKg(70.0).heightCm(170.0).objective("Saúde")
                 .exerciseHistory("sedentary").frequencyPerWeek(2).durationPerSession("30 min")

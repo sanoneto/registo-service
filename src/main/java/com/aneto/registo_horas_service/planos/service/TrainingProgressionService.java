@@ -45,12 +45,22 @@ public class TrainingProgressionService {
     public Evaluation evaluate(UUID planId, Context request, Authentication actor) {
         Instant now = Instant.now();
         var sessions = history.recent(planId, actor, now);
+        return evaluateAuthorizedHistory(planId, request, now, sessions);
+    }
+
+    Context screeningContext(Context request, Instant now, List<TrainingHistory.Session> sessions) {
+        return incorporateHistory(request, sessions.stream()
+                .filter(s -> s.performedAt().isAfter(now.minus(java.time.Duration.ofDays(28)))).toList(),
+                recovery.assess(now, sessions));
+    }
+
+    Evaluation evaluateAuthorizedHistory(UUID planId, Context request, Instant now, List<TrainingHistory.Session> sessions) {
         var recoveryDecision = recovery.assess(now, sessions);
         var rule = registry.require(request.protocolId());
         var recentForEvidence = sessions.stream()
                 .filter(session -> session.performedAt().isAfter(now.minus(java.time.Duration.ofDays(28)))).toList();
         var context = incorporateHistory(request, recentForEvidence, recoveryDecision);
-        var current = sessions.stream().filter(session -> session.planId().equals(planId))
+        var current = sessions.stream().filter(session -> planId == null || session.planId().equals(planId))
                 .map(session -> session.details().protocolId()).filter(Objects::nonNull).findFirst().orElse(null);
         if (current != null) {
             try {
@@ -82,6 +92,7 @@ public class TrainingProgressionService {
         }
         for (var session : generated.plan().sessions()) {
             for (var block : session.blocks()) {
+                if (block.purpose() != Purpose.WORK) continue;
                 for (var item : block.items()) {
                     var dose = item.dose();
                     var allowed = rule.sequence().stream().filter(entry -> entry.role() == dose.role()).findFirst().orElseThrow();
@@ -142,7 +153,7 @@ public class TrainingProgressionService {
                 || request.recovery() == Recovery.REDUCED ? Recovery.REDUCED : Recovery.NORMAL;
         return new Context(request.protocolId(), readiness, request.experience(), recoveryLevel, request.equipment(),
                 request.declaredConditions(), request.availability(), request.requiredPatterns(), request.preferredIds(),
-                tolerance, request.observedPowerVariants());
+                tolerance, request.observedPowerVariants(), request.preferredFrequency());
     }
 
     private static Map<Long, SetRecord> latestExerciseRecords(List<TrainingHistory.Session> sessions) {

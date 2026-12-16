@@ -115,6 +115,29 @@ class TrainingHistoryServiceTest {
         verify(entries, times(1)).saveAndFlush(any());
     }
 
+    @Test
+    void historyRequiresThePinnedRevisionEvenAfterAnApprovedExtension() {
+        var authorization = new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService());
+        var compatibility = mock(CatalogueRevisionCompatibility.class);
+        when(compatibility.accepts(any(), eq(1L))).thenReturn(true);
+        var guard = new PrescriptionCatalogueGuard(exercise, compatibility);
+        org.springframework.test.util.ReflectionTestUtils.setField(authorization, "prescriptionCatalogue", guard);
+        var recorder = new TrainingHistoryService(authorization, exercise, entries, new ObjectMapper().findAndRegisterModules());
+        var pinned = new DevRevisionTest().plan(999L, 10);
+        content.setDeterministicPrescription(new com.aneto.registo_horas_service.planos.dto.Prescription.Result(
+                "VALIDATED_PREVIEW", pinned, Map.of(), Map.of(), Map.of(), List.of(), List.of()));
+        var owner = actor(OWNER, "USER");
+        var version = recorder.planVersion(PLAN,owner);
+        assertThrows(ResponseStatusException.class, () ->
+                recorder.record(PLAN, UUID.randomUUID(), submission(version,13,true), owner));
+        var accepted = recorder.record(PLAN, UUID.randomUUID(), submission(version,1,true), owner);
+        assertEquals(1L, accepted.details().sets().getFirst().observation().exerciseRevision());
+        when(compatibility.accepts(any(), eq(1L))).thenReturn(false);
+        assertThrows(AccessDeniedException.class, () ->
+                recorder.record(PLAN, UUID.randomUUID(), submission(version,1,true), owner));
+        verify(entries,times(1)).saveAndFlush(any());
+    }
+
     private Submission submission(String version, long revision, boolean completed) {
         return new Submission(version, "Synthetic day", Instant.parse("2026-09-10T12:00:00Z"),
                 List.of(new SetInput(999L, revision, 1, new BigDecimal("47.5"), 10, 40, 7, null,

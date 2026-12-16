@@ -6,6 +6,7 @@ import com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Pattern;
 import com.aneto.registo_horas_service.planos.dto.Prescription.Context;
 import com.aneto.registo_horas_service.planos.dto.Prescription.Factor;
 import com.aneto.registo_horas_service.planos.service.ExerciseEligibilityFilter.Candidate;
+import com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Goal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +27,11 @@ public class ExerciseRanker {
                 && !covered.contains(pattern));
         double muscleBalance = data.primaryMuscles().stream().mapToDouble(muscle -> 1.0 / (1 + muscleSets.getOrDefault(muscle, 0)))
                 .average().orElse(0);
+        // For repeat patterns, avoid hiding a heavily loaded prime mover behind the group average.
+        if (context.readiness().goal() == Goal.HYPERTROPHY && newPatterns == 0) {
+            muscleBalance = data.primaryMuscles().stream()
+                    .mapToDouble(m -> 1.0 / (1 + muscleSets.getOrDefault(m, 0) / 4.0)).min().orElse(0);
+        }
         Boolean history = context.latestTolerated().get(exercise.id());
         boolean bilateral = data.laterality() == Laterality.BILATERAL;
         boolean preferred = context.preferredIds().contains(exercise.id());

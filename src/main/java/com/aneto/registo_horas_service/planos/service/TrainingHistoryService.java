@@ -60,6 +60,16 @@ public class TrainingHistoryService {
         var plan = authorization.loadPlan(planId, false);
         var subject = authorizeSubject(plan, actor);
         authorization.requireExecutionSnapshot(plan, actor, observedBySpecialist(plan, actor));
+        return recentForSubject(subject, asOf);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Session> recentForPrescription(PlanoResponseDTO plan, Authentication actor, Instant asOf) {
+        String subject = plan == null ? stableSubject(authorization.requireIdentity(actor)) : authorizeSubject(plan, actor);
+        return recentForSubject(subject, asOf);
+    }
+
+    private List<Session> recentForSubject(String subject, Instant asOf) {
         return snapshots(observations.findTop100BySubjectAndPerformedAtGreaterThanEqualOrderByPerformedAtDescIdDesc(
                 subject, asOf.minus(56, ChronoUnit.DAYS))).stream()
                 .filter(session -> !session.performedAt().isAfter(asOf)).toList();
@@ -94,7 +104,7 @@ public class TrainingHistoryService {
         }
 
         var prescribed = prescribedExercises(content, request.day());
-        var records = snapshotSets(request.sets(), prescribed);
+        var records = snapshotSets(request.sets(), prescribed, content);
         var completion = completion(records, prescribed);
         var week = performed.atOffset(ZoneOffset.UTC).toLocalDate()
                 .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
@@ -153,7 +163,18 @@ public class TrainingHistoryService {
         return keyed;
     }
 
-    private List<SetRecord> snapshotSets(List<SetInput> incoming, Map<Long, TrainingExercise> prescribed) {
+    private List<SetRecord> snapshotSets(List<SetInput> incoming, Map<Long, TrainingExercise> prescribed,
+                                          TrainingPlanResponse content) {
+        // executable() has verified the audit chain for these persisted doses.
+        var prescription = content.getDeterministicPrescription();
+        var pinned = new HashMap<Long,Long>();
+        if (prescription != null) {
+            for (var session : prescription.plan().sessions()) for (var block : session.blocks()) for (var unit : block.items()) {
+                var dose = unit.dose();
+                var previous = pinned.putIfAbsent(dose.exerciseId(), dose.catalogRevision());
+                if (previous != null && previous != dose.catalogRevision()) throw conflict("Revisões contraditórias.");
+            }
+        }
         var catalogRows = catalogue.findAllById(incoming.stream().map(SetInput::exerciseId).distinct().toList()).stream()
                 .collect(Collectors.toMap(item -> item.getExerciseId(), Function.identity()));
         var keys = new HashSet<String>();
@@ -162,7 +183,8 @@ public class TrainingHistoryService {
             var exercise = prescribed.get(item.exerciseId());
             var entry = catalogRows.get(item.exerciseId());
             if (exercise == null || entry == null || entry.getState() != State.VERIFIED || entry.getMetadata() == null
-                    || entry.getRevision() != item.exerciseRevision()) {
+                    || (prescription == null ? entry.getRevision() != item.exerciseRevision()
+                        : !Objects.equals(pinned.get(item.exerciseId()), item.exerciseRevision()))) {
                 throw conflict("Exercício ou revisão não corresponde à prescrição e catálogo actuais.");
             }
             var maxSets = bound(exercise.getSets(), true);
