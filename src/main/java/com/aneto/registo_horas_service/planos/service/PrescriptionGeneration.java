@@ -59,6 +59,108 @@ public class PrescriptionGeneration {
         return sessions;
     }
 
+    public record PhaseOption(String protocol, String label, boolean eligible, String reason,
+                              int candidates, List<String> gaps, int sessions) {}
+    public record Recommendation(String recommended, String rationale, List<PhaseOption> phases) {}
+
+    public Map<String, Set<String>> goalOptions() {
+        Map<String, Set<String>> options = new TreeMap<>();
+        for (var rule : registry.rules()) {
+            for (var goal : rule.goals()) {
+                var observations = options.computeIfAbsent(goal.name(), k -> new TreeSet<>());
+                rule.preparation().forEach(p -> observations.add(p.name()));
+                observations.add("STABILITY_UNDER_LOAD");
+            }
+        }
+        return options;
+    }
+
+    private static String phaseName(ProtocolRegistry.Rule rule) {
+        return switch (rule.phase()) {
+            case STABILIZATION_ENDURANCE -> "OPT 1 · Estabilização";
+            case STRENGTH_ENDURANCE -> "OPT 2 · Resistência de força";
+            case MUSCULAR_DEVELOPMENT -> "OPT 3 · Desenvolvimento muscular";
+            case MAXIMAL_STRENGTH -> "OPT 4 · Força máxima";
+            case POWER -> "OPT 5 · Potência";
+        };
+    }
+
+    @Transactional(readOnly = true)
+    public Recommendation recommend(UserProfileRequest request, String owner, Authentication actor) {
+        authorizedPlan(owner, null, actor, false);
+        var input = request.getPrescriptionIntake();
+        if (input == null || input.goal() == null || request.getFrequencyPerWeek() == null)
+            throw refused("INCOMPLETE_PRESCRIPTION_INTAKE");
+        var subject = owner.equals(authorization.requireIdentity(actor)) ? null :
+                plans.findAtivoAndConcluidoByUsername(owner).orElseThrow(authorization::inaccessiblePlan);
+        var now = Instant.now();
+        var sessions = checkedHistory(subject, actor, now);
+        boolean reduced = input.initialRecovery() == Recovery.REDUCED;
+        var options = new ArrayList<PhaseOption>();
+        for (var rule : registry.rules()) {
+            String name = phaseName(rule);
+            int count = 0;
+            if (!rule.goals().contains(input.goal())) {
+                options.add(new PhaseOption(rule.id(), name, false, "GOAL_MISMATCH", 0, List.of(), 0));
+                continue;
+            }
+            try {
+                var candidate = request.toBuilder().protocol(rule.id()).build();
+                var context = intake(candidate, actor, null);
+                if (context.requestedDays() < rule.weeklyFrequency().min()) throw refused("INSUFFICIENT_AVAILABLE_DAYS");
+                var screened = progression.screeningContext(context, now, sessions);
+                reduced |= screened.recovery() == Recovery.REDUCED;
+                var issues = phasePolicy.preparationIssues(rule, screened.readiness());
+                if (!issues.isEmpty()) throw refused(issues.getFirst());
+                var available = orchestrator.currentCandidates(screened);
+                count = available.size();
+                if (count < rule.sequence().size()) throw refused("INSUFFICIENT_ELIGIBLE_EXERCISES");
+                var evaluation = progression.evaluateAuthorizedHistory(null, context, now, sessions);
+                var generated = evaluation.preview().prescription();
+                if (generated.plan() == null) throw refused(generated.issues().isEmpty() ?
+                        generated.status().toString() : generated.issues().getFirst());
+                var result = orchestrator.validateManual(evaluation.context(), generated.plan());
+                if (result.plan() == null) throw refused("CATALOG_OR_PRESCRIPTION_CHANGED");
+                var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
+                boolean valid = !v1Only || quality.gaps().isEmpty();
+                options.add(new PhaseOption(rule.id(), name, valid, valid ? "ELIGIBLE" : "V1_INCOMPLETE_COVERAGE",
+                        count, quality.gaps(), result.plan().sessions().size()));
+            } catch (com.aneto.registo_horas_service.planos.exception.ClinicalReviewRequiredException ex) {
+                options.add(new PhaseOption(rule.id(), name, false, "REVIEW_REQUIRED", count, List.of(), 0));
+            } catch (ResponseStatusException ex) {
+                if (ex.getStatusCode().value() != 422) throw ex;
+                String code = Objects.toString(ex.getReason(), "REVIEW_REQUIRED").split("[: ]")[0];
+                options.add(new PhaseOption(rule.id(), name, false,
+                        code.matches("[A-Z_0-9]+") ? code : "REVIEW_REQUIRED", count, List.of(), 0));
+            }
+        }
+        return choosePhase(options, input.goal().name(), reduced);
+    }
+
+    static Recommendation choosePhase(List<PhaseOption> options, String goal, boolean reduced) {
+        // Prefer coverage, then specificity. Registry order is conservative for ties.
+        var eligible = options.stream().filter(PhaseOption::eligible)
+                .min(Comparator.comparingInt((PhaseOption p) -> p.gaps().size())
+                    .thenComparingInt(p -> !reduced && "STRENGTH".equals(goal)
+                            && "nasm_forca_maxima".equals(p.protocol()) ? 0 : 1));
+        if (eligible.isEmpty()) return new Recommendation(null, "Nenhuma fase reúne as condições necessárias.", options);
+        var best = eligible.get();
+        var reason = switch (best.protocol()) {
+            case "nasm_estabilizacao" -> "O trabalho de controlo e estabilidade é compatível com o objetivo indicado. ";
+            case "nasm_resistencia_forca" -> "A preparação observada permite combinar força e estabilização. ";
+            case "nasm_hipertrofia" -> "O trabalho de desenvolvimento muscular corresponde ao objetivo de hipertrofia. ";
+            case "nasm_forca_maxima" -> "A técnica sob carga elevada e o histórico recente permitem priorizar a força máxima. ";
+            case "nasm_potencia" -> "A preparação e as variantes observadas permitem combinar força e potência. ";
+            default -> throw new IllegalStateException("Unknown phase");
+        };
+        reason += (reduced ? "Recuperação reduzida considerada. " : "Recuperação e preparação compatíveis. ")
+                + best.candidates() + " exercícios elegíveis para " + best.sessions() + " sessões. ";
+        if (options.stream().filter(PhaseOption::eligible).count() > 1)
+            reason += "Entre as opções válidas, priorizou-se a cobertura muscular e, em caso de empate, "
+                    + (!reduced && "STRENGTH".equals(goal) ? "a especificidade da força." : "a fase de base.");
+        return new Recommendation(best.protocol(), reason, options);
+    }
+
     @Transactional
     public PlanoResponseDTO reserve(UserProfileRequest request, String owner, String key, String planId, Authentication actor) {
         var existing = authorizedPlan(owner, planId, actor, true);

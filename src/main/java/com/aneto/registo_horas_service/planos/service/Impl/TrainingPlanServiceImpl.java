@@ -91,7 +91,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
 
         if ((commercial || v1Only || request != null && request.getPrescriptionIntake() != null) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE");
-        profileValidation.validate(request, prescriptionGeneration.isPresent());
+        validatePhase(request, username);
         clinicalEligibility.requireAutomaticEligibility(request, prescriptionGeneration.isPresent());
 
         if (prescriptionGeneration.isPresent()) {
@@ -116,7 +116,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     public PlanoResponseDTO iniciarGeracaoAssincrona(UserProfileRequest request, String username, String planId, String specialist) {
         if ((commercial || v1Only || request != null && request.getPrescriptionIntake() != null) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE");
-        profileValidation.validate(request, prescriptionGeneration.isPresent());
+        validatePhase(request, username);
         clinicalEligibility.requireAutomaticEligibility(request, prescriptionGeneration.isPresent());
 
         String key = buscarChaveDoPlano(planId, username, request);
@@ -536,6 +536,23 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         String pasta = s3Folder.endsWith("/") ? s3Folder : s3Folder + "/";
         String timestamp = LocalDateTime.now().format(TIMESTAMP_FORMAT);
         return String.format("%s%s/plan/%s_%s_%s.json", pasta, username, username, timestamp, UUID.randomUUID());
+    }
+
+    private void validatePhase(UserProfileRequest request, String owner) {
+        boolean automatic = request.isAutomaticPhase() || (prescriptionGeneration.isPresent()
+                && request.getPrescriptionIntake() != null && (request.getProtocol() == null || request.getProtocol().isBlank()));
+        String expected = request.getProtocol();
+        profileValidation.validate(request, prescriptionGeneration.isPresent());
+        if (!automatic) return;
+        var engine = prescriptionGeneration.orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE"));
+        var recommendation = engine.recommend(request, owner, currentActor());
+        if (recommendation.recommended() == null) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "REVIEW_REQUIRED");
+        if (expected != null && !expected.isBlank() && !expected.equals(recommendation.recommended()))
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT, "PHASE_RECOMMENDATION_CHANGED");
+        request.setProtocol(recommendation.recommended());
     }
 
     private org.springframework.security.core.Authentication currentActor() {

@@ -14,7 +14,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class UserProfileRequest {
@@ -56,6 +56,7 @@ public class UserProfileRequest {
 
     private String studentName;
     private String protocol;
+    private boolean automaticPhase;
     private Double bodyFat;
     private Integer mealsPerDay;
 
