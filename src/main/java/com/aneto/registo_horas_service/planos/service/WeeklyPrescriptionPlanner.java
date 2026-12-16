@@ -66,6 +66,15 @@ public class WeeklyPrescriptionPlanner {
                 return draft;
         }
         if (fallback != null) return fallback;
+        // A high scoring repeat can take the last slot needed by an obligatory pattern.
+        // Retry only failed OPT 3 weeks. Same dose, rest, safety and recovery checks.
+        if (TrainingQuality.v1Profile(context) && context.requiredPatterns().containsAll(TrainingQuality.coveragePatterns())) {
+            for (var daysOption : dayChoices) {
+                var compact = construct(daysOption, available, context, rule, catalogue, limits, 0, false, true);
+                if (compact.plan()!=null && validator.validate(context,compact.plan(),rule,catalogue).isEmpty())
+                    return compact;
+            }
+        }
         return insufficient("INSUFFICIENT_ELIGIBLE_EXERCISES_OR_SESSION_BUDGET");
     }
 
@@ -165,7 +174,10 @@ public class WeeklyPrescriptionPlanner {
                 boolean splitPresses = rule.phase() == OptPhase.MUSCULAR_DEVELOPMENT
                         && TrainingQuality.minimumGap(days) >= limits.minRecoveryDays()
                         && TrainingQuality.press(dayPatterns);
+                boolean coverFirst = timeAware && !reserveVolume;
                 var ranked = catalogue.values().stream()
+                        .filter(c -> !coverFirst || c.metadata().patterns().stream()
+                            .anyMatch(p -> context.requiredPatterns().contains(p) && !covered.contains(p)))
                         .filter(candidate -> !splitPresses || !TrainingQuality.press(candidate.metadata().patterns())).filter(candidate -> !used.contains(candidate.id()) && !TrainingQuality.core(candidate.id(), candidate.metadata()))
                         .filter(candidate -> rule.phase() != OptPhase.MUSCULAR_DEVELOPMENT || used.stream()
                                 .map(catalogue::get).noneMatch(other -> redundant(candidate, other)))
@@ -173,6 +185,7 @@ public class WeeklyPrescriptionPlanner {
                                 || !dayPatterns.containsAll(candidate.metadata().patterns()))
                         .map(candidate -> ranker.rank(candidate, context, covered, muscleSets))
                         .sorted(Comparator.comparingInt((Ranked item) -> item.score()
+                                - (coverFirst && item.candidate().metadata().laterality()!=Laterality.BILATERAL ? 10000 : 0)
                                 - (timeAware ? 120 * item.candidate().metadata().primaryMuscles().stream()
                                     .mapToInt(m -> muscleSets.getOrDefault(m,0)).max().orElse(0) : 0)
                                 - (reserveVolume && spinalDemand(item.candidate()) ? 900 : 0)
@@ -310,14 +323,21 @@ public class WeeklyPrescriptionPlanner {
             for (var second : ranked) {
                 var a = first.candidate();
                 var b = second.candidate();
-                if (a.id() == b.id() || !OptPhasePolicy.compatiblePatterns(rule, a.metadata().patterns(), b.metadata().patterns())
-                        || Collections.disjoint(a.metadata().primaryMuscles(), b.metadata().primaryMuscles())) continue;
-                if (heavy && (!ExerciseEligibilityFilter.roleAllowed(b.id(), rule.phase(), Role.POWER) || !context.observedPowerVariants().contains(b.id()) || PrescriptionValidator.isIsometric(b))) continue;
-                if (!heavy && b.metadata().stabilityDemand().ordinal() <= a.metadata().stabilityDemand().ordinal()) continue;
+                if (!compatiblePair(a,b,rule,context)) continue;
                 if (tryBlock(context, List.of(first, second), rule, sessions, session, minutes, catalogue, limits, reserveVolume)) return List.of(first, second);
             }
         }
         return List.of();
+    }
+
+    static boolean compatiblePair(Candidate a, Candidate b, Rule rule, Context context) {
+        if (a.id() == b.id() || !OptPhasePolicy.compatiblePatterns(rule, a.metadata().patterns(), b.metadata().patterns())
+                || Collections.disjoint(a.metadata().primaryMuscles(), b.metadata().primaryMuscles())) return false;
+        if (rule.phase()==OptPhase.POWER)
+            return a.metadata().articulation()==Articulation.MULTI_JOINT
+                    && ExerciseEligibilityFilter.roleAllowed(b.id(), rule.phase(), Role.POWER)
+                    && context.observedPowerVariants().contains(b.id()) && !PrescriptionValidator.isIsometric(b);
+        return b.metadata().stabilityDemand().ordinal()>a.metadata().stabilityDemand().ordinal();
     }
 
     private boolean tryBlock(Context context, List<Ranked> choice, Rule rule, List<Session> week, Session session, int minutes,

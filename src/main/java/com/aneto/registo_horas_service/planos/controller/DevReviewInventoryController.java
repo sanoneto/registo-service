@@ -24,15 +24,14 @@ public class DevReviewInventoryController {
     private final ExerciseMetadataService catalog;
     private final ExerciseVideoReviewService videos;
     private final ExerciseRepository exercises;
-    private final PrescriptionOrchestrator engine;
+    private final DevProfileCoverage evaluator;
     private final ObjectMapper json;
 
     record Source(long id, JsonNode proposal, boolean rejected) {}
     record Row(ExerciseMetadataService.Summary exercise,long revision,Object metadata,Source source,
                ExerciseVideoReviewService.Status video) {}
     record ProfileCase(String profile,Context context) {}
-    record Coverage(String profile,int eligible,Set<?> gaps,List<String> issues,boolean complete) {}
-    record Snapshot(List<Row> rows,List<Coverage> coverage) {}
+    record Snapshot(List<Row> rows,List<DevProfileCoverage.Coverage> coverage) {}
 
     @GetMapping("/inventory")
     @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
@@ -50,15 +49,10 @@ public class DevReviewInventoryController {
             var m=entries.get(s.id());
             return new Row(s,m==null?0:m.getRevision(),m==null?null:m.getMetadata(),latest.get(s.id()),status.get(s.id()));
         }).toList();
-        var coverage=new ArrayList<Coverage>();
+        var coverage=new ArrayList<DevProfileCoverage.Coverage>();
         try(var stream=getClass().getResourceAsStream("/review-dev-profiles.json")){
             for(var test:json.readValue(stream,ProfileCase[].class)){
-                var context=test.context();
-                var candidates=engine.currentCandidates(context);
-                var missing=new TreeSet<>(context.requiredPatterns());
-                candidates.values().forEach(c->missing.removeAll(c.metadata().patterns()));
-                var result=engine.generate(context);
-                coverage.add(new Coverage(test.profile(),candidates.size(),missing,result.issues(),result.plan()!=null && result.issues().isEmpty()));
+                coverage.add(evaluator.measure(test.profile(),test.context()));
             }
         }
         return new Snapshot(rows,coverage);
