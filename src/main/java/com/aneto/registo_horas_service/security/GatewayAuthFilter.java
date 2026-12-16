@@ -32,7 +32,7 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
 
     private boolean requiresVerifiedIdentity(HttpServletRequest request) {
         String path = org.springframework.web.util.UrlPathHelper.defaultInstance.getPathWithinApplication(request);
-        return isUnder(path, "/api/v1/training") || isUnder(path, "/api/v1/planos")
+        return isUnder(path, "/api/registos/perfil") || isUnder(path, "/api/v1/training") || isUnder(path, "/api/v1/planos")
                 || isUnder(path, "/api/planos") || isUnder(path, "/api/admin/exercises")
                 || isUnder(path, "/api/registros-treino") || isUnder(path, "/api/planosPagamento")
                 || (isUnder(path, "/api/precos-pt") && !"GET".equals(request.getMethod()));

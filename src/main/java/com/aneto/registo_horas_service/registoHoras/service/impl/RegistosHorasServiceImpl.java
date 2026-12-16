@@ -47,9 +47,6 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
 
     private final EntityManager entityManager;
 
-    // 🔑 Injete a Query do YAML
-    @Value("${app.queries.user-required-vs-total-hours}")
-    private String userRequiredVsTotalHoursQuery;
 
     // 🔑 Injete a Query do YAML
     @Value("${app.queries.monthly-summary}")
@@ -148,9 +145,11 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<PerfilResponse> findTotalHoursAndRequiredHoursByUserName(String username) {
-        Query nativeQuery = entityManager.createNativeQuery(userRequiredVsTotalHoursQuery);
-        nativeQuery.setParameter("username", username);
+    public List<PerfilResponse> findProfile(UUID accountId, String digest) {
+        Query nativeQuery = entityManager.createNativeQuery(
+                "SELECT * FROM registos.read_own_profile(:accountId, :digest)");
+        nativeQuery.setParameter("accountId", accountId);
+        nativeQuery.setParameter("digest", digest);
 
         @SuppressWarnings("unchecked")
         List<Object[]> results = nativeQuery.getResultList();
@@ -165,7 +164,7 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
                     );
 
                     return new PerfilResponse(
-                            row[0] != null ? row[0].toString() : username, // username
+                            row[0].toString(), // username
                             row[1] != null ? row[1].toString() : "Sem Projeto", // project_name
                             row[2] != null ? row[2].toString() : null, // email
                             requiredHours,                             // required_hours

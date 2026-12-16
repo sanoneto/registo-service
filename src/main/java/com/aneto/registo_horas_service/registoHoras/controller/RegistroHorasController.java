@@ -139,8 +139,13 @@ public class RegistroHorasController {
     @GetMapping("/perfil")
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
     public ResponseEntity<List<PerfilResponse>> getPerfil(
-            @RequestHeader(X_USER_ID) String username) {
-        return ResponseEntity.ok(registroHorasService.findTotalHoursAndRequiredHoursByUserName(username));
+            java.security.Principal principal,
+            @RequestHeader("Authorization") String authorization) {
+        // GatewayAuthFilter has checked the signature, active session, role and UUID.
+        String digest = com.aneto.registo_horas_service.security.TrainingSessionLookup
+                .digest(authorization.substring("Bearer ".length()));
+        var rows = registroHorasService.findProfile(UUID.fromString(principal.getName()), digest);
+        return rows.isEmpty() ? ResponseEntity.status(403).build() : ResponseEntity.ok(rows);
     }
 
     @Operation(summary = "Listar registos por usuário com paginação")

@@ -18,17 +18,19 @@ public class TrainingSessionLookup {
 
     public record Session(UUID publicId, String username, String role) {}
 
-    public Optional<Session> resolve(String bearer) {
+    public static String digest(String bearer) {
         try {
-            // Bind a digest so Hibernate bind logging never records the bearer credential.
-            String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(bearer.getBytes(StandardCharsets.UTF_8)));
-            var owners = plans.findVerifiedSession(digest);
-            if (owners.size() != 1) return Optional.empty();
-            var owner = owners.getFirst();
-            return Optional.of(new Session(owner.getPublicId(), owner.getUsername(), owner.getRole()));
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException(ex);
         }
+    }
+
+    public Optional<Session> resolve(String bearer) {
+        var owners = plans.findVerifiedSession(digest(bearer));
+        if (owners.size() != 1) return Optional.empty();
+        var owner = owners.getFirst();
+        return Optional.of(new Session(owner.getPublicId(), owner.getUsername(), owner.getRole()));
     }
 }
