@@ -20,6 +20,7 @@ public interface PlanoService {
 
     Page<PlanoResponseDTO> listAllOrName(String nomeAluno, String estadoPlanoStr, Pageable pageable, boolean admin, boolean specialist, String principal);
 
+    boolean initialAssessmentAvailable(String owner, String specialist);
     boolean canPrescribeFor(String owner, String specialist);
 
     Optional<PlanoResponseDTO> findAtivoAndConcluidoByUsername(String username);

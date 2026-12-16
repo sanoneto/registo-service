@@ -158,7 +158,7 @@ public class TrainingProgressionService {
         var screening = assessment.state() == RecoveryPolicy.State.SUSPEND && reported.screening() == OptPhasePolicy.Screening.CLEARED
                 ? OptPhasePolicy.Screening.REVIEW_REQUIRED : reported.screening();
         var readiness = new OptPhasePolicy.Readiness(screening, reported.goal(), reported.observedPreparation(),
-                reported.capacity(), observations);
+                reported.capacity(), observations, reported.assessedEntry() && sessions.isEmpty());
         var recoveryLevel = assessment.state() == RecoveryPolicy.State.REDUCED || assessment.state() == RecoveryPolicy.State.DELOAD
                 || request.recovery() == Recovery.REDUCED ? Recovery.REDUCED : Recovery.NORMAL;
         return new Context(request.protocolId(), readiness, request.experience(), recoveryLevel, request.equipment(),

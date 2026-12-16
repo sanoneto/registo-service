@@ -19,6 +19,21 @@ class OptPhasePolicyTest {
     private final ExerciseCatalogMetadataRepository catalogue = mock(ExerciseCatalogMetadataRepository.class);
     private final OptPhasePolicy policy = new OptPhasePolicy(registry, catalogue);
 
+    @Test void firstAssessmentDoesNotPermitProgression() {
+        for (var rule : registry.rules()) {
+            var ready = new Readiness(Screening.CLEARED, rule.goals().iterator().next(), rule.preparation(),
+                    Capacity.INDEPENDENT, List.of(), true);
+            var transition = new PhaseTransitionService(registry, policy);
+            assertEquals(Action.ENTER, transition.assess(null, rule.id(), ready).action());
+            if (!rule.id().equals("nasm_estabilizacao"))
+                assertEquals(Action.HOLD, transition.assess("nasm_estabilizacao", rule.id(), ready).action());
+            assertFalse(policy.preparationIssues(rule, new Readiness(Screening.CLEARED, ready.goal(), Set.of(),
+                    Capacity.INDEPENDENT, List.of(), true)).isEmpty());
+            assertFalse(policy.preparationIssues(rule, new Readiness(Screening.CLEARED, ready.goal(), rule.preparation(),
+                    Capacity.INDEPENDENT, List.of(new Observation(true, false, false)), true)).isEmpty());
+        }
+    }
+
     @Test
     void allFivePhasesUseVersionedDosesAndKnownProtocolIds() {
         when(catalogue.findAllById(any())).thenReturn(List.of(

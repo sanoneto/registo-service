@@ -104,7 +104,7 @@ public class PrescriptionGeneration {
             }
             try {
                 var candidate = request.toBuilder().protocol(rule.id()).build();
-                var context = intake(candidate, actor, null);
+                var context = intake(candidate, actor, null, owner);
                 if (context.requestedDays() < rule.weeklyFrequency().min()) throw refused("INSUFFICIENT_AVAILABLE_DAYS");
                 var screened = progression.screeningContext(context, now, sessions);
                 reduced |= screened.recovery() == Recovery.REDUCED;
@@ -147,7 +147,7 @@ public class PrescriptionGeneration {
             case "nasm_estabilizacao" -> "O trabalho de controlo e estabilidade é compatível com o objetivo indicado. ";
             case "nasm_resistencia_forca" -> "A preparação observada permite combinar força e estabilização. ";
             case "nasm_hipertrofia" -> "O trabalho de desenvolvimento muscular corresponde ao objetivo de hipertrofia. ";
-            case "nasm_forca_maxima" -> "A técnica sob carga elevada e o histórico recente permitem priorizar a força máxima. ";
+            case "nasm_forca_maxima" -> "A técnica sob carga elevada e a preparação confirmada permitem priorizar a força máxima. ";
             case "nasm_potencia" -> "A preparação e as variantes observadas permitem combinar força e potência. ";
             default -> throw new IllegalStateException("Unknown phase");
         };
@@ -162,7 +162,7 @@ public class PrescriptionGeneration {
     @Transactional
     public PlanoResponseDTO reserve(UserProfileRequest request, String owner, String key, String planId, Authentication actor) {
         var existing = authorizedPlan(owner, planId, actor, true);
-        var context = intake(request, actor, existing);
+        var context = intake(request, actor, existing, owner);
         if (existing != null && processing(existing)) return existing;
         var rule = registry.require(context.protocolId());
         if (context.requestedDays() < rule.weeklyFrequency().min()) throw refused("INSUFFICIENT_AVAILABLE_DAYS");
@@ -189,7 +189,7 @@ public class PrescriptionGeneration {
             if (!background && processing(current)) throw refused("GENERATION_ALREADY_RUNNING");
             if (!Objects.equals(current.getLink(), key)) throw authorization.inaccessiblePlan();
         }
-        var context = intake(request, actor, current);
+        var context = intake(request, actor, current, owner);
         var now = Instant.now();
         var sessions = creationHistory(owner, current, actor, now);
         var evaluation = progression.evaluateAuthorizedHistory(null, context, now, sessions);
@@ -349,12 +349,31 @@ public class PrescriptionGeneration {
     }
 
     Context intake(UserProfileRequest profile, Authentication actor, PlanoResponseDTO existing) {
+        return intake(profile, actor, existing, null);
+    }
+
+    private Context intake(UserProfileRequest profile, Authentication actor, PlanoResponseDTO existing, String owner) {
         clinical.requireAutomaticEligibility(profile, true);
         var input = profile.getPrescriptionIntake();
         if (input == null || input.goal() == null || input.availability() == null || input.equipment() == null
                 || input.professionallyObservedPreparation() == null || profile.getAlunoTempId() != null
                 || input.availability().size() < profile.getFrequencyPerWeek()) {
             throw refused("INCOMPLETE_PRESCRIPTION_INTAKE");
+        }
+        var assessment = input.initialAssessment();
+        if (assessment != null) {
+            authorization.requireSpecialist(actor);
+            String professional = authorization.requireIdentity(actor);
+            // owner is supplied by the authorised reservation/generation path only.
+            // Edits use the persisted intake, never an updated questionnaire.
+            if (owner != null && (owner.equals(professional) || (existing != null && !processing(existing))
+                    || !plans.initialAssessmentAvailable(owner, professional)))
+                throw refused("INITIAL_ASSESSMENT_NOT_APPLICABLE");
+            if (owner == null && (existing == null || !authorization.isAssignedSpecialist(existing, actor)))
+                throw authorization.inaccessiblePlan();
+            if (!assessment.validOn(java.time.LocalDate.now(java.time.ZoneId.of("Europe/Lisbon")))
+                    || input.professionallyObservedPreparation().isEmpty())
+                throw refused("INITIAL_ASSESSMENT_INCOMPLETE");
         }
         var power = input.observedPowerRevisions() == null ? Map.<Long, Long>of() : input.observedPowerRevisions();
         if (!input.professionallyObservedPreparation().isEmpty() || !power.isEmpty()) {
@@ -386,7 +405,7 @@ public class PrescriptionGeneration {
         };
         var context = new Context(profile.getProtocol(),
                 new OptPhasePolicy.Readiness(OptPhasePolicy.Screening.CLEARED, input.goal(),
-                        Set.copyOf(input.professionallyObservedPreparation()), Capacity.INDEPENDENT, List.of()),
+                        Set.copyOf(input.professionallyObservedPreparation()), Capacity.INDEPENDENT, List.of(), assessment != null),
                 level, input.initialRecovery(), Set.copyOf(input.equipment()), Set.of(), List.copyOf(availability),
                 v1Only ? Set.copyOf(TrainingQuality.coveragePatterns()) : Set.of(),
                 preferred == null ? Set.of() : Set.copyOf(preferred), Map.of(), Set.copyOf(power.keySet()), profile.getFrequencyPerWeek());

@@ -13,7 +13,19 @@ import java.util.Set;
 
 public record PrescriptionIntake(Goal goal, List<Availability> availability, Set<Equipment> equipment,
                                  Set<Preparation> professionallyObservedPreparation, Recovery recovery,
-                                 Map<Long, Long> observedPowerRevisions) {
+                                 Map<Long, Long> observedPowerRevisions, InitialAssessment initialAssessment) {
+    public record InitialAssessment(java.time.LocalDate observedOn, boolean independentControl,
+            boolean effortTolerated, boolean recoveryConfirmed, boolean professionalConfirmation) {
+        public boolean validOn(java.time.LocalDate today) {
+            return observedOn != null && !observedOn.isAfter(today) && !observedOn.isBefore(today.minusDays(28))
+                    && independentControl && effortTolerated && recoveryConfirmed && professionalConfirmation;
+        }
+    }
+
+    public PrescriptionIntake(Goal goal, List<Availability> availability, Set<Equipment> equipment,
+                              Set<Preparation> preparation, Recovery recovery, Map<Long, Long> power) {
+        this(goal, availability, equipment, preparation, recovery, power, null);
+    }
     public PrescriptionIntake(Goal goal, List<Availability> availability, Set<Equipment> equipment,
                               Set<Preparation> preparation, Recovery recovery) {
         this(goal, availability, equipment, preparation, recovery, null);

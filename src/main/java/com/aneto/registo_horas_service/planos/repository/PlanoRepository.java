@@ -23,10 +23,17 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     interface AssignedPractitioner {
         UUID getPublicId();
         String getUsername();
+        boolean getInitialAssessmentAvailable();
     }
 
     @Query(value = """
-            SELECT u.public_id AS "publicId", u.username AS username
+            SELECT u.public_id AS "publicId", u.username AS username,
+                   (NOT EXISTS (SELECT 1 FROM registos.training_session_observation o
+                                WHERE o.subject = CAST(u.public_id AS text))
+                    AND NOT EXISTS (SELECT 1 FROM registos.planos prior
+                                    WHERE prior.nome_aluno = CAST(u.public_id AS text)
+                                      AND prior.estado_pedido IN ('PENDENTE','FINALIZADO','FECHADO')))
+                      AS "initialAssessmentAvailable"
             FROM auth.tb_users u
             LEFT JOIN LATERAL (
                 SELECT p.especialista, p.conta_associada, count(*) OVER (PARTITION BY p.data_update) AS simultaneous

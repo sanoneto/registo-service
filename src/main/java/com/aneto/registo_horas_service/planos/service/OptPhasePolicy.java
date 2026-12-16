@@ -27,7 +27,13 @@ public class OptPhasePolicy {
     public record Readiness(@NotNull Screening screening, @NotNull Goal goal,
                             @NotNull Set<@NotNull Preparation> observedPreparation,
                             @NotNull Capacity capacity,
-                            @NotNull @Size(max = 12) List<@NotNull @Valid Observation> recentSessions) {}
+                            @NotNull @Size(max = 12) List<@NotNull @Valid Observation> recentSessions,
+                            @com.fasterxml.jackson.annotation.JsonIgnore boolean assessedEntry) {
+        public Readiness(Screening screening, Goal goal, Set<Preparation> preparation,
+                         Capacity capacity, List<Observation> sessions) {
+            this(screening, goal, preparation, capacity, sessions, false);
+        }
+    }
     public record Observation(boolean techniqueMaintained, boolean effortTolerated, boolean recovered) {
         boolean supportsProgression() { return techniqueMaintained && effortTolerated && recovered; }
     }
@@ -63,7 +69,8 @@ public class OptPhasePolicy {
             issues.add("FUNCTIONAL_CAPACITY_REQUIRES_ADAPTATION");
         }
         var history = readiness.recentSessions();
-        if (rule.phase() != OptPhase.STABILIZATION_ENDURANCE && history.size() < 2) {
+        if (rule.phase() != OptPhase.STABILIZATION_ENDURANCE && history.size() < 2
+                && !(readiness.assessedEntry() && history.isEmpty())) {
             issues.add("INSUFFICIENT_OBSERVED_HISTORY");
         }
         if (history.stream().skip(Math.max(0, history.size() - 2L)).anyMatch(item -> !item.supportsProgression())) {
