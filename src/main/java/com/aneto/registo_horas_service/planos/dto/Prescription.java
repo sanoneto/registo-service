@@ -59,7 +59,11 @@ public final class Prescription {
     public record Plan(@NotBlank String protocolVersion, @NotBlank String policyVersion,
                        @NotEmpty @Size(max = 7) List<@NotNull @Valid Session> sessions) {}
 
-    public record Duration(int workSeconds, int restSeconds, int transitionSeconds, int warmUpSeconds, int coolDownSeconds) {
+    public record Duration(int workSeconds, int restSeconds, int transitionSeconds, int warmUpSeconds, int coolDownSeconds, List<String> approachExercises) {
+        public Duration { approachExercises = approachExercises == null ? List.of() : List.copyOf(approachExercises); }
+        public Duration(int work, int rest, int transitions, int warm, int cool) {
+            this(work, rest, transitions, warm, cool, List.of());
+        }
         public int totalSeconds() { return workSeconds + restSeconds + transitionSeconds + warmUpSeconds + coolDownSeconds; }
     }
     public record Counts(int direct, int indirect) {}

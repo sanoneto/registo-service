@@ -192,7 +192,10 @@ public class WeeklyPrescriptionPlanner {
         if (sessions.stream().anyMatch(session -> session.blocks().isEmpty()) || !covered.containsAll(context.requiredPatterns())) {
             return insufficient("REQUIRED_COVERAGE_OR_MINIMUM_DOSE_UNAVAILABLE");
         }
-        TrainingQuality.addCore(context, rule, catalogue, sessions, selections, available, limits, duration, validator);
+        var coreOrder = new ArrayList<>(sessions);
+        if (timeAware) coreOrder.sort(Comparator.comparingDouble(s ->
+                (double) duration.calculate(s,catalogue).totalSeconds()/available.get(s.day())));
+        TrainingQuality.addCore(context, rule, catalogue, coreOrder, selections, available, limits, duration, validator);
         if (rule.phase() == OptPhase.MUSCULAR_DEVELOPMENT && context.readiness().goal() == Goal.HYPERTROPHY
                 && context.recovery() == Recovery.NORMAL && sessions.size() >= 3)
             distributeWork(sessions, selections, available, catalogue, limits);
@@ -238,10 +241,13 @@ public class WeeklyPrescriptionPlanner {
         }
     }
 
-    // Only unpaired OPT 3 blocks. Each move strictly reduces the sum of squared session loads.
+    private int load(Session session,Map<Long,Candidate> catalogue,Map<DayOfWeek,Integer> available) {
+        return duration.calculate(session,catalogue).totalSeconds()*1000/(60*available.get(session.day()));
+    }
+    // Time breaks ties on set balance. Bound moves because final rests can vary by ordering.
     private void distributeWork(List<Session> week, List<Selection> selections, Map<DayOfWeek,Integer> available,
                                 Map<Long,Candidate> catalogue, Limits limits) {
-        while (true) {
+        for (int moves=0; moves<week.size()*3; moves++) {
             Move best = null;
             var baseline = volume.calculate(week, catalogue);
             for (var from : week) {
@@ -252,7 +258,7 @@ public class WeeklyPrescriptionPlanner {
                     var candidate = catalogue.get(dose.exerciseId());
                     for (var to : week) {
                         int gain = dose.sets() * (workSets(from) - workSets(to) - dose.sets());
-                        if (gain <= (best == null ? 0 : best.gain()) || to.blocks().size() >= 30) continue;
+                        if (gain < 0 || to.blocks().size() >= 30) continue;
                         if (to.blocks().stream().flatMap(b -> b.items().stream())
                                 .anyMatch(i -> redundant(candidate, catalogue.get(i.dose().exerciseId())))) continue;
                         var trial = new ArrayList<>(week);
@@ -263,6 +269,10 @@ public class WeeklyPrescriptionPlanner {
                         var next = new Session(to.day(), right);
                         trial.set(week.indexOf(from), new Session(from.day(), left));
                         trial.set(week.indexOf(to), next);
+                        int oldGap = Math.abs(load(from,catalogue,available)-load(to,catalogue,available));
+                        int newGap = Math.abs(load(trial.get(week.indexOf(from)),catalogue,available)-load(next,catalogue,available));
+                        gain = gain*1001 + oldGap - newGap;
+                        if (gain <= (best == null ? 0 : best.gain())) continue;
                         if (duration.calculate(next, catalogue).totalSeconds() <= available.get(to.day()) * 60
                                 && validator.volumeIssues(trial, catalogue, limits).isEmpty()
                                 && volume.calculate(trial, catalogue).entrySet().stream().allMatch(entry ->

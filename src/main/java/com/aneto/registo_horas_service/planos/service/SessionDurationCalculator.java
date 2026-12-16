@@ -36,6 +36,37 @@ public class SessionDurationCalculator {
         return new Duration(work, rest, transitions, WARM_UP_SECONDS, COOL_DOWN_SECONDS);
     }
 
+    // Specific preparation is optional, separate from effective sets and restricted
+    // to the first two distinct loaded compound patterns. Never pad spare time.
+    record Ramp(String name, int seconds) {}
+    static java.util.List<Ramp> approach(Context context, Session session, Map<Long,Candidate> catalogue, int base) {
+        if (!TrainingQuality.v1Profile(context) || context.recovery() != Recovery.NORMAL) return java.util.List.of();
+        int remaining = PrescriptionValidator.availability(context).get(session.day()) * 60 - base;
+        var patterns = new java.util.HashSet<Object>();
+        var steps = new java.util.ArrayList<Ramp>();
+        for (var block : session.blocks()) {
+            if (block.purpose() != Purpose.WORK || block.items().size() != 1) continue;
+            var item = block.items().getFirst();
+            var candidate = catalogue.get(item.dose().exerciseId());
+            var m = candidate.metadata();
+            if (m.articulation() != com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Articulation.MULTI_JOINT
+                    || m.laterality() != Laterality.BILATERAL || m.equipment().isEmpty()
+                    || item.dose().percent1rm() == null || item.dose().percent1rm() < 75
+                    || !java.util.Collections.disjoint(patterns,m.patterns())) continue;
+            int seconds = approachSeconds(block);
+            if (remaining < seconds) break;
+            steps.add(new Ramp(candidate.name(),seconds));
+            remaining -= seconds;
+            patterns.addAll(m.patterns());
+            if (steps.size() == 2) break;
+        }
+        return steps;
+    }
+
+    private static int approachSeconds(Block block) {
+        return 2 * (4 * 4 + block.restAfterRoundSeconds());
+    }
+
     int repetitionSeconds(Item item) {
         if (item.holdSeconds() > 0) return item.holdSeconds();
         return switch (item.dose().tempo()) {

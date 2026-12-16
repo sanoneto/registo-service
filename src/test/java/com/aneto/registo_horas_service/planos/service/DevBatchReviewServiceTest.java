@@ -49,6 +49,27 @@ class DevBatchReviewServiceTest {
         when(videos.status(i.id())).thenReturn(new ExerciseVideoReviewService.Status(i.id(),"hash",ExerciseVideoReview.State.CONTENT_VERIFIED,i.videoRevision(),false));
     }
  }
+ @Test void expandedQueueRequiresCurrentVideoAndSavedRevision(){
+    setup();
+    long id=401L;
+    var proposal=mock(ExerciseClassificationProposal.class);
+    when(proposal.getId()).thenReturn(999L);
+    when(proposal.getBaseline()).thenReturn(new ObjectMapper().createObjectNode().put("name","test")
+        .put("id",id).put("revision",0).put("category","PEITO"));
+    when(proposals.findFirstByExerciseIdOrderByIdDesc(id)).thenReturn(Optional.of(proposal));
+    when(proposals.lockById(999L)).thenReturn(Optional.of(proposal));
+    when(exercises.lockForVideoReview(id)).thenReturn(Optional.of(new Exercises()));
+    var meta=catalog.detail(37L).metadata();
+    meta.restrictions().clear();
+    var entry=new Entry(id,"test","PEITO","b","fixture.mp4",State.PROPOSED,1L,meta,Set.of());
+    when(catalog.detail(id)).thenReturn(entry);
+    when(catalog.list(null,null,false)).thenReturn(List.of(new Summary(id,"test","PEITO","b",State.PROPOSED,List.of())));
+    when(videos.status(id)).thenReturn(new ExerciseVideoReviewService.Status(id,"hash",ExerciseVideoReview.State.CONTENT_VERIFIED,7L,false));
+    assertEquals(List.of(),service.queue(actor).getFirst().blockers());
+    assertThrows(ResponseStatusException.class,()->service.approve(new Decision(true,"test",List.of(new Item(id,1L,6L,999L,true))),actor));
+    service.approve(new Decision(true,"test",List.of(new Item(id,1L,7L,999L,true))),actor);
+    verify(catalog).review(eq(id),eq(1L),eq(State.VERIFIED),contains("999"),eq("synthetic-specialist"));
+ }
  @Test void specialistOnly(){
     doThrow(new AccessDeniedException("denied")).when(auth).requireSpecialist(actor);
     assertThrows(AccessDeniedException.class,()->service.approve(decision,actor));

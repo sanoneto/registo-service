@@ -19,11 +19,24 @@ public final class TrainingQuality {
                 && context.recovery() != null && !context.equipment().isEmpty();
     }
 
+    private static String approachGuidance(Result result) {
+        var days = new ArrayList<String>();
+        for (var session : result.plan().sessions()) {
+            var time = result.sessionDuration().get(session.day());
+            if (time == null || time.warmUpSeconds() <= SessionDurationCalculator.WARM_UP_SECONDS) continue;
+            days.add(session.day().getDisplayName(java.time.format.TextStyle.FULL,Locale.forLanguageTag("pt-PT"))+" ("+String.join(", ",time.approachExercises())+")");
+        }
+        if (days.isEmpty()) return "";
+        return " Aproximação específica incluída no aquecimento de " + String.join(", ",days)
+              + " — nos exercícios indicados, 2 × 4 repetições a ritmo 2-0-2 com carga leve e progressiva, abaixo da carga de trabalho. Respeite o descanso do exercício após cada série, sem chegar à fadiga.";
+    }
+
     static String guidance(Context context, Result result) {
         return " · " + result.plan().sessions().size() + " sessões prescritas, " + context.requestedDays()
                 + " pretendidas, " + context.availability().size() + " dias disponíveis."
                 + " Aquecimento (" + SessionDurationCalculator.WARM_UP_SECONDS / 60
-                + " min estimados) — movimento leve e ensaio dos primeiros padrões sem carga, seguido de aproximação gradual."
+                + " min de base) — movimento leve e ensaio dos primeiros padrões sem carga, seguido de aproximação gradual."
+                + approachGuidance(result)
                 + " Prolongar se necessário antes de trabalho pesado. Não iniciar sem preparação suficiente."
                 + " Retorno à calma (" + SessionDurationCalculator.COOL_DOWN_SECONDS / 60
                 + " min estimados) — reduzir o ritmo gradualmente até recuperar."

@@ -53,7 +53,8 @@ public class DevBatchReviewService {
     public List<Card> queue(Authentication actor) {
         authorization.requireSpecialist(actor);
         var inventory=catalog.list(null,null,false);
-        return POLICY.keySet().stream().sorted().map(id->inspect(id,inventory)).toList();
+        return inventory.stream().filter(r -> r.state()==State.PROPOSED)
+                .map(ExerciseMetadataService.Summary::id).sorted().map(id->inspect(id,inventory)).toList();
     }
 
     private Card inspect(long id,List<ExerciseMetadataService.Summary> inventory) {
@@ -61,28 +62,35 @@ public class DevBatchReviewService {
         var entry=catalog.detail(id);
         var status=videos.status(id);
         var errors=new ArrayList<String>();
-        if(!policy.reference().equals(entry.videoReference()) || status.blocked()
+        if((policy!=null && !policy.reference().equals(entry.videoReference())) || entry.videoReference()==null || entry.videoReference().isBlank() || status.blocked()
                 || status.state()!=ExerciseVideoReview.State.CONTENT_VERIFIED || status.revision()==null)
             errors.add("Confirmar o conteúdo do vídeo original");
         if(inventory.stream().noneMatch(r->r.id()==id && r.flags().stream().allMatch("INCOMPLETE_METADATA"::equals)))
             errors.add("Resolver alertas do inventário individualmente");
         var proposal=proposals.findFirstByExerciseIdOrderByIdDesc(id);
-        if(proposal.filter(p->p.getId()==policy.proposal() && p.getRejectedAt()==null
+        if(proposal.filter(p->(policy==null || p.getId()==policy.proposal()) && p.getRejectedAt()==null
                 && entry.name().equals(p.getBaseline().path("name").asText())).isEmpty())
             errors.add("Proposta de origem alterada ou rejeitada");
         if(entry.state()!=State.PROPOSED) errors.add(entry.state()==State.PENDING_REVIEW?
                 "Completar e guardar a proposta":"Decisão já registada");
         var m=entry.metadata();
         if(m==null || !validator.validate(m).isEmpty() || m.primaryMuscles().isEmpty()
-                || !m.patterns().contains(policy.pattern()) || m.planes().isEmpty() || m.contractions().isEmpty()
+                || m.patterns().isEmpty() || (policy!=null && !m.patterns().contains(policy.pattern())) || m.planes().isEmpty() || m.contractions().isEmpty()
                 || m.references().isEmpty() || m.experience().isEmpty() || m.functionalCapacity().isEmpty()
                 || m.goals().isEmpty() || m.optPhases().isEmpty() || m.equipment().isEmpty()
                 || !Collections.disjoint(m.primaryMuscles(),m.secondaryMuscles()))
             errors.add("Completar os metadados, equipamento, capacidade e fontes ou rever individualmente");
-        else if(policy.restriction()!=null && m.restrictions().stream().noneMatch(r->
+        else if(policy!=null && policy.restriction()!=null && m.restrictions().stream().noneMatch(r->
                 policy.restriction().equals(r.conditionCode()) && r.action()!=null))
             errors.add("Rever a restrição de segurança da proposta original");
-        return new Card(entry,status.revision(),policy.proposal(),List.copyOf(errors));
+        if(policy==null && (id==328L || entry.category()==null || !Set.of("PEITO","PERNAS","COSTAS","OMBROS","BRAÇOS","CORE").contains(entry.category())
+                || m==null || m.restrictions()==null || !m.restrictions().isEmpty()
+                || m.optPhases()==null || m.optPhases().contains(ExerciseMetadata.OptPhase.POWER)
+                || proposal.filter(p->p.getBaseline().path("id").asLong(-1)==id
+                    && p.getBaseline().path("revision").asLong(-1)<entry.revision()
+                    && p.getBaseline().path("category").asText().equals(entry.category())).isEmpty()))
+            errors.add("Exige revisão individual da segurança e da origem");
+        return new Card(entry,status.revision(),proposal.map(p->p.getId()).orElse(0L),List.copyOf(errors));
     }
 
     private ResponseStatusException conflict(){
@@ -98,18 +106,21 @@ public class DevBatchReviewService {
         var ids=new TreeSet<Long>();
         for(var item:request.items()){
             var policy=POLICY.get(item.id());
-            if(policy==null || !ids.add(item.id()) || policy.proposal()!=item.proposalId()
+            if(policy==null && (item.id()==328L || proposals.findFirstByExerciseIdOrderByIdDesc(item.id())
+                    .filter(p->p.getId().equals(item.proposalId()) && p.getRejectedAt()==null).isEmpty())) throw conflict();
+            if(!ids.add(item.id()) || (policy!=null && policy.proposal()!=item.proposalId())
                     || !Boolean.TRUE.equals(item.variantConfirmed()))throw conflict();
         }
         budget.lockPilot().orElseThrow(this::conflict);
         for(long id:ids){
             exercises.lockForVideoReview(id).orElseThrow(this::conflict);
-            proposals.lockById(POLICY.get(id).proposal()).orElseThrow(this::conflict);
+            var source=request.items().stream().filter(i->i.id()==id).findFirst().orElseThrow(this::conflict);
+            proposals.lockById(source.proposalId()).orElseThrow(this::conflict);
         }
         var inventory=catalog.list(null,null,false);
         for(var item:request.items()){
             var card=inspect(item.id(),inventory);
-            if(!card.blockers().isEmpty() || card.entry().revision()!=item.revision()
+            if(card.proposalId()!=item.proposalId() || !card.blockers().isEmpty() || card.entry().revision()!=item.revision()
                     || !Objects.equals(card.videoRevision(),item.videoRevision()))throw conflict();
         }
         UUID batch=UUID.randomUUID();
