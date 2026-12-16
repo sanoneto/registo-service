@@ -12,6 +12,13 @@ import java.util.*;
 public final class TrainingQuality {
     private TrainingQuality() {}
 
+    static boolean v1Profile(Context context) {
+        return "nasm_hipertrofia".equals(context.protocolId()) && context.readiness().goal() == Goal.HYPERTROPHY
+                && context.readiness().capacity() == Capacity.INDEPENDENT && context.experience() == Level.HIGH
+                && context.readiness().screening() == OptPhasePolicy.Screening.CLEARED
+                && context.recovery() != null && !context.equipment().isEmpty();
+    }
+
     static String guidance(Context context, Result result) {
         return " · " + result.plan().sessions().size() + " sessões prescritas, " + context.requestedDays()
                 + " pretendidas, " + context.availability().size() + " dias disponíveis."
@@ -19,7 +26,10 @@ public final class TrainingQuality {
                 + " min estimados) — movimento leve e ensaio dos primeiros padrões sem carga, seguido de aproximação gradual."
                 + " Prolongar se necessário antes de trabalho pesado. Não iniciar sem preparação suficiente."
                 + " Retorno à calma (" + SessionDurationCalculator.COOL_DOWN_SECONDS / 60
-                + " min estimados) — reduzir o ritmo gradualmente até recuperar.";
+                + " min estimados) — reduzir o ritmo gradualmente até recuperar."
+                + " Intensidade — respeite a carga e o esforço prescritos (RIR: repetições em reserva, RPE: esforço percebido)."
+                + " Progressão — mantenha a dose até reavaliação da técnica e tolerância."
+                + " Recuperação — adie a sessão se não recuperou e interrompa se surgirem sintomas.";
     }
 
     // Restrict transfer to the reviewed variants. Never use these as an OPT strength/stability pair.
@@ -59,7 +69,7 @@ public final class TrainingQuality {
             case MAXIMAL_STRENGTH, POWER -> conservative ? 2 : 3;
         };
         int increase = trained && tolerated && !demanding && d.percent1rm().min()+5 <= limits.maxPercent1rm() ? 5 : 0;
-        int rest = demanding || conservative || d.percent1rm().min() >= 85 ? rule.restAfterBlockSeconds().max()
+        int rest = ctx.highEffortIds().contains(c.id()) || demanding || conservative || d.percent1rm().min() >= 85 ? rule.restAfterBlockSeconds().max()
                 : Math.clamp(growth ? 75 : 45, rule.restAfterBlockSeconds().min(), rule.restAfterBlockSeconds().max());
         return new Target(Math.min(sets,d.sets().max()),reps,increase,rest);
     }

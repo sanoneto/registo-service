@@ -116,8 +116,62 @@ public class WeeklyPrescriptionPlanner {
             return insufficient("REQUIRED_COVERAGE_OR_MINIMUM_DOSE_UNAVAILABLE");
         }
         TrainingQuality.addCore(context, rule, catalogue, sessions, selections, available, limits, duration, validator);
+        if (rule.phase() == OptPhase.MUSCULAR_DEVELOPMENT && context.readiness().goal() == Goal.HYPERTROPHY
+                && context.recovery() == Recovery.NORMAL && sessions.size() >= 3)
+            distributeWork(sessions, selections, available, catalogue, limits);
         var immutable = sessions.stream().map(session -> new Session(session.day(), List.copyOf(session.blocks()))).toList();
         return new Draft(new Plan(rule.version(), policy.version, immutable), List.copyOf(selections), List.of());
+    }
+
+
+    private record Move(Session from, Session to, Block block, int gain) {}
+
+    private static int workSets(Session day) {
+        return day.blocks().stream().filter(b -> b.purpose() == Purpose.WORK)
+                .mapToInt(b -> b.items().getFirst().dose().sets()).sum();
+    }
+
+    // Only unpaired OPT 3 blocks. Each move strictly reduces the sum of squared session loads.
+    private void distributeWork(List<Session> week, List<Selection> selections, Map<DayOfWeek,Integer> available,
+                                Map<Long,Candidate> catalogue, Limits limits) {
+        while (true) {
+            Move best = null;
+            var baseline = volume.calculate(week, catalogue);
+            for (var from : week) {
+                if (from.blocks().stream().filter(b -> b.purpose() == Purpose.WORK).count() <= 2) continue;
+                for (var block : from.blocks()) {
+                    if (block.purpose() != Purpose.WORK || block.items().size() != 1) continue;
+                    var dose = block.items().getFirst().dose();
+                    var candidate = catalogue.get(dose.exerciseId());
+                    for (var to : week) {
+                        int gain = dose.sets() * (workSets(from) - workSets(to) - dose.sets());
+                        if (gain <= (best == null ? 0 : best.gain()) || to.blocks().size() >= 30) continue;
+                        if (to.blocks().stream().flatMap(b -> b.items().stream())
+                                .anyMatch(i -> redundant(candidate, catalogue.get(i.dose().exerciseId())))) continue;
+                        var trial = new ArrayList<>(week);
+                        var left = new ArrayList<>(from.blocks());
+                        left.remove(block);
+                        var right = new ArrayList<>(to.blocks());
+                        right.addFirst(block);
+                        var next = new Session(to.day(), right);
+                        trial.set(week.indexOf(from), new Session(from.day(), left));
+                        trial.set(week.indexOf(to), next);
+                        if (duration.calculate(next, catalogue).totalSeconds() <= available.get(to.day()) * 60
+                                && validator.volumeIssues(trial, catalogue, limits).isEmpty()
+                                && volume.calculate(trial, catalogue).entrySet().stream().allMatch(entry ->
+                                    entry.getValue().workDays() >= baseline.get(entry.getKey()).workDays()))
+                            best = new Move(from, to, block, gain);
+                    }
+                }
+            }
+            if (best == null) return;
+            var move = best;
+            move.from().blocks().remove(move.block());
+            move.to().blocks().addFirst(move.block());
+            long id = move.block().items().getFirst().dose().exerciseId();
+            selections.replaceAll(v -> v.day() == move.from().day() && v.exerciseId() == id
+                    ? new Selection(move.to().day(), id, v.catalogRevision(), v.name(), v.score(), v.factors()) : v);
+        }
     }
 
     static boolean redundant(Candidate next, Candidate previous) {

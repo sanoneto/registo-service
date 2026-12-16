@@ -118,10 +118,20 @@ public class TrainingProgressionService {
     }
 
     private Context incorporateHistory(Context request, List<TrainingHistory.Session> sessions, RecoveryPolicy.Assessment assessment) {
+        var highEffort = new java.util.HashSet<Long>();
         var tolerance = new TreeMap<Long, Boolean>();
         var latest = latestExerciseRecords(sessions);
         catalogue.findAllById(latest.keySet()).forEach(row -> {
             var observed = latest.get(row.getExerciseId()).observation();
+            if (row.getRevision() == observed.exerciseRevision()) {
+                // Inspect every set of the latest exposure, including effort at the end of the session.
+                sessions.stream().map(session -> session.details().sets().stream().map(SetRecord::observation)
+                        .filter(set -> set.exerciseId().longValue() == row.getExerciseId()).toList())
+                        .filter(sets -> !sets.isEmpty()).findFirst()
+                        .filter(sets -> sets.stream().anyMatch(set -> set.exerciseRevision().longValue() == row.getRevision()
+                                && ((set.rpe() != null && set.rpe() >= 8) || (set.rir() != null && set.rir() <= 2))))
+                        .ifPresent(sets -> highEffort.add(row.getExerciseId()));
+            }
             if (row.getRevision() == observed.exerciseRevision() && observed.technique() == Technique.DEGRADED) {
                 tolerance.put(row.getExerciseId(), false);
             } else if (row.getRevision() == observed.exerciseRevision() && observed.tolerated() != null) {
@@ -153,7 +163,7 @@ public class TrainingProgressionService {
                 || request.recovery() == Recovery.REDUCED ? Recovery.REDUCED : Recovery.NORMAL;
         return new Context(request.protocolId(), readiness, request.experience(), recoveryLevel, request.equipment(),
                 request.declaredConditions(), request.availability(), request.requiredPatterns(), request.preferredIds(),
-                tolerance, request.observedPowerVariants(), request.preferredFrequency());
+                tolerance, request.observedPowerVariants(), request.preferredFrequency(), highEffort);
     }
 
     private static Map<Long, SetRecord> latestExerciseRecords(List<TrainingHistory.Session> sessions) {

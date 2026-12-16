@@ -291,6 +291,28 @@ class IntelligentPrescriptionTest {
         return new Plan(original.protocolVersion(), original.policyVersion(), sessions);
     }
 
+    @Test
+    void v1RecoveryReadinessAndEffort() {
+        var ctx = context("nasm_hipertrofia", Goal.HYPERTROPHY, Level.HIGH, 90, 3, Set.of(Equipment.MACHINE), Set.of());
+        assertTrue(TrainingQuality.v1Profile(ctx));
+        assertFalse(TrainingQuality.v1Profile(general(45, 2)));
+        var effort = new Context(ctx.protocolId(), ctx.readiness(), ctx.experience(), Recovery.NORMAL,
+                ctx.equipment(), Set.of(), ctx.availability(), Set.of(), Set.of(), Map.of(), Set.of(), 3, Set.of(1001L));
+        var rule = registry.require(ctx.protocolId());
+        var fixture = new ExerciseEligibilityFilter.Candidate(1001, 4, "fixture", generalFixtures().getFirst().getMetadata());
+        var limits = policy.limits(ctx, rule);
+        assertTrue(TrainingQuality.dose(ctx, rule, fixture, limits).rest() < TrainingQuality.dose(effort, rule, fixture, limits).rest());
+        assertEquals(rule.restAfterBlockSeconds().max(), TrainingQuality.dose(effort, rule, fixture, limits).rest());
+        for (boolean recovered : List.of(false, true)) {
+            var ready = new Readiness(Screening.CLEARED, Goal.HYPERTROPHY, ctx.readiness().observedPreparation(),
+                    Capacity.INDEPENDENT, List.of(new Observation(true,true,recovered), new Observation(true,true,true)));
+            var reduced = new Context(ctx.protocolId(), ready, Level.HIGH, Recovery.REDUCED, ctx.equipment(),
+                    Set.of(), ctx.availability(), Set.of(), Set.of(), Map.of(), Set.of());
+            assertTrue(TrainingQuality.v1Profile(reduced));
+            for (long id : List.of(44L,49L,150L)) assertEquals(recovered, ExerciseEligibilityFilter.technicalReadiness(id, reduced));
+        }
+    }
+
     private static Context general(int minutes, int available) {
         return context("nasm_estabilizacao", Goal.GENERAL_FITNESS, Level.LOW, minutes, available, Set.of(), Set.of());
     }

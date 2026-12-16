@@ -84,8 +84,20 @@ public class ExerciseEligibilityFilter {
                 && (phase != OptPhase.POWER || role == ProtocolRegistry.Role.STRENGTH));
     }
 
+    static boolean technicalReadiness(long id, Context context) {
+        if (id != 44 && id != 49 && id != 150) return true;
+        var ready = context.readiness();
+        var recent = ready.recentSessions();
+        return ready.capacity() == Capacity.INDEPENDENT
+                && ready.observedPreparation().contains(ProtocolRegistry.Preparation.STABILITY_UNDER_LOAD)
+                && context.experience() != Level.LOW
+                && (context.recovery() == com.aneto.registo_horas_service.planos.dto.Prescription.Recovery.NORMAL
+                    || (context.experience() == Level.HIGH && recent.size() >= 2
+                        && recent.stream().limit(2).allMatch(OptPhasePolicy.Observation::supportsProgression)));
+    }
+
     private boolean isEligible(long exerciseId, ExerciseMetadata data, Context context, ProtocolRegistry.Rule rule) {
-        if (context.readiness().screening() != OptPhasePolicy.Screening.CLEARED
+        if (!technicalReadiness(exerciseId, context) || context.readiness().screening() != OptPhasePolicy.Screening.CLEARED
                 || !data.functionalCapacity().contains(context.readiness().capacity())
                 || !(TrainingQuality.core(exerciseId, data)
                     ? data.experience().contains(context.experience()) && data.difficulty().ordinal() <= context.experience().ordinal()

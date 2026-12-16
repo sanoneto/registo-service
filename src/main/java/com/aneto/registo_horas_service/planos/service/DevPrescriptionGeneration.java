@@ -34,6 +34,8 @@ import java.util.stream.Collectors;
 @ConditionalOnProperty(name = "training.prescription.persistence", havingValue = "true")
 @RequiredArgsConstructor
 public class DevPrescriptionGeneration {
+    @org.springframework.beans.factory.annotation.Value("${training.prescription.v1-only:false}")
+    private boolean v1Only;
     private final TrainingExecutionAuthorization authorization;
     private final ClinicalEligibilityService clinical;
     private final TrainingHistoryService history;
@@ -141,6 +143,7 @@ public class DevPrescriptionGeneration {
                 .validationStatus("VALIDACAO_TECNICA").reviewRequiredForEdits(true)
                 .deterministicPrescription(result).plan(toClassic(result, ids, evaluation.context())).build();
         var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
+        if (v1Only && !quality.gaps().isEmpty()) throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
         if (!quality.gaps().isEmpty()) response.setSummary(response.getSummary() + " · Cobertura incompleta: " + String.join(", ", quality.gaps()));
         var createProfile = creationProfile(request);
         storage.save(key, response);
@@ -224,6 +227,7 @@ public class DevPrescriptionGeneration {
         var result = orchestrator.validateManual(evaluation.context(), next);
         if (result.plan() == null) throw refused(String.join(", ", result.issues()));
         var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
+        if (v1Only && !quality.gaps().isEmpty()) throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
         stored.setSummary(registry.require(evaluation.context().protocolId()).label() + TrainingQuality.guidance(evaluation.context(), result)
                 + (quality.gaps().isEmpty() ? "" : " · Cobertura incompleta: " + String.join(", ", quality.gaps())));
         stored.setPlan(toClassic(result, ids, evaluation.context()));
@@ -296,11 +300,13 @@ public class DevPrescriptionGeneration {
             case "advanced_2_5y", "elite_5y", "athlete" -> Level.HIGH;
             case null, default -> throw refused("UNKNOWN_TRAINING_EXPERIENCE");
         };
-        return new Context(profile.getProtocol(),
+        var context = new Context(profile.getProtocol(),
                 new OptPhasePolicy.Readiness(OptPhasePolicy.Screening.CLEARED, input.goal(),
                         Set.copyOf(input.professionallyObservedPreparation()), Capacity.INDEPENDENT, List.of()),
                 level, input.initialRecovery(), Set.copyOf(input.equipment()), Set.of(), List.copyOf(availability),
                 Set.of(), preferred == null ? Set.of() : Set.copyOf(preferred), Map.of(), Set.copyOf(power.keySet()), profile.getFrequencyPerWeek());
+        if (v1Only && !TrainingQuality.v1Profile(context)) throw refused("V1_PROFILE_UNAVAILABLE");
+        return context;
     }
 
     private List<TrainingDay> toClassic(Result result, List<Long> ids, Context context) {

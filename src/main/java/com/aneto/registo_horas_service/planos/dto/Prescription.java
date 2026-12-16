@@ -30,7 +30,18 @@ public final class Prescription {
                           @NotNull @Size(max = 453) Set<@PositiveOrZero Long> preferredIds,
                           @NotNull @Size(max = 453) Map<@PositiveOrZero Long, @NotNull Boolean> latestTolerated,
                           @NotNull @Size(max = 453) Set<@PositiveOrZero Long> observedPowerVariants,
-                          @Min(1) @Max(7) Integer preferredFrequency) {
+                          @Min(1) @Max(7) Integer preferredFrequency,
+                          @Size(max = 453) Set<@PositiveOrZero Long> highEffortIds) {
+        public Context {
+            highEffortIds = highEffortIds == null ? Set.of() : Set.copyOf(highEffortIds);
+        }
+        public Context(String protocolId, Readiness readiness, Level experience, Recovery recovery,
+                       Set<Equipment> equipment, Set<String> conditions, List<Availability> availability,
+                       Set<Pattern> patterns, Set<Long> preferred, Map<Long,Boolean> tolerated, Set<Long> power,
+                       Integer preferredFrequency) {
+            this(protocolId, readiness, experience, recovery, equipment, conditions, availability, patterns,
+                    preferred, tolerated, power, preferredFrequency, Set.of());
+        }
         public Context(String protocolId, Readiness readiness, Level experience, Recovery recovery,
                        Set<Equipment> equipment, Set<String> conditions, List<Availability> availability,
                        Set<Pattern> patterns, Set<Long> preferred, Map<Long,Boolean> tolerated, Set<Long> power) {
