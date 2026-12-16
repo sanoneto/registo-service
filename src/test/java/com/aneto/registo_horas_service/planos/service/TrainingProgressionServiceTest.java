@@ -64,7 +64,7 @@ class TrainingProgressionServiceTest {
         assertEquals(Map.of(), captured.getValue().latestTolerated());
     }
 
-    private TrainingHistory.Session observation(UUID plan, int days, long revision) {
+    static TrainingHistory.Session observation(UUID plan, int days, long revision) {
         var now = Instant.now().minus(java.time.Duration.ofDays(days));
         var item = new SetInput(10001L, revision, 1, null, 10, 30, 7, 3, Technique.CONTROLLED,
                 Symptom.NONE, true, true, null);

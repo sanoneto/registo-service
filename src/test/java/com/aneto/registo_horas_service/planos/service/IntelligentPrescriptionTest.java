@@ -355,6 +355,75 @@ class IntelligentPrescriptionTest {
         assertTrue(WeeklyPrescriptionPlanner.redundant(a,new ExerciseEligibilityFilter.Candidate(2,1,"B",a.metadata())));
         assertFalse(WeeklyPrescriptionPlanner.redundant(a,new ExerciseEligibilityFilter.Candidate(3,1,"C",rows.get(2).getMetadata())));
     }
+    @ParameterizedTest
+    @ValueSource(strings = {"nasm_estabilizacao","nasm_resistencia_forca","nasm_hipertrofia","nasm_forca_maxima","nasm_potencia"})
+    void eligibleSyntheticWeekForEachPhase(String protocol) {
+        var rule = registry.require(protocol);
+        var goal = switch (rule.phase()) {
+            case STABILIZATION_ENDURANCE -> Goal.BALANCE;
+            case STRENGTH_ENDURANCE -> Goal.STRENGTH;
+            case MUSCULAR_DEVELOPMENT -> Goal.HYPERTROPHY;
+            case MAXIMAL_STRENGTH -> Goal.STRENGTH;
+            case POWER -> Goal.POWER;
+        };
+        var rows = new ArrayList<>(generalFixtures());
+        for (var base : generalFixtures()) {
+            var data = base.getMetadata();
+            rows.add(row(base.getExerciseId()+100, data.patterns().iterator().next(),
+                    data.primaryMuscles().iterator().next(), Level.HIGH, Set.of(), Laterality.BILATERAL));
+        }
+        fixtures(rows);
+        var observed = goal == Goal.POWER ? Set.of(1101L,1102L,1103L,1104L,1105L,1106L) : Set.<Long>of();
+        var input = context(protocol, goal, Level.HIGH, 40, 2, Set.of(), observed);
+        var result = engine.generate(input);
+        assertNotNull(result.plan(), result.status()+result.issues());
+        assertEquals(2, result.plan().sessions().size());
+        assertNotNull(engine.validateManual(input,result.plan()).plan());
+        // Exercise the real recommendation path too. Only identity and storage are test doubles.
+        var auth = mock(TrainingExecutionAuthorization.class);
+        var actor = mock(org.springframework.security.core.Authentication.class);
+        var owner = new UUID(0, 76);
+        when(auth.requireIdentity(actor)).thenReturn(owner.toString());
+        var history = mock(TrainingHistoryService.class);
+        when(history.recentForPrescription(isNull(), eq(actor), any())).thenReturn(List.of(
+                TrainingProgressionServiceTest.observation(owner, 4, 4), TrainingProgressionServiceTest.observation(owner, 9, 4)));
+        when(catalogue.findAllById(any())).thenAnswer(call -> {
+            var ids = new HashSet<Long>();
+            call.<Iterable<Long>>getArgument(0).forEach(ids::add);
+            return rows.stream().filter(r -> ids.contains(r.getExerciseId())).toList();
+        });
+        var progression = new TrainingProgressionService(history, new RecoveryPolicy(), new ProgressionPolicy("fixture", 2, 2),
+                new PhaseTransitionService(registry,opt), registry, engine, eligibility, catalogue);
+        var service = new PrescriptionGeneration(auth, new ClinicalEligibilityService(), history, progression, engine,
+                registry, opt, null, null, null, catalogue, exercises, null);
+        var screening = new com.aneto.registo_horas_service.planos.dto.ClinicalScreening(true,false,false,
+                com.aneto.registo_horas_service.planos.dto.ClinicalScreening.FunctionalCapacity.INDEPENDENT);
+        var profile = com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder()
+                .age(36).exerciseHistory("advanced_2_5y").pathology("Nenhuma").clinicalScreening(screening)
+                .frequencyPerWeek(2).durationPerSession("40 min").objective(goal.name())
+                .prescriptionIntake(new com.aneto.registo_horas_service.planos.dto.request.PrescriptionIntake(
+                        goal, input.availability(), Set.of(), rule.preparation(), Recovery.NORMAL,
+                        observed.stream().collect(java.util.stream.Collectors.toMap(id -> id, id -> 4L)))).build();
+        var decision = service.recommend(profile, owner.toString(), actor);
+        var option = decision.phases().stream().filter(x -> x.protocol().equals(protocol)).findFirst().orElseThrow();
+        assertTrue(option.eligible(), option.toString());
+        assertEquals(2, option.sessions());
+        assertNotNull(decision.recommended());
+        assertEquals(protocol, decision.recommended(), decision.toString());
+        profile.setClinicalScreening(new com.aneto.registo_horas_service.planos.dto.ClinicalScreening(true,true,false,
+                com.aneto.registo_horas_service.planos.dto.ClinicalScreening.FunctionalCapacity.INDEPENDENT));
+        var blocked = service.recommend(profile,owner.toString(),actor);
+        assertNull(blocked.recommended());
+        assertTrue(blocked.phases().stream().anyMatch(x -> x.reason().equals("REVIEW_REQUIRED")));
+
+        for(var session : result.plan().sessions()) {
+            var work = session.blocks().stream().filter(b -> b.purpose()==Purpose.WORK).toList();
+            assertFalse(work.isEmpty());
+            for(var block : work) assertEquals(rule.sequence().stream().map(Dose::role).toList(),
+                    block.items().stream().map(i->i.dose().role()).toList());
+        }
+    }
+
     private void fixtures(List<ExerciseCatalogMetadata> rows) {
         when(catalogue.findAllByStateOrderByExerciseId(State.VERIFIED)).thenReturn(rows);
         when(catalogue.findAllById(any())).thenReturn(rows);
