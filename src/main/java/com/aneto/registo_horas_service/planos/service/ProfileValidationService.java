@@ -22,6 +22,10 @@ public class ProfileValidationService {
 
     public void validate(UserProfileRequest profile, boolean deterministic) {
         if (profile == null) throw new IllegalArgumentException("Informe o perfil do praticante.");
+        if (profile.getBodyAssessment() != null) {
+            if (!deterministic) throw new IllegalArgumentException("Avaliacao corporal apenas no motor local.");
+            profile.getBodyAssessment().validate();
+        }
         if (profile.getAge() == null || profile.getAge() < 1 || profile.getAge() > 120) {
             throw new IllegalArgumentException("Informe uma idade válida em anos.");
         }

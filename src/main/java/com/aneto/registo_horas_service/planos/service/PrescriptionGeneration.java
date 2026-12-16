@@ -209,10 +209,17 @@ public class PrescriptionGeneration {
                 checked.muscleVolume(), generated.selection(), checked.issues());
 
         request.setStudentUsername(request.privateRecipient() ? null : owner);
+        var body = request.getBodyAssessment();
+        if (body != null) {
+            body.validate();
+            if (body.professionalConfirmed() && specialist(actor) == null)
+                throw refused("PROFESSIONAL_CONFIRMATION_REQUIRED");
+        }
         var response = TrainingPlanResponse.builder().isExistingPlan(true).userProfile(request)
                 .primaryObjective(request.getObjective()).summary(registry.require(context.protocolId()).label() + TrainingQuality.guidance(evaluation.context(), result))
                 .validationStatus("VALIDACAO_TECNICA").reviewRequiredForEdits(true)
                 .deterministicPrescription(result).plan(toClassic(result, ids, evaluation.context())).build();
+        if (body != null) response.setSummary(response.getSummary() + body.guidance());
         var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
         if (v1Only && !quality.gaps().isEmpty()) throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
         if (!quality.gaps().isEmpty()) response.setSummary(response.getSummary() + " · Cobertura incompleta: " + String.join(", ", quality.gaps()));

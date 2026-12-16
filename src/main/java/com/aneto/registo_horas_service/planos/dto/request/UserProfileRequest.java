@@ -63,6 +63,8 @@ public class UserProfileRequest {
     private String protocol;
     private boolean automaticPhase;
     private Double bodyFat;
+    @lombok.ToString.Exclude
+    private BodyAssessment bodyAssessment;
     private Integer mealsPerDay;
 
     private String medicalReportText;
