@@ -119,10 +119,15 @@ public class TrainingController {
     @GetMapping("/plan/{planId}/status")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<PlanoStatusResponse> getPlanStatus(@PathVariable String planId, Authentication authentication) {
-        executionAuthorization.requirePlanAccess(planId, authentication);
+        var access = executionAuthorization.requirePlanRead(planId, authentication);
         PlanoStatusResponse status = trainingPlanService.getStatusDoPlano(planId);
         if (status == null) {
             return ResponseEntity.notFound().build();
+        }
+        if (status.getPlano() != null && !executionAuthorization.hasRole(authentication, "ADMIN")
+                && !executionAuthorization.isAssignedSpecialist(access, authentication)
+                && !(access.isContaAssociada() && authentication.getName().equals(access.getNomeAluno()))) {
+            status.getPlano().setLegacyReadOnly(true);
         }
         return ResponseEntity.ok(status);
     }

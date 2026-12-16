@@ -25,6 +25,7 @@ class TrainingPlanPostgresIT {
         String key = "planos/aluno/plan/legacy.json";
         try (var sessions = new Configuration()
                 .addAnnotatedClass(Plano.class).addAnnotatedClass(PlanoDados.class)
+                .addAnnotatedClass(com.aneto.registo_horas_service.planos.modelos.LegacyPlanRead.class)
                 .setProperty("hibernate.connection.url", url)
                 .setProperty("hibernate.connection.username", "training_test")
                 .setProperty("hibernate.connection.password", "training_local_test")

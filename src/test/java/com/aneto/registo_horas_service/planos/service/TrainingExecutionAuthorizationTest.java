@@ -74,6 +74,23 @@ class TrainingExecutionAuthorizationTest {
         verifyNoInteractions(storage);
     }
 
+    @Test
+    void historicalGrantIsBoundToPlanAndAccountAndNeverEnablesWrites() {
+        var id = java.util.UUID.randomUUID();
+        var account = java.util.UUID.randomUUID().toString();
+        var actor = new UsernamePasswordAuthenticationToken(account, null,
+                AuthorityUtils.createAuthorityList("ROLE_ESPECIALISTA"));
+        actor.setDetails(new VerifiedUsername("revisor"));
+        when(plans.getByPlanoById(id)).thenReturn(plan);
+        assertThrows(AccessDeniedException.class, () -> authorization.requirePlanRead(id.toString(), actor));
+        when(plans.legacyRead(id, true, account)).thenReturn(true, false);
+        assertSame(plan, authorization.requirePlanRead(id.toString(), actor));
+        assertThrows(AccessDeniedException.class, () -> authorization.requirePlanAccess(id.toString(), actor));
+        assertThrows(AccessDeniedException.class, () -> authorization.requireOwner(plan, actor));
+        assertThrows(AccessDeniedException.class, () -> authorization.requirePlanRead(id.toString(), verified(account)));
+        assertThrows(AccessDeniedException.class, () -> authorization.requirePlanRead(id.toString(), actor));
+    }
+
     private UsernamePasswordAuthenticationToken verified(String account) {
         var result = new UsernamePasswordAuthenticationToken(account, null,
                 AuthorityUtils.createAuthorityList("ROLE_USER"));

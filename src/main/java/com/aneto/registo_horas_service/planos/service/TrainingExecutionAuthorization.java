@@ -37,6 +37,16 @@ public class TrainingExecutionAuthorization {
         return actor.getName();
     }
 
+    // Only GET handlers may use historical bindings. All mutations retain requirePlanAccess.
+    public PlanoResponseDTO requirePlanRead(String planId, Authentication actor) {
+        String principal = requireIdentity(actor);
+        UUID id = UUID.fromString(planId);
+        var plan = loadPlan(id, false);
+        if (hasRole(actor, "ADMIN") || isAssignedSpecialist(plan, actor) || isOwner(plan, actor)
+                || plans.legacyRead(id, hasRole(actor, "ESPECIALISTA"), principal)) return plan;
+        throw inaccessiblePlan();
+    }
+
     public PlanoResponseDTO requirePlanAccess(String planId, Authentication actor) {
         requireIdentity(actor);
         if (planId == null || planId.isBlank()) return null;

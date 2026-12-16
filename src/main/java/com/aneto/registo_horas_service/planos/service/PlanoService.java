@@ -13,6 +13,7 @@ import java.util.UUID;
 public interface PlanoService {
     PlanoResponseDTO createPlano(PlanoRequestDTO request);
 
+    boolean legacyRead(UUID id, boolean specialist, String principal);
     PlanoResponseDTO getByPlanoById(UUID id);
 
     void deletePlano(UUID id);

@@ -125,16 +125,37 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
             @Param("estadoPlano") EstadoPlano estadoPlano,
             Pageable pageable
     );
+    String LEGACY_READ = """
+        EXISTS (SELECT r.planId FROM LegacyPlanRead r
+            WHERE r.planId = p.id AND r.originalLink = p.link AND r.revokedAt IS NULL
+              AND cast(r.readerId as string) = :principal
+              AND ((r.readerKind = 'SPECIALIST' AND :specialist = true AND r.originalName = p.especialista)
+                OR (r.readerKind = 'OWNER' AND p.contaAssociada = true AND r.originalName = p.nomeAluno)))
+        """;
+
+    @Query("SELECT count(p)>0 FROM Plano p WHERE p.id=:id AND " + LEGACY_READ)
+    boolean legacyRead(@Param("id") UUID id, @Param("specialist") boolean specialist,
+                       @Param("principal") String principal);
+
     @Query("""
             SELECT p FROM Plano p
             WHERE (:admin = true
                 OR (:specialist = true AND p.especialista = :principal)
-                OR (p.contaAssociada = true AND p.nomeAluno = :principal))
+                OR (p.contaAssociada = true AND p.nomeAluno = :principal)
+                OR """ + " " + LEGACY_READ + """
+            )
             AND (CAST(:nome AS string) IS NULL OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', CAST(:nome AS string), '%')))
             AND (CAST(:estado AS string) IS NULL OR p.estadoPlano = :estado)
+            AND (CAST(:pedido AS string) IS NULL OR p.estadoPedido = :pedido
+              OR (:pedido = com.aneto.registo_horas_service.planos.enums.EstadoPedido.PENDENTE
+              AND p.estadoPedido = com.aneto.registo_horas_service.planos.enums.EstadoPedido.A_PROCESSAR))
             """)
-    Page<Plano> findVisiblePlans(@Param("admin") boolean admin, @Param("specialist") boolean specialist,
-                                 @Param("principal") String principal,
-                                 @Param("nome") String nome,
-                                 @Param("estado") EstadoPlano estado, Pageable pageable);
+    Page<Plano> visiblePage(@Param("admin") boolean admin, @Param("specialist") boolean specialist,
+                            @Param("principal") String principal, @Param("nome") String nome,
+                            @Param("estado") EstadoPlano estado, @Param("pedido") EstadoPedido pedido, Pageable pageable);
+
+    default Page<Plano> findVisiblePlans(boolean admin, boolean specialist, String principal,
+                                        String nome, EstadoPlano estado, Pageable pageable) {
+        return visiblePage(admin, specialist, principal, nome, estado, null, pageable);
+    }
 }

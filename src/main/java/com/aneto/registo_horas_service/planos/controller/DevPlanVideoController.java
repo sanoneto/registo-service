@@ -27,13 +27,15 @@ class DevPlanVideoController {
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<FileSystemResource> video(@PathVariable UUID planId, @PathVariable long exerciseId,
                                                      Authentication actor) {
-        authorization.requirePlanAccess(planId.toString(), actor);
+        authorization.requirePlanRead(planId.toString(), actor);
         var status = plans.getStatusDoPlano(planId.toString());
         if (status == null || status.getPlano() == null || status.getPlano().getPlan() == null)
             return ResponseEntity.notFound().build();
         var reference = status.getPlano().getPlan().stream().flatMap(day -> day.getExercises().stream())
                 .filter(ex -> Long.valueOf(exerciseId).equals(ex.getExerciseId()))
-                .map(ex -> ex.getVideoUrl()).filter(url -> url != null && url.matches("exercicios/[A-Za-z0-9_-]+[.]mp4"))
+                .map(ex -> ex.getVideoUrl()).filter(java.util.Objects::nonNull)
+                .map(url -> url.replaceFirst("^https://cdn[.]liveproact[.]com/", ""))
+                .filter(url -> url.matches("exercicios/[A-Za-z0-9_-]+[.]mp4"))
                 .findFirst().orElse(null);
         if (reference == null || videos.getCatalogItem(exerciseId)
                 .filter(item -> item.videoState() == ExerciseVideoReview.State.CONTENT_VERIFIED)

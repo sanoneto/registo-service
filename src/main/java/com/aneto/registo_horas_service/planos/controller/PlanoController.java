@@ -48,7 +48,7 @@ public class PlanoController {
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
     @GetMapping("/{id}")
     public ResponseEntity<PlanoResponseDTO> getPlanoById(@PathVariable UUID id, Authentication actor) {
-        return ResponseEntity.ok(authorization.requirePlanAccess(id.toString(), actor));
+        return ResponseEntity.ok(authorization.requirePlanRead(id.toString(), actor));
     }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA')")

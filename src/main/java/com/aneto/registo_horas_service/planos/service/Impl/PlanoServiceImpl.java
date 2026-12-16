@@ -52,6 +52,11 @@ public class PlanoServiceImpl implements PlanoService {
                 .orElseThrow(() -> new NoSuchElementException("Plano não encontrado."));
     }
 
+    @Override
+    public boolean legacyRead(UUID id, boolean specialist, String principal) {
+        return repository.legacyRead(id, specialist, principal);
+    }
+
     private PlanoResponseDTO toEnrichedResponse(Plano plano) {
         PlanoResponseDTO dto = mapper.toResponse(plano);
         dto.setDataInicio(plano.getDataInicio() != null ? plano.getDataInicio().toString() : null);
@@ -131,8 +136,13 @@ public class PlanoServiceImpl implements PlanoService {
                 // Older clients may send a filter value unknown to this backend.
             }
         }
-        return repository.findVisiblePlans(admin, specialist, principal, nomeFiltro, estadoPlano,
-                pageable).map(this::toEnrichedResponse);
+        EstadoPedido pedido = switch (estadoPlanoStr == null ? "" : estadoPlanoStr.toUpperCase(java.util.Locale.ROOT)) {
+            case "FECHADO" -> EstadoPedido.FECHADO;
+            case "PENDENTE" -> EstadoPedido.PENDENTE;
+            case "FINALIZADO" -> EstadoPedido.FINALIZADO;
+            default -> null;
+        };
+        return repository.visiblePage(admin, specialist, principal, nomeFiltro, estadoPlano, pedido, pageable).map(this::toEnrichedResponse);
     }
 
     @Override

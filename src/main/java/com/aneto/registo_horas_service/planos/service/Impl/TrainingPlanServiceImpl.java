@@ -151,8 +151,32 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
 
         // O plano pode ser carregado se estiver FINALIZADO ou PENDENTE.
         // loadFromS3 já sincroniza os blocos com a estrutura legada.
-        if (planoDisponivelParaLeitura(plano.getEstadoPedido()) && isLinkValido(plano.getLink())) {
-            loadFromS3(plano.getLink()).ifPresent(builder::plano);
+        if ((planoDisponivelParaLeitura(plano.getEstadoPedido()) || EstadoPedido.FECHADO.name().equals(plano.getEstadoPedido())) && isLinkValido(plano.getLink())) {
+            loadFromS3(plano.getLink()).ifPresent(data -> {
+                // Enrich the response only. Never regenerate or save a historical prescription.
+                if (data.getDeterministicPrescription() == null && data.getPlan() != null) {
+                    var catalogue = exerciseCatalog.getExerciseCatalog();
+                    for (var day : data.getPlan()) {
+                        if (day == null || day.getExercises() == null) continue;
+                        for (var ex : day.getExercises()) {
+                            if (ex == null || ex.getExerciseId() != null || ex.getName() == null
+                                    || ex.getVideoUrl() == null) continue;
+                            String ref = ex.getVideoUrl().replaceFirst("^https://cdn[.]liveproact[.]com/", "");
+                            if (!ref.matches("exercicios/[A-Za-z0-9_-]+[.]mp4")) continue;
+                            var matches = catalogue.stream()
+                                    .filter(c -> ex.getName().trim().equalsIgnoreCase(c.name()))
+                                    .filter(c -> ("https://cdn.liveproact.com/" + ref).equals(c.videoUrl())
+                                            || ("http://127.0.0.1:1/" + ref).equals(c.videoUrl()))
+                                    .toList();
+                            if (matches.size() == 1 && matches.get(0).videoState() ==
+                                    com.aneto.registo_horas_service.planos.modelos.ExerciseVideoReview.State.CONTENT_VERIFIED) {
+                                ex.setExerciseId(matches.get(0).id());
+                            }
+                        }
+                    }
+                }
+                builder.plano(data);
+            });
         }
 
         return builder.build();

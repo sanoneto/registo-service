@@ -24,6 +24,10 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class TrainingPlanResponse implements Serializable {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
+    private boolean legacyReadOnly;
+
     private Boolean isExistingPlan;
 
     @JsonAlias("clinicalSummary")
