@@ -2,6 +2,7 @@ package com.aneto.registo_horas_service.planos.controller;
 
 import com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest;
 import com.aneto.registo_horas_service.planos.service.*;
+import com.aneto.registo_horas_service.planos.repository.PlanoRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -18,6 +19,14 @@ public class OptRecommendationController {
     private final Optional<PrescriptionGeneration> generation;
     private final TrainingExecutionAuthorization authorization;
     private final ProfileValidationService validation;
+    private final PlanoRepository plans;
+
+    @GetMapping("/practitioners")
+    @PreAuthorize("hasRole('ESPECIALISTA')")
+    public List<PlanoRepository.AssignedPractitioner> practitioners(Authentication actor) {
+        authorization.requireSpecialist(actor);
+        return plans.assignedPractitioners(authorization.requireIdentity(actor));
+    }
 
     private PrescriptionGeneration engine() {
         return generation.orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE"));

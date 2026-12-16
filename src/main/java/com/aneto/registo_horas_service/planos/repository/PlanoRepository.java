@@ -20,6 +20,30 @@ import java.util.UUID;
 
 @Repository
 public interface PlanoRepository extends JpaRepository<Plano, UUID> {
+    interface AssignedPractitioner {
+        UUID getPublicId();
+        String getUsername();
+    }
+
+    @Query(value = """
+            SELECT u.public_id AS "publicId", u.username AS username
+            FROM auth.tb_users u
+            LEFT JOIN LATERAL (
+                SELECT p.especialista, p.conta_associada, count(*) OVER (PARTITION BY p.data_update) AS simultaneous
+                FROM registos.planos p
+                WHERE p.nome_aluno = CAST(u.public_id AS text)
+                  AND p.estado_plano='ATIVO' AND p.estado_pedido='FINALIZADO'
+                ORDER BY p.data_update DESC, p.id DESC LIMIT 1
+            ) latest ON true
+            WHERE u.enabled AND u.role IN ('USER','ESTAGIARIO')
+              AND ((latest.simultaneous = 1 AND latest.conta_associada AND latest.especialista = :specialist)
+                OR EXISTS (SELECT 1 FROM registos.training_prescription_assignment a
+                  WHERE a.practitioner_id = u.public_id AND CAST(a.specialist_id AS text) = :specialist
+                    AND a.granted_at <= CURRENT_TIMESTAMP AND a.revoked_at IS NULL))
+            ORDER BY u.username
+            """, nativeQuery = true)
+    List<AssignedPractitioner> assignedPractitioners(@Param("specialist") String specialist);
+
     interface VerifiedSession {
         UUID getPublicId();
         String getUsername();

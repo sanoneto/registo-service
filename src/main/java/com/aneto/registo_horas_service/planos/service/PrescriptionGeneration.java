@@ -91,10 +91,8 @@ public class PrescriptionGeneration {
         var input = request.getPrescriptionIntake();
         if (input == null || input.goal() == null || request.getFrequencyPerWeek() == null)
             throw refused("INCOMPLETE_PRESCRIPTION_INTAKE");
-        var subject = owner.equals(authorization.requireIdentity(actor)) ? null :
-                plans.findAtivoAndConcluidoByUsername(owner).orElseThrow(authorization::inaccessiblePlan);
         var now = Instant.now();
-        var sessions = checkedHistory(subject, actor, now);
+        var sessions = creationHistory(owner, null, actor, now);
         boolean reduced = input.initialRecovery() == Recovery.REDUCED;
         var options = new ArrayList<PhaseOption>();
         for (var rule : registry.rules()) {
@@ -171,9 +169,7 @@ public class PrescriptionGeneration {
         if (!context.readiness().observedPreparation().containsAll(rule.preparation())) throw refused("REVIEW_REQUIRED");
         if (!rule.goals().contains(context.readiness().goal())) throw refused("GOAL_PROTOCOL_MISMATCH");
         var now = Instant.now();
-        var subject = existing == null && !owner.equals(actor.getName())
-                ? plans.findAtivoAndConcluidoByUsername(owner).orElseThrow(authorization::inaccessiblePlan) : existing;
-        var screened = progression.screeningContext(context, now, checkedHistory(subject, actor, now));
+        var screened = progression.screeningContext(context, now, creationHistory(owner, existing, actor, now));
         var issues = phasePolicy.preparationIssues(rule, screened.readiness());
         if (!issues.isEmpty()) throw refused("REVIEW_REQUIRED: " + String.join(", ", issues));
         if (orchestrator.currentCandidates(screened).size() < rule.sequence().size())
@@ -195,10 +191,7 @@ public class PrescriptionGeneration {
         }
         var context = intake(request, actor, current);
         var now = Instant.now();
-        var historyPlan = current == null && !owner.equals(actor.getName())
-                ? plans.findAtivoAndConcluidoByUsername(owner).orElseThrow(authorization::inaccessiblePlan)
-                : current;
-        var sessions = checkedHistory(historyPlan, actor, now);
+        var sessions = creationHistory(owner, current, actor, now);
         var evaluation = progression.evaluateAuthorizedHistory(null, context, now, sessions);
         var generated = evaluation.preview().prescription();
         if (generated.plan() == null) throw refused(generated.status() + ": " + String.join(", ", generated.issues()));
@@ -238,6 +231,17 @@ public class PrescriptionGeneration {
         }
     }
 
+    private List<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session> creationHistory(
+            String owner, PlanoResponseDTO existing, Authentication actor, Instant now) {
+        if (existing != null || owner.equals(authorization.requireIdentity(actor)))
+            return checkedHistory(existing, actor, now);
+        // A new-plan assignment alone never authorizes older records or the specialist's own history.
+        return plans.findAtivoAndConcluidoByUsername(owner)
+                .filter(p -> p.isContaAssociada() && owner.equals(p.getNomeAluno()))
+                .filter(p -> authorization.isAssignedSpecialist(p, actor))
+                .map(p -> checkedHistory(p, actor, now)).orElseGet(List::of);
+    }
+
     private PlanoResponseDTO authorizedPlan(String owner, String id, Authentication actor, boolean lock) {
         String actorId = authorization.requireIdentity(actor);
         if (commercial && (!CommercialPrescriptionConfiguration.validSubject(actorId)
@@ -245,8 +249,8 @@ public class PrescriptionGeneration {
         if (!UUID.fromString(owner).toString().equals(owner)) throw authorization.inaccessiblePlan();
         if (id == null || id.isBlank()) {
             if (!owner.equals(actorId)) {
-                var assigned = plans.findAtivoAndConcluidoByUsername(owner).orElseThrow(authorization::inaccessiblePlan);
-                if (!authorization.isAssignedSpecialist(assigned, actor)) throw authorization.inaccessiblePlan();
+                authorization.requireSpecialist(actor);
+                if (!plans.canPrescribeFor(owner, actorId)) throw authorization.inaccessiblePlan();
             }
             return null;
         }

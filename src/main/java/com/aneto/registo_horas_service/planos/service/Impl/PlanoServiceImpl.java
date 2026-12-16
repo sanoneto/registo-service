@@ -147,6 +147,13 @@ public class PlanoServiceImpl implements PlanoService {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean canPrescribeFor(String owner, String specialist) {
+        return repository.assignedPractitioners(specialist).stream()
+                .anyMatch(p -> p.getPublicId().toString().equals(owner));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<PlanoResponseDTO> findAtivoAndConcluidoByUsername(String username) {
         return repository.findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(
                 username,
