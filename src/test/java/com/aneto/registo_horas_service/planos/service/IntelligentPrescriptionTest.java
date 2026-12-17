@@ -254,6 +254,9 @@ class IntelligentPrescriptionTest {
             var validated=engine.validateManual(c,prepared);
             assertNotNull(validated.plan());
             assertEquals(baseline.muscleVolume(),validated.muscleVolume());
+            var layout=new WeekComposition(c,registry.require(c.protocolId()),engine.currentCandidates(c),validator,duration,95);
+            for(var raw:baseline.plan().sessions())
+                assertEquals(validated.sessionSeconds().get(raw.day()).intValue(),layout.prepared(raw));
             for(var s:prepared.sessions()) {
                 var old=baseline.sessionDuration().get(s.day());
                 var now=validated.sessionDuration().get(s.day());

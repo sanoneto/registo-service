@@ -103,6 +103,13 @@ final class WeekComposition {
         return new Session(day.day(),List.copyOf(ordered),day.preparation());
     }
 
+    int prepared(Session day){
+        int raw=duration.calculate(day,pool).totalSeconds();
+        int extra=SessionDurationCalculator.approach(context,day,pool,raw).stream()
+                .mapToInt(SessionDurationCalculator.Ramp::seconds).sum();
+        return SessionDurationCalculator.preparedSeconds(context,day,raw+extra,slots.get(day.day())*60);
+    }
+
     private record Layout(int cost,int onTarget,int overlap){}
     private Layout evaluate(List<Session> week){
         int cost=0,hit=0,overlap=0;
@@ -111,9 +118,7 @@ final class WeekComposition {
             int raw=duration.calculate(day,pool).totalSeconds();
             int max=slots.get(day.day())*60;
             if(raw>max)return null;
-            int extra=SessionDurationCalculator.approach(context,day,pool,raw).stream()
-                    .mapToInt(SessionDurationCalculator.Ramp::seconds).sum();
-            int used=SessionDurationCalculator.preparedSeconds(context,day,raw+extra,max);
+            int used=prepared(day);
             int gap=Math.max(0,target-used*100/max);
             if(gap==0)hit++;
             cost+=gap*gap/3;
@@ -218,6 +223,57 @@ final class WeekComposition {
             }
             if(before==result)break;
         }
-        return result;
+        return polish(result,score);
+    }
+
+    // Only exchange whole blocks within the chosen split. Preserve the weekly dose,
+    // pairing, transition cost and recovery. Compare actual seconds, not rounded percentages.
+    private Plan polish(Plan plan, Layout score){
+        var days=plan.sessions();
+        for(int i=0;i<days.size();i++){
+            var a=days.get(i);
+            if(deficit(a)==0)continue;
+            Plan best=plan;
+            long gain=0;
+            for(int j=0;j<days.size();j++){
+                if(i==j)continue;
+                var b=days.get(j);
+                for(var x:a.blocks())for(var y:b.blocks()){
+                    if(x.purpose()!=y.purpose() || x.equals(y) || focus(x).family!=focus(y).family)continue;
+                    if(x.purpose()!=Purpose.WORK && x.purpose()!=Purpose.CORE)continue;
+                    var left=exchange(a,x,y);
+                    var right=exchange(b,y,x);
+                    long improvement=deficit(a)+deficit(b)-deficit(left)-deficit(right);
+                    if(improvement<=gain || deficit(left)>=deficit(a))continue;
+                    var trial=new ArrayList<>(days);
+                    trial.set(i,left);
+                    trial.set(j,right);
+                    var next=evaluate(trial);
+                    if(next==null || next.overlap>score.overlap || next.onTarget<score.onTarget || next.cost>score.cost)continue;
+                    var candidate=new Plan(plan.protocolVersion(),plan.policyVersion(),List.copyOf(trial));
+                    if(!validator.validate(context,candidate,rule,pool).isEmpty())continue;
+                    gain=improvement;
+                    best=candidate;
+                }
+            }
+            if(best!=plan){
+                plan=best;
+                days=plan.sessions();
+                score=evaluate(days);
+            }
+        }
+        return plan;
+    }
+
+    private Session exchange(Session day, Block old, Block replacement){
+        var blocks=new ArrayList<>(day.blocks());
+        blocks.set(blocks.indexOf(old),replacement);
+        return order(new Session(day.day(),blocks));
+    }
+
+    private long deficit(Session day){
+        int max=slots.get(day.day())*60;
+        long gap=Math.max(0,max*target/100-prepared(day));
+        return gap*gap;
     }
 }
