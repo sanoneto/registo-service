@@ -42,13 +42,39 @@ public class SessionDurationCalculator {
         var available = PrescriptionValidator.availability(context);
         var original = generated.plan();
         var days = original.sessions().stream().map(s -> {
-            int free = Math.max(0, (available.get(s.day()) * 60 - generated.sessionSeconds().get(s.day())) / 60);
-            int mobility = Math.min(3, (free+1)/2);
-            int activation = Math.min(2, free-mobility);
-            int finish = 3 + Math.min(2,free-mobility-activation);
-            return new Session(s.day(),s.blocks(),new PreparationTimes(5,mobility,activation,finish));
+            int free = available.get(s.day()) * 60 - generated.sessionSeconds().get(s.day());
+            return new Session(s.day(),s.blocks(),preparation(context,s,free));
         }).toList();
         return new Plan(original.protocolVersion(),original.policyVersion(),days);
+    }
+
+    // Reserve approaches before distributing whole minutes. Do not expand low-load or recovery days.
+    static PreparationTimes preparation(Context context, Session day, int spareSeconds) {
+        int free = Math.max(0, spareSeconds / 60);
+        int mobility = Math.min(3, (free+1)/2);
+        int activation = Math.min(2, free-mobility);
+        int finish = 3 + Math.min(2,free-mobility-activation);
+        int general = 5;
+        if (free > 7 && TrainingQuality.v1Profile(context) && context.recovery()==Recovery.NORMAL) {
+            var heavy = day.blocks().stream().filter(b -> b.purpose()==Purpose.WORK)
+                    .flatMap(b -> b.items().stream()).map(Item::dose)
+                    .filter(d -> d.percent1rm()!=null && d.percent1rm()>=75).toList();
+            if (heavy.size()>=3) {
+                int extra=free-7;
+                int progressive=Math.min(extra,heavy.stream().anyMatch(d -> d.percent1rm()>=80) ? 5 : 3);
+                general+=progressive;
+                extra-=progressive;
+                int dynamic=Math.min(extra,Math.min(2,heavy.size()-2));
+                mobility+=dynamic;
+                activation+=Math.min(extra-dynamic,Math.min(3,heavy.size()-1));
+            }
+        }
+        return new PreparationTimes(general,mobility,activation,finish);
+    }
+
+    static int preparedSeconds(Context context,Session day,int base,int requested) {
+        var p=preparation(context,day,requested-base);
+        return base+p.warmSeconds()+60*p.finish()-WARM_UP_SECONDS-COOL_DOWN_SECONDS;
     }
 
     // Core work is the closing complement. Attribute its entry transition to this section.
@@ -77,11 +103,11 @@ public class SessionDurationCalculator {
             var candidate = catalogue.get(item.dose().exerciseId());
             var m = candidate.metadata();
             if (m.articulation() != com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Articulation.MULTI_JOINT
-                    || m.laterality() != Laterality.BILATERAL || m.equipment().isEmpty()
+                    || m.laterality() == Laterality.ASYMMETRIC || m.equipment().isEmpty()
                     || item.dose().percent1rm() == null || item.dose().percent1rm() < 75
                     || !java.util.Collections.disjoint(patterns,m.patterns())) continue;
-            int seconds = approachSeconds(block);
-            if (remaining < seconds) break;
+            int seconds = approachSeconds(block, m.laterality());
+            if (remaining < seconds) continue;
             steps.add(new Ramp(candidate.name(),seconds));
             remaining -= seconds;
             patterns.addAll(m.patterns());
@@ -90,8 +116,9 @@ public class SessionDurationCalculator {
         return steps;
     }
 
-    private static int approachSeconds(Block block) {
-        return 2 * (4 * 4 + block.restAfterRoundSeconds());
+    private static int approachSeconds(Block block, Laterality side) {
+        int work = side == Laterality.BILATERAL ? 16 : 32 + CHANGE_SIDE_SECONDS;
+        return 2 * (work + block.restAfterRoundSeconds());
     }
 
     int repetitionSeconds(Item item) {

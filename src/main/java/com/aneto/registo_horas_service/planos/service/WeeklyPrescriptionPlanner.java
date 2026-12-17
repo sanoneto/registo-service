@@ -278,7 +278,7 @@ public class WeeklyPrescriptionPlanner {
             int target=available.get(day.day())*60;
             int ramp=SessionDurationCalculator.approach(ctx,day,catalogue,raw).stream()
                     .mapToInt(SessionDurationCalculator.Ramp::seconds).sum();
-            int total=raw+ramp+Math.min(7,Math.max(0,(target-raw-ramp)/60))*60;
+            int total=SessionDurationCalculator.preparedSeconds(ctx,day,raw+ramp,target);
             long deficit=Math.max(0,targetPercent*10L-total*1000L/target);
             loss+=deficit*deficit;
         }
@@ -559,7 +559,7 @@ public class WeeklyPrescriptionPlanner {
             int requested=60*available.get(day.day());
             int ramp=SessionDurationCalculator.approach(context,day,catalogue,seconds).stream()
                     .mapToInt(SessionDurationCalculator.Ramp::seconds).sum();
-            int share=(seconds+ramp+Math.clamp((requested-seconds-ramp)/60,0,7)*60)*100/requested;
+            int share=SessionDurationCalculator.preparedSeconds(context,day,seconds+ramp,requested)*100/requested;
             usage += Math.min(targetPercent,share);
             // Give each day reaching the requested window a modest preference.
             if (share>=targetPercent && share<=100) value+=6;

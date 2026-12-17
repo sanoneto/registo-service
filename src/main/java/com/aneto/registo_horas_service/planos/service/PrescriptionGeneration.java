@@ -498,6 +498,7 @@ public class PrescriptionGeneration {
     }
 
     private List<TrainingDay> toClassic(Result result, List<Long> ids, Context context) {
+        var eligibleEquipment = orchestrator.currentCandidates(context);
         var catalogue = exercises.findAllById(ids).stream().collect(Collectors.toMap(Exercises::getId, row -> row));
         return result.plan().sessions().stream().map(session -> {
             List<TrainingExercise> items = new ArrayList<>();
@@ -516,6 +517,9 @@ public class PrescriptionGeneration {
                             ? block.restAfterRoundSeconds() : block.restBetweenExercisesSeconds();
                     items.add(TrainingExercise.builder().order(items.size() + 1).exerciseId(exercise.getId())
                             .name(exercise.getName()).videoUrl(exercise.getVideoUrl())
+                            .equipment(eligibleEquipment.containsKey(dose.exerciseId())
+                                ? eligibleEquipment.get(dose.exerciseId()).metadata().equipment().stream()
+                                    .map(Enum::name).sorted().collect(Collectors.joining(", ")) : null)
                             .sets(Integer.toString(dose.sets())).reps(Integer.toString(dose.reps()))
                             .tempo(item.holdSeconds() > 0 ? item.holdSeconds() + "s" : tempo)
                             .rpe(block.purpose() == Purpose.WORK && item.holdSeconds() == 0 && dose.percent1rm() != null
