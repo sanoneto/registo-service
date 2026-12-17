@@ -17,7 +17,7 @@ import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(
-        name = "orcamentos_mensais",
+        name = "orcamentos_mensais", schema = "public",
         uniqueConstraints = @UniqueConstraint(
                 name = "uq_orcamento_user_mes",
                 columnNames = {"user_public_id", "mes_referencia"}

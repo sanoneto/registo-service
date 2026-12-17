@@ -41,14 +41,14 @@ public class PlanoController {
         Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "id"));
         Page<PlanoResponseDTO> result = planoService.listAllOrName(nomeAluno, estadoPlanoStr, pageable,
                 authorization.hasRole(auth, "ADMIN"), authorization.hasRole(auth, "ESPECIALISTA"),
-                principal, authorization.verifiedUsername(auth));
+                principal);
         return ResponseEntity.ok(result);
     }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
     @GetMapping("/{id}")
     public ResponseEntity<PlanoResponseDTO> getPlanoById(@PathVariable UUID id, Authentication actor) {
-        return ResponseEntity.ok(authorization.requirePlanAccess(id.toString(), actor));
+        return ResponseEntity.ok(authorization.requirePlanRead(id.toString(), actor));
     }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA')")

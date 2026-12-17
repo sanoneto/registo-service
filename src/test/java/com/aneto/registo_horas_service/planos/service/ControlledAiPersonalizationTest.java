@@ -279,7 +279,9 @@ class ControlledAiPersonalizationTest {
     private ControlledAiPersonalizationService service(boolean enabled, int timeout, int calls) {
         var env = new MockEnvironment();
         env.setActiveProfiles("test");
-        var gate = new AiPersonalizationGateway(providers, json, env, enabled, "synthetic-model", timeout,
+        var quota = mock(TrainingAiQuotaService.class);
+        if (calls == 0) doThrow(new TrainingAiQuotaService.LimitReached()).when(quota).reserve(anyInt(), eq(0), anyInt());
+        var gate = new AiPersonalizationGateway(providers, json, env, quota, enabled, "synthetic-model", timeout,
                 700, calls, 80000, BigDecimal.ONE, BigDecimal.ONE);
         open.add(gate);
         return new ControlledAiPersonalizationService(engine, new ExerciseRanker(policy(8)), gate);

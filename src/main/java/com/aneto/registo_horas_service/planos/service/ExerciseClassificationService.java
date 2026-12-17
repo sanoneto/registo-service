@@ -263,12 +263,12 @@ public class ExerciseClassificationService {
         var shape = json.<com.fasterxml.jackson.databind.JsonNode>valueToTree(item.metadata());
         boolean invalidTypedValue = validator.validate(item.metadata()).stream().anyMatch(violation -> {
             String field = violation.getPropertyPath().toString();
-            return !METADATA_FIELDS.contains(field) || !shape.path(field).isNull()
+            return !METADATA_FIELDS.contains(field) || !(shape.path(field).isNull() || shape.path(field).isMissingNode())
                     || (!field.equals("references") && !item.uncertainFields().contains(field));
         });
         if (invalidTypedValue) throw new IllegalArgumentException("Os metadados contêm valores incompatíveis com o catálogo.");
         for (String field : METADATA_FIELDS) {
-            if (field.equals("references")) continue;
+            if (field.equals("references") || field.equals("eligibilityExtensions")) continue;
             var value = shape.path(field);
             if ((value.isMissingNode() || value.isNull()) && !item.uncertainFields().contains(field)) {
                 throw new IllegalArgumentException("Indique como incerto cada campo sem classificação.");

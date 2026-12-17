@@ -32,8 +32,12 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
 
     private boolean requiresVerifiedIdentity(HttpServletRequest request) {
         String path = org.springframework.web.util.UrlPathHelper.defaultInstance.getPathWithinApplication(request);
-        return isUnder(path, "/api/v1/training") || isUnder(path, "/api/v1/planos")
-                || isUnder(path, "/api/planos") || isUnder(path, "/api/admin/exercises");
+        return isUnder(path, "/api/registos") || isUnder(path, "/api/auditoria")
+                || isUnder(path, "/api/v1/admin/monitoring") || isUnder(path, "/api/admin/expenses")
+                || isUnder(path, "/api/v1/orcamento") || isUnder(path, "/api/v1/training") || isUnder(path, "/api/v1/planos")
+                || isUnder(path, "/api/planos") || isUnder(path, "/api/admin/exercises")
+                || isUnder(path, "/api/registros-treino") || isUnder(path, "/api/planosPagamento")
+                || (isUnder(path, "/api/precos-pt") && !"GET".equals(request.getMethod()));
     }
 
     private boolean isUnder(String path, String prefix) {
@@ -57,12 +61,22 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
 
         if (requiresVerifiedIdentity(request)) {
-            var authentication = trainingIdentity.authenticate(request.getHeader("Authorization"));
+            final org.springframework.security.core.Authentication authentication;
+            try {
+                authentication = trainingIdentity.authenticate(request.getHeader("Authorization"));
+            } catch (org.springframework.dao.DataAccessException unavailable) {
+                io.micrometer.core.instrument.Metrics.counter("training.session.validation", "outcome", "unavailable").increment();
+                SecurityContextHolder.clearContext();
+                response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                return;
+            }
             if (authentication == null) {
+                io.micrometer.core.instrument.Metrics.counter("training.session.validation", "outcome", "denied").increment();
                 SecurityContextHolder.clearContext();
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 return;
             }
+            io.micrometer.core.instrument.Metrics.counter("training.session.validation", "outcome", "accepted").increment();
             SecurityContextHolder.getContext().setAuthentication(authentication);
             filterChain.doFilter(request, response);
             return;

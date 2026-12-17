@@ -45,12 +45,22 @@ public class TrainingProgressionService {
     public Evaluation evaluate(UUID planId, Context request, Authentication actor) {
         Instant now = Instant.now();
         var sessions = history.recent(planId, actor, now);
+        return evaluateAuthorizedHistory(planId, request, now, sessions);
+    }
+
+    Context screeningContext(Context request, Instant now, List<TrainingHistory.Session> sessions) {
+        return incorporateHistory(request, sessions.stream()
+                .filter(s -> s.performedAt().isAfter(now.minus(java.time.Duration.ofDays(28)))).toList(),
+                recovery.assess(now, sessions));
+    }
+
+    Evaluation evaluateAuthorizedHistory(UUID planId, Context request, Instant now, List<TrainingHistory.Session> sessions) {
         var recoveryDecision = recovery.assess(now, sessions);
         var rule = registry.require(request.protocolId());
         var recentForEvidence = sessions.stream()
                 .filter(session -> session.performedAt().isAfter(now.minus(java.time.Duration.ofDays(28)))).toList();
         var context = incorporateHistory(request, recentForEvidence, recoveryDecision);
-        var current = sessions.stream().filter(session -> session.planId().equals(planId))
+        var current = sessions.stream().filter(session -> planId == null || session.planId().equals(planId))
                 .map(session -> session.details().protocolId()).filter(Objects::nonNull).findFirst().orElse(null);
         if (current != null) {
             try {
@@ -82,6 +92,7 @@ public class TrainingProgressionService {
         }
         for (var session : generated.plan().sessions()) {
             for (var block : session.blocks()) {
+                if (block.purpose() != Purpose.WORK) continue;
                 for (var item : block.items()) {
                     var dose = item.dose();
                     var allowed = rule.sequence().stream().filter(entry -> entry.role() == dose.role()).findFirst().orElseThrow();
@@ -107,10 +118,20 @@ public class TrainingProgressionService {
     }
 
     private Context incorporateHistory(Context request, List<TrainingHistory.Session> sessions, RecoveryPolicy.Assessment assessment) {
+        var highEffort = new java.util.HashSet<Long>();
         var tolerance = new TreeMap<Long, Boolean>();
         var latest = latestExerciseRecords(sessions);
         catalogue.findAllById(latest.keySet()).forEach(row -> {
             var observed = latest.get(row.getExerciseId()).observation();
+            if (row.getRevision() == observed.exerciseRevision()) {
+                // Inspect every set of the latest exposure, including effort at the end of the session.
+                sessions.stream().map(session -> session.details().sets().stream().map(SetRecord::observation)
+                        .filter(set -> set.exerciseId().longValue() == row.getExerciseId()).toList())
+                        .filter(sets -> !sets.isEmpty()).findFirst()
+                        .filter(sets -> sets.stream().anyMatch(set -> set.exerciseRevision().longValue() == row.getRevision()
+                                && ((set.rpe() != null && set.rpe() >= 8) || (set.rir() != null && set.rir() <= 2))))
+                        .ifPresent(sets -> highEffort.add(row.getExerciseId()));
+            }
             if (row.getRevision() == observed.exerciseRevision() && observed.technique() == Technique.DEGRADED) {
                 tolerance.put(row.getExerciseId(), false);
             } else if (row.getRevision() == observed.exerciseRevision() && observed.tolerated() != null) {
@@ -137,12 +158,12 @@ public class TrainingProgressionService {
         var screening = assessment.state() == RecoveryPolicy.State.SUSPEND && reported.screening() == OptPhasePolicy.Screening.CLEARED
                 ? OptPhasePolicy.Screening.REVIEW_REQUIRED : reported.screening();
         var readiness = new OptPhasePolicy.Readiness(screening, reported.goal(), reported.observedPreparation(),
-                reported.capacity(), observations);
+                reported.capacity(), observations, reported.assessedEntry() && sessions.isEmpty());
         var recoveryLevel = assessment.state() == RecoveryPolicy.State.REDUCED || assessment.state() == RecoveryPolicy.State.DELOAD
                 || request.recovery() == Recovery.REDUCED ? Recovery.REDUCED : Recovery.NORMAL;
         return new Context(request.protocolId(), readiness, request.experience(), recoveryLevel, request.equipment(),
                 request.declaredConditions(), request.availability(), request.requiredPatterns(), request.preferredIds(),
-                tolerance, request.observedPowerVariants());
+                tolerance, request.observedPowerVariants(), request.preferredFrequency(), highEffort);
     }
 
     private static Map<Long, SetRecord> latestExerciseRecords(List<TrainingHistory.Session> sessions) {

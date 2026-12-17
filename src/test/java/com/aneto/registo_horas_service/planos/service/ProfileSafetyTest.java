@@ -23,6 +23,8 @@ class ProfileSafetyTest {
         assertThrows(IllegalArgumentException.class, () -> validation.validate(profile));
         profile.setDurationPerSession("30 min");
         profile.setFrequencyPerWeek(7);
+        assertDoesNotThrow(() -> validation.validate(profile));
+        profile.setFrequencyPerWeek(8);
         assertThrows(IllegalArgumentException.class, () -> validation.validate(profile));
         profile.setFrequencyPerWeek(2);
         profile.setWeightKg(Double.POSITIVE_INFINITY);
@@ -67,6 +69,21 @@ class ProfileSafetyTest {
         profile.setProtocol("nasm_estabilizacao");
         profile.setClinicalScreening(new ClinicalScreening(true, true, false, INDEPENDENT));
         assertTrue(eligibility.requiresReview(profile));
+    }
+
+    @Test
+    void phaseTwoIntakeKeepsLegacyAndClinicalGuards() {
+        var p = adult();
+        p.setProtocol("nasm_resistencia_forca");
+        assertThrows(IllegalArgumentException.class, () -> validation.validate(p));
+        validation.validate(p, true);
+        assertThrows(ClinicalReviewRequiredException.class, () -> eligibility.requireAutomaticEligibility(p, true));
+        p.setExerciseHistory("intermediate_1_2y");
+        p.setClinicalScreening(new ClinicalScreening(true, false, false, INDEPENDENT));
+        eligibility.requireAutomaticEligibility(p, true);
+        assertTrue(eligibility.requiresReview(p));
+        p.setClinicalScreening(new ClinicalScreening(true, true, false, INDEPENDENT));
+        assertThrows(ClinicalReviewRequiredException.class, () -> eligibility.requireAutomaticEligibility(p, true));
     }
 
     private UserProfileRequest adult() {

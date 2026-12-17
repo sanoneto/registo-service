@@ -32,7 +32,7 @@ public interface RegistosHorasService {
 
     double getTotalHorasPorUsuarioProjrct(String username, String project_name);
 
-    List<PerfilResponse> findTotalHoursAndRequiredHoursByUserName(@Param("username") String name);
+    List<PerfilResponse> findProfile(UUID accountId, String digest);
 
     List<MonthlySummary> findMonthlySummary(@Param("username") String name);
 

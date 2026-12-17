@@ -37,7 +37,7 @@ class TrainingHistoryServiceTest {
     private final ExerciseCatalogMetadataRepository exercise = mock(ExerciseCatalogMetadataRepository.class);
     private final TrainingSessionObservationRepository entries = mock(TrainingSessionObservationRepository.class);
     private final TrainingHistoryService history = new TrainingHistoryService(
-            new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService()), plans, exercise, entries,
+            new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService()), exercise, entries,
             new ObjectMapper().findAndRegisterModules());
     private final PlanoResponseDTO plan = PlanoResponseDTO.builder().nomeAluno(OWNER).contaAssociada(true)
             .estadoPlano("ATIVO").estadoPedido("FINALIZADO").especialista(SPECIALIST).link("synthetic-content").build();
@@ -53,6 +53,7 @@ class TrainingHistoryServiceTest {
         when(plans.getByPlanoById(PLAN)).thenReturn(plan);
         when(plans.lockPlanForUpdate(PLAN)).thenReturn(plan);
         when(storage.loadForExecution("synthetic-content")).thenReturn(Optional.of(content));
+        when(storage.load("synthetic-content")).thenReturn(Optional.of(content));
         var metadata = new ExerciseCatalogMetadata(999L);
         metadata.setRevision(13);
         metadata.setState(ExerciseCatalogMetadata.State.VERIFIED);
@@ -112,6 +113,29 @@ class TrainingHistoryServiceTest {
         when(entries.existsBySubjectAndPlanIdAndDayAndPerformedAt(eq(OWNER), eq(PLAN), eq("Synthetic day"), any())).thenReturn(true);
         assertThrows(ResponseStatusException.class, () -> history.record(PLAN, UUID.randomUUID(), request, owner));
         verify(entries, times(1)).saveAndFlush(any());
+    }
+
+    @Test
+    void historyRequiresThePinnedRevisionEvenAfterAnApprovedExtension() {
+        var authorization = new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService());
+        var compatibility = mock(CatalogueRevisionCompatibility.class);
+        when(compatibility.accepts(any(), eq(1L))).thenReturn(true);
+        var guard = new PrescriptionCatalogueGuard(exercise, compatibility);
+        org.springframework.test.util.ReflectionTestUtils.setField(authorization, "prescriptionCatalogue", guard);
+        var recorder = new TrainingHistoryService(authorization, exercise, entries, new ObjectMapper().findAndRegisterModules());
+        var pinned = new DevRevisionTest().plan(999L, 10);
+        content.setDeterministicPrescription(new com.aneto.registo_horas_service.planos.dto.Prescription.Result(
+                "VALIDATED_PREVIEW", pinned, Map.of(), Map.of(), Map.of(), List.of(), List.of()));
+        var owner = actor(OWNER, "USER");
+        var version = recorder.planVersion(PLAN,owner);
+        assertThrows(ResponseStatusException.class, () ->
+                recorder.record(PLAN, UUID.randomUUID(), submission(version,13,true), owner));
+        var accepted = recorder.record(PLAN, UUID.randomUUID(), submission(version,1,true), owner);
+        assertEquals(1L, accepted.details().sets().getFirst().observation().exerciseRevision());
+        when(compatibility.accepts(any(), eq(1L))).thenReturn(false);
+        assertThrows(AccessDeniedException.class, () ->
+                recorder.record(PLAN, UUID.randomUUID(), submission(version,1,true), owner));
+        verify(entries,times(1)).saveAndFlush(any());
     }
 
     private Submission submission(String version, long revision, boolean completed) {

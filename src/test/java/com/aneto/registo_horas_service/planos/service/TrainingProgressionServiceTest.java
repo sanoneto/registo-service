@@ -52,6 +52,7 @@ class TrainingProgressionServiceTest {
         var captured = ArgumentCaptor.forClass(Context.class);
         verify(prescriptions, times(2)).generate(captured.capture());
         assertEquals(2, captured.getValue().readiness().recentSessions().size());
+        assertEquals(Set.of(10001L), captured.getValue().highEffortIds());
         assertEquals(Map.of(10001L, true), captured.getValue().latestTolerated());
         assertEquals(Set.of(Equipment.DUMBBELL), captured.getValue().equipment());
         verify(prescriptions, never()).validateManual(any(), any());
@@ -59,16 +60,19 @@ class TrainingProgressionServiceTest {
         relevant.setRevision(10);
         service.preview(plan, request, actor);
         verify(prescriptions, times(3)).generate(captured.capture());
+        assertEquals(Set.of(), captured.getValue().highEffortIds());
         assertEquals(Map.of(), captured.getValue().latestTolerated());
     }
 
-    private TrainingHistory.Session observation(UUID plan, int days, long revision) {
+    static TrainingHistory.Session observation(UUID plan, int days, long revision) {
         var now = Instant.now().minus(java.time.Duration.ofDays(days));
         var item = new SetInput(10001L, revision, 1, null, 10, 30, 7, 3, Technique.CONTROLLED,
                 Symptom.NONE, true, true, null);
         return new TrainingHistory.Session(new UUID(0, days), plan, "synthetic", "A", now, LocalDate.now(), now, "fixture",
                 new Details("nasm_estabilizacao", Source.PROFESSIONAL_OBSERVED, Source.SYSTEM_CALCULATED,
                         Completion.COMPLETE, Source.PRACTITIONER_DECLARED, new CheckIn(2, 4, 1, false),
-                        List.of(new SetRecord(item, 10, 12, null, 1, Set.of(Muscle.PECTORALS)))));
+                        List.of(new SetRecord(item, 10, 12, null, 1, Set.of(Muscle.PECTORALS)),
+                                new SetRecord(new SetInput(10001L, revision, 2, null, 10, 30, 8, 2, Technique.CONTROLLED,
+                                        Symptom.NONE, true, true, null), 10, 12, null, 1, Set.of(Muscle.PECTORALS)))));
     }
 }

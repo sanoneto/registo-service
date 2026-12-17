@@ -13,7 +13,7 @@ import com.aneto.registo_horas_service.planos.repository.WorkoutSessionRepositor
 import com.aneto.registo_horas_service.planos.service.*;
 import com.aneto.registo_horas_service.planos.service.Impl.PlanoDbStorage;
 import com.aneto.registo_horas_service.security.GatewayAuthFilter;
-import com.aneto.registo_horas_service.security.TrainingBearerIdentity;
+import com.aneto.registo_horas_service.security.TrainingBearerTestSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -63,14 +63,14 @@ class TrainingExecutionHttpIntegrationTest {
         new SecureRandom().nextBytes(random);
         secret = java.util.HexFormat.of().formatHex(random);
         var authorization = new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService());
-        var execution = new TrainingExecutionService(plans, training, authorization, sessions);
+        var execution = new TrainingExecutionService(plans, training, authorization, sessions, mock(com.aneto.registo_horas_service.planos.service.TrainingHistoryService.class));
         var controller = new TrainingController(training, plans, mock(GuideProgressRepository.class), sessions,
                 execution, authorization);
         var principalFilter = new org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter();
         principalFilter.afterPropertiesSet();
         mvc = standaloneSetup(controller, new PlanoController(plans, execution, authorization))
                 .setControllerAdvice(new GlobalExceptionHandler())
-                .addFilters(new GatewayAuthFilter(new TrainingBearerIdentity(secret)), principalFilter).build();
+                .addFilters(new GatewayAuthFilter(TrainingBearerTestSupport.identity(secret)), principalFilter).build();
     }
 
     @AfterEach

@@ -17,7 +17,15 @@ public class ProfileValidationService {
             "(?iu)^\\s*(?:[0-9]{1,3}(?:\\s*(?:min(?:uto(?:s)?)?\\.?))?|[0-9]{1,2}\\s*h(?:\\s*[0-9]{1,2}(?:\\s*(?:min(?:uto(?:s)?)?\\.?))?)?)\\s*$");
 
     public void validate(UserProfileRequest profile) {
+        validate(profile, false);
+    }
+
+    public void validate(UserProfileRequest profile, boolean deterministic) {
         if (profile == null) throw new IllegalArgumentException("Informe o perfil do praticante.");
+        if (profile.getBodyAssessment() != null) {
+            if (!deterministic) throw new IllegalArgumentException("Avaliacao corporal apenas no motor local.");
+            profile.getBodyAssessment().validate();
+        }
         if (profile.getAge() == null || profile.getAge() < 1 || profile.getAge() > 120) {
             throw new IllegalArgumentException("Informe uma idade válida em anos.");
         }
@@ -29,8 +37,8 @@ public class ProfileValidationService {
             throw new IllegalArgumentException("Informe o objetivo e a experiência de treino.");
         }
         if (profile.getFrequencyPerWeek() == null || profile.getFrequencyPerWeek() < 1
-                || profile.getFrequencyPerWeek() > 6) {
-            throw new IllegalArgumentException("A geração suporta entre 1 e 6 sessões por semana.");
+                || profile.getFrequencyPerWeek() > 7) {
+            throw new IllegalArgumentException("A geração suporta entre 1 e 7 sessões por semana.");
         }
         String duration = profile.getDurationPerSession();
         if (duration != null && (!DURATION.matcher(duration).matches()
@@ -43,7 +51,9 @@ public class ProfileValidationService {
         if (profile.getMealsPerDay() != null && profile.getMealsPerDay() < 1) {
             throw new IllegalArgumentException("O número de refeições deve ser positivo.");
         }
-        profile.setProtocol(TrainingProtocol.fromId(profile.getProtocol()).getId());
+        if (!(deterministic && "nasm_resistencia_forca".equals(profile.getProtocol()))) {
+            profile.setProtocol(TrainingProtocol.fromId(profile.getProtocol()).getId());
+        }
     }
 
     private boolean isPositiveFinite(Double value) {

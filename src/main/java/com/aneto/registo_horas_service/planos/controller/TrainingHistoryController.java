@@ -20,15 +20,15 @@ import java.util.*;
 @RequestMapping("/api/v1/planos/{planId}/historico-estruturado")
 @Profile("(dev | test) & !prod & !production")
 @ConditionalOnProperty(name = "training.progression.preview", havingValue = "true")
-@RequiredArgsConstructor
-public class TrainingHistoryController {
-    private final TrainingHistoryService history;
+public class TrainingHistoryController extends HistoryObservations {
     private final TrainingProgressionService progression;
     private final TrainingExecutionAuthorization authorization;
 
-    @GetMapping("/versao")
-    public Map<String, String> version(@PathVariable UUID planId, Authentication actor) {
-        return Map.of("planVersion", history.planVersion(planId, actor));
+    public TrainingHistoryController(TrainingHistoryService history, TrainingProgressionService progression,
+                                     TrainingExecutionAuthorization authorization) {
+        super(history);
+        this.progression = progression;
+        this.authorization = authorization;
     }
 
     @GetMapping
@@ -36,21 +36,10 @@ public class TrainingHistoryController {
         return history.history(planId, actor);
     }
 
-    @PutMapping("/{sessionKey}")
-    public TrainingHistory.Session save(@PathVariable UUID planId, @PathVariable UUID sessionKey,
-                                        @Valid @RequestBody TrainingHistory.Submission submission, Authentication actor) {
-        return history.record(planId, sessionKey, submission, actor);
-    }
-
     @PostMapping("/progressao")
     public TrainingProgressionService.Preview preview(@PathVariable UUID planId, @Valid @RequestBody Prescription.Context request,
                                                        Authentication actor) {
         authorization.requireSpecialist(actor);
         return progression.preview(planId, request, actor);
-    }
-
-    @ExceptionHandler(ResponseStatusException.class)
-    ResponseEntity<Map<String, String>> responseStatus(ResponseStatusException ex) {
-        return ResponseEntity.status(ex.getStatusCode()).body(Map.of("message", Objects.toString(ex.getReason(), "Pedido indisponível.")));
     }
 }

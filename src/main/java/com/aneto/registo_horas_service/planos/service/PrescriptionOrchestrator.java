@@ -30,7 +30,7 @@ public class PrescriptionOrchestrator {
         if (draft.plan() == null) return failure("INSUFFICIENT_ELIGIBILITY", draft.issues());
         var issues = validator.validate(context, draft.plan(), rule, catalogue);
         if (!issues.isEmpty()) return failure("VALIDATION_REJECTED", issues);
-        return result(draft.plan(), catalogue, draft.selection());
+        return result(context, draft.plan(), catalogue, draft.selection());
     }
 
     @Transactional(readOnly = true)
@@ -41,7 +41,7 @@ public class PrescriptionOrchestrator {
         var catalogue = eligibility.eligible(context, rule);
         var issues = validator.validate(context, plan, rule, catalogue);
         if (!issues.isEmpty()) return failure("VALIDATION_REJECTED", issues);
-        return result(plan, catalogue, List.of());
+        return result(context, plan, catalogue, List.of());
     }
 
     @Transactional(readOnly = true)
@@ -51,11 +51,16 @@ public class PrescriptionOrchestrator {
                 ? eligibility.eligible(context, rule) : Map.of();
     }
 
-    private Result result(Plan plan, Map<Long, Candidate> catalogue, List<Selection> selection) {
+    private Result result(Context context, Plan plan, Map<Long, Candidate> catalogue, List<Selection> selection) {
         var seconds = new EnumMap<DayOfWeek, Integer>(DayOfWeek.class);
         var breakdown = new EnumMap<DayOfWeek, Duration>(DayOfWeek.class);
         plan.sessions().forEach(session -> {
             var estimate = duration.calculate(session, catalogue);
+            var ramps = SessionDurationCalculator.approach(context,session,catalogue,estimate.totalSeconds());
+            int extra = ramps.stream().mapToInt(SessionDurationCalculator.Ramp::seconds).sum();
+            estimate = new Duration(estimate.workSeconds(),estimate.restSeconds(),estimate.transitionSeconds(),
+                    estimate.warmUpSeconds()+extra,estimate.coolDownSeconds(),ramps.stream().map(SessionDurationCalculator.Ramp::name).toList(),
+                    duration.complementarySeconds(session,catalogue));
             seconds.put(session.day(), estimate.totalSeconds());
             breakdown.put(session.day(), estimate);
         });

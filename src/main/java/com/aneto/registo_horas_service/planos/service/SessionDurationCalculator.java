@@ -33,7 +33,65 @@ public class SessionDurationCalculator {
             rest += acrossPair * block.restBetweenExercisesSeconds()
                     + (rounds - 1 + (index + 1 < session.blocks().size() ? 1 : 0)) * block.restAfterRoundSeconds();
         }
-        return new Duration(work, rest, transitions, WARM_UP_SECONDS, COOL_DOWN_SECONDS);
+        var prep = session.preparation();
+        return new Duration(work, rest, transitions, prep==null ? WARM_UP_SECONDS : prep.warmSeconds(),
+                prep==null ? COOL_DOWN_SECONDS : prep.finish()*60);
+    }
+
+    static Plan prepare(Context context, Result generated) {
+        var available = PrescriptionValidator.availability(context);
+        var original = generated.plan();
+        var days = original.sessions().stream().map(s -> {
+            int free = Math.max(0, (available.get(s.day()) * 60 - generated.sessionSeconds().get(s.day())) / 60);
+            int mobility = Math.min(3, (free+1)/2);
+            int activation = Math.min(2, free-mobility);
+            int finish = 3 + Math.min(2,free-mobility-activation);
+            return new Session(s.day(),s.blocks(),new PreparationTimes(5,mobility,activation,finish));
+        }).toList();
+        return new Plan(original.protocolVersion(),original.policyVersion(),days);
+    }
+
+    // Core work is the closing complement. Attribute its entry transition to this section.
+    int complementarySeconds(Session session,Map<Long,Candidate> catalogue) {
+        int seconds=0;
+        for (int i=0;i<session.blocks().size();i++) {
+            var b=session.blocks().get(i);
+            if (b.purpose()!=Purpose.CORE) continue;
+            var t=calculate(new Session(session.day(), java.util.List.of(b)),catalogue);
+            seconds+=t.workSeconds()+t.restSeconds()+t.transitionSeconds()+(i>0?CHANGE_BLOCK_SECONDS:0);
+        }
+        return seconds;
+    }
+
+    // Specific preparation is optional, separate from effective sets and restricted
+    // to the first two distinct loaded compound patterns. Never pad spare time.
+    record Ramp(String name, int seconds) {}
+    static java.util.List<Ramp> approach(Context context, Session session, Map<Long,Candidate> catalogue, int base) {
+        if (!TrainingQuality.v1Profile(context) || context.recovery() != Recovery.NORMAL) return java.util.List.of();
+        int remaining = PrescriptionValidator.availability(context).get(session.day()) * 60 - base;
+        var patterns = new java.util.HashSet<Object>();
+        var steps = new java.util.ArrayList<Ramp>();
+        for (var block : session.blocks()) {
+            if (block.purpose() != Purpose.WORK || block.items().size() != 1) continue;
+            var item = block.items().getFirst();
+            var candidate = catalogue.get(item.dose().exerciseId());
+            var m = candidate.metadata();
+            if (m.articulation() != com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Articulation.MULTI_JOINT
+                    || m.laterality() != Laterality.BILATERAL || m.equipment().isEmpty()
+                    || item.dose().percent1rm() == null || item.dose().percent1rm() < 75
+                    || !java.util.Collections.disjoint(patterns,m.patterns())) continue;
+            int seconds = approachSeconds(block);
+            if (remaining < seconds) break;
+            steps.add(new Ramp(candidate.name(),seconds));
+            remaining -= seconds;
+            patterns.addAll(m.patterns());
+            if (steps.size() == 2) break;
+        }
+        return steps;
+    }
+
+    private static int approachSeconds(Block block) {
+        return 2 * (4 * 4 + block.restAfterRoundSeconds());
     }
 
     int repetitionSeconds(Item item) {

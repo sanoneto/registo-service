@@ -29,7 +29,7 @@ public class PrescriptionPolicy {
             @Value("${training.prescription.general-weekly-sets:8}") int generalWeeklySets,
             @Value("${training.prescription.hypertrophy-weekly-sets:12}") int hypertrophyWeeklySets,
             @Value("${training.prescription.high-intensity-weekly-sets:10}") int highIntensityWeeklySets,
-            @Value("${training.prescription.frequency-limits:3,4,2}") String frequencyLimits,
+            @Value("${training.prescription.frequency-limits:3,7,2}") String frequencyLimits,
             @Value("${training.prescription.intensity-limits:85,95,80}") String intensityLimits) {
         this.weights = Arrays.stream(weights.split(",")).map(String::strip).map(Integer::parseInt).toList();
         if (version.isBlank() || this.weights.size() != 7 || this.weights.stream().anyMatch(value -> value < 0 || value > 100)
@@ -45,7 +45,7 @@ public class PrescriptionPolicy {
                 || intensities.get(2) > intensities.getFirst() || intensities.getFirst() > intensities.get(1)) {
             throw new IllegalArgumentException("Os limites de recuperação devem ser tão conservadores quanto os limites normais.");
         }
-        this.version = version + "/" + this.weights + "/" + generalWeeklySets + "-" + hypertrophyWeeklySets
+        this.version = version + "/quality-dev2/" + this.weights + "/" + generalWeeklySets + "-" + hypertrophyWeeklySets
                 + "-" + highIntensityWeeklySets + "/" + frequencies + "/" + intensities;
         this.generalWeeklySets = generalWeeklySets;
         this.hypertrophyWeeklySets = hypertrophyWeeklySets;
@@ -60,6 +60,11 @@ public class PrescriptionPolicy {
         return parsed;
     }
 
+    boolean acceptsVersion(String value, int days) {
+        return version.equals(value) || (days <= 4 && frequencies.equals(List.of(3,7,2))
+                && version.replace("/[3, 7, 2]/", "/[3, 4, 2]/").equals(value));
+    }
+
     Limits limits(Context context, ProtocolRegistry.Rule rule) {
         Goal goal = context.readiness().goal();
         boolean highIntensity = switch (rule.phase()) {
@@ -71,7 +76,10 @@ public class PrescriptionPolicy {
         boolean reduced = context.recovery() == Recovery.REDUCED;
         int direct = Math.max(1, target - reduction - (reduced ? 2 : 0));
         int frequency = reduced ? frequencies.get(2) : frequencies.getFirst();
-        return new Limits(direct, direct + 4, frequency, reduced ? frequencies.get(2) : frequencies.get(1), reduced || highIntensity ? 2 : 1,
+        int systemic = reduced ? frequencies.get(2) : frequencies.get(1);
+        if (!TrainingQuality.v1Profile(context) || !context.highEffortIds().isEmpty())
+            systemic = Math.min(4, systemic);
+        return new Limits(direct, direct + 4, frequency, systemic, reduced && highIntensity ? 3 : 2,
                 reduced ? intensities.get(2) : context.experience() == Level.LOW ? intensities.getFirst() : intensities.get(1));
     }
 }

@@ -50,8 +50,8 @@ public class Training {
         int totalMinutos = extrairMinutosTotais(durationText);
         int volumeIdealBase = Math.max(6, totalMinutos / 7);
 
-        boolean isDeloadWeek = weekNumber > 0 && weekNumber % 4 == 0;
-        int volumeIdeal = isDeloadWeek ? Math.max(4, (int) Math.round(volumeIdealBase * 0.7)) : volumeIdealBase;
+        boolean isDeloadWeek = false;
+        int volumeIdeal = volumeIdealBase;
 
         String pathologyText = resolverPatologiaCompleta(userRequest);
         boolean pathologyEspecifica = !pathologyText.contains("Nenhuma")

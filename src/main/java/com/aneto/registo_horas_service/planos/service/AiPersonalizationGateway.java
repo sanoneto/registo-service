@@ -43,6 +43,7 @@ public class AiPersonalizationGateway {
     private final ObjectMapper json;
     private final ObjectReader strictReader;
     private final Environment environment;
+    private final TrainingAiQuotaService quota;
     private final boolean enabled;
     private final String model;
     private final int timeoutMs;
@@ -53,11 +54,8 @@ public class AiPersonalizationGateway {
     private final BigDecimal outputPrice;
     private final ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(1), Thread.ofPlatform().daemon().name("prescription-ai-", 0).factory());
-    private LocalDate budgetDay;
-    private int calls;
-    private int tokensReserved;
 
-    public AiPersonalizationGateway(ObjectProvider<ChatModel> providers, ObjectMapper json, Environment environment,
+    public AiPersonalizationGateway(ObjectProvider<ChatModel> providers, ObjectMapper json, Environment environment, TrainingAiQuotaService quota,
             @Value("${training.ai-personalization.provider-enabled:false}") boolean enabled,
             @Value("${training.ai-personalization.model:gpt-4o-mini}") String model,
             @Value("${training.ai-personalization.timeout-ms:1500}") int timeoutMs,
@@ -74,6 +72,7 @@ public class AiPersonalizationGateway {
         this.providers = providers;
         this.json = json;
         this.environment = environment;
+        this.quota = quota;
         this.enabled = enabled;
         this.model = model;
         this.timeoutMs = timeoutMs;
@@ -115,7 +114,12 @@ public class AiPersonalizationGateway {
         var prompt = new Prompt(List.of(new SystemMessage(SYSTEM), new UserMessage(body)), options);
 
         for (int attempt = 1; attempt <= 2; attempt++) {
-            if (!reserve(reserve)) return new Reply(null, Reason.BUDGET, metrics(null, attempt - 1, start));
+            try {
+                quota.reserve(reserve, maxCallsPerDay, maxTokensPerDay);
+            } catch (TrainingAiQuotaService.LimitReached | org.springframework.dao.DataAccessException
+                     | org.springframework.transaction.TransactionException ex) {
+                return new Reply(null, Reason.BUDGET, metrics(null, attempt - 1, start));
+            }
             final Future<ChatResponse> future;
             try {
                 future = executor.submit(() -> provider.call(prompt));
@@ -153,19 +157,6 @@ public class AiPersonalizationGateway {
             }
         }
         throw new IllegalStateException("Limite de tentativas inesperado.");
-    }
-
-    private synchronized boolean reserve(int estimate) {
-        var day = LocalDate.now(ZoneOffset.UTC);
-        if (!day.equals(budgetDay)) {
-            budgetDay = day;
-            calls = 0;
-            tokensReserved = 0;
-        }
-        if (calls >= maxCallsPerDay || estimate > maxTokensPerDay - tokensReserved) return false;
-        calls++;
-        tokensReserved += estimate;
-        return true;
     }
 
     private Metrics metrics(ChatResponse response, int attempts, long start) {

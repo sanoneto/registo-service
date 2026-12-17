@@ -80,7 +80,7 @@ spring:
 logging:
   level:
     com.aneto.registo_horas_service: ${APP_LOG_LEVEL:INFO}
-    org.hibernate.orm.jdbc.bind: TRACE
+    org.hibernate.orm.jdbc.bind: 'OFF'
     org.hibernate.SQL: DEBUG
     org.springframework.security.web.ObservationFilterChainDecorator: ERROR
     org.springframework.security.web.FilterChainProxy: ERROR
@@ -167,21 +167,3 @@ app:
     FROM registos.registos_horas rh
     WHERE :username IS NULL OR :username = 'all' OR rh.username = :username 
     GROUP BY mes_e_ano ORDER BY mes_e_ano DESC"
-
-    user-required-vs-total-hours: "SELECT u.username,
-        COALESCE(tp.project_name, 'Sem Projeto') AS project_name,
-        u.email,
-        CAST(COALESCE(tp.required_hours, 0) AS DOUBLE PRECISION) AS required_hours,
-        COALESCE(ROUND(CAST(SUM(r.horas_trabalhadas) AS NUMERIC), 1), 0) AS Total_horas_trabalhadas,
-        u.profile_picture_url,
-        u.public_id,
-        u.telegram_chat_id,
-        COALESCE(u.mfa_enabled, false) AS mfa_enabled
-      FROM auth.tb_users u
-      LEFT JOIN auth.tb_projetos tp ON LOWER(TRIM(u.username)) = LOWER(TRIM(tp.username))
-      LEFT JOIN registos.registos_horas r
-        ON LOWER(TRIM(u.username)) = LOWER(TRIM(r.username))
-        AND (tp.project_name IS NULL OR r.project_name = tp.project_name)
-      WHERE LOWER(TRIM(u.username)) = LOWER(TRIM(:username))
-      GROUP BY u.username, u.email, tp.required_hours, tp.project_name,
-        u.profile_picture_url, u.public_id, u.telegram_chat_id, u.mfa_enabled"

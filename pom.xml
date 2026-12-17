@@ -304,4 +304,29 @@
             </snapshots>
         </repository>
     </repositories>
+    <!-- Only the commercial image omits the private review tools. Keep DEV and test fixtures available locally. -->
+    <profiles>
+        <profile>
+            <id>commercial-release</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <configuration>
+                            <excludes>
+                                <exclude>application-local.yaml</exclude>
+                                <exclude>dev-review-seven.json</exclude>
+                                <exclude>review-dev-profiles.json</exclude>
+                                <exclude>**/planos/controller/Dev*.class</exclude>
+                                <exclude>**/planos/controller/JointReviewController*.class</exclude>
+                                <exclude>**/planos/service/Dev*.class</exclude>
+                                <exclude>**/planos/service/JointReviewService*.class</exclude>
+                            </excludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

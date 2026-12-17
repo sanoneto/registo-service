@@ -13,15 +13,20 @@ import java.util.UUID;
 public interface PlanoService {
     PlanoResponseDTO createPlano(PlanoRequestDTO request);
 
+    boolean legacyRead(UUID id, boolean specialist, String principal);
     PlanoResponseDTO getByPlanoById(UUID id);
 
     void deletePlano(UUID id);
 
-    Page<PlanoResponseDTO> listAllOrName(String nomeAluno, String estadoPlanoStr, Pageable pageable, boolean admin, boolean specialist, String principal, String verifiedUsername);
+    Page<PlanoResponseDTO> listAllOrName(String nomeAluno, String estadoPlanoStr, Pageable pageable, boolean admin, boolean specialist, String principal);
+
+    boolean initialAssessmentAvailable(String owner, String specialist);
+    boolean canPrescribeFor(String owner, String specialist);
 
     Optional<PlanoResponseDTO> findAtivoAndConcluidoByUsername(String username);
 
     Optional<String> resolveUserPublicIdByUsername(String username);
+    Optional<String> resolveUsernameByPublicId(String publicId);
     PlanoResponseDTO lockPlanForUpdate(UUID id);
     void markReviewedRevisionPending(UUID id);
 

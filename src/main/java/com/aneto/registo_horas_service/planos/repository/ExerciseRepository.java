@@ -12,6 +12,10 @@ import java.util.Optional;
 
 @Repository
 public interface ExerciseRepository extends JpaRepository<Exercises, Long> {
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically=true, flushAutomatically=true)
+    @Query("update Exercises e set e.videoUrl=:reference where e.id=:id and e.videoUrl=:previous")
+    int updateVideoReference(@Param("id") long id,@Param("previous") String previous,@Param("reference") String reference);
+
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Exercises e where e.id = :id")
     Optional<Exercises> lockForVideoReview(@Param("id") long id);

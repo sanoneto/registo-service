@@ -28,7 +28,7 @@ class AiPersonalizationControllerTest {
     void onlyRegistersPreviewWithExplicitFlagInDevelopmentOrTests() {
         var runner = new ApplicationContextRunner().withUserConfiguration(AiPersonalizationController.class)
                 .withBean(ControlledAiPersonalizationService.class, () -> mock(ControlledAiPersonalizationService.class))
-                .withBean(TrainingExecutionAuthorization.class, () -> mock(TrainingExecutionAuthorization.class))
+                .withInitializer(ctx -> ctx.getBeanFactory().registerSingleton("trainingExecutionAuthorization", mock(TrainingExecutionAuthorization.class)))
                 .withBean(TrainingHistoryService.class, () -> mock(TrainingHistoryService.class))
                 .withBean(TrainingProgressionService.class, () -> mock(TrainingProgressionService.class));
         runner.withPropertyValues("spring.profiles.active=test").run(ctx ->
@@ -44,7 +44,7 @@ class AiPersonalizationControllerTest {
         var plans = mock(PlanoService.class);
         var storage = mock(PlanoDbStorage.class);
         var authorization = new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService());
-        var history = new TrainingHistoryService(authorization, plans, mock(ExerciseCatalogMetadataRepository.class),
+        var history = new TrainingHistoryService(authorization, mock(ExerciseCatalogMetadataRepository.class),
                 mock(TrainingSessionObservationRepository.class), new ObjectMapper().findAndRegisterModules());
         var ai = mock(ControlledAiPersonalizationService.class);
         var progression = mock(TrainingProgressionService.class);
@@ -60,6 +60,7 @@ class AiPersonalizationControllerTest {
                 .build();
         when(plans.getByPlanoById(id)).thenReturn(plan);
         when(storage.loadForExecution("synthetic-plan")).thenReturn(Optional.of(content));
+        when(storage.load("synthetic-plan")).thenReturn(Optional.of(content));
         var context = new Context("nasm_estabilizacao", new OptPhasePolicy.Readiness(OptPhasePolicy.Screening.CLEARED,
                 Goal.GENERAL_FITNESS, Set.of(), Capacity.INDEPENDENT, List.of()), Level.LOW, Recovery.NORMAL, Set.of(),
                 Set.of("PRIVATE_CLINICAL_TEXT"), List.of(new Availability(DayOfWeek.MONDAY, 20)), Set.of(), Set.of(), Map.of(), Set.of());

@@ -52,6 +52,11 @@ public class PlanoServiceImpl implements PlanoService {
                 .orElseThrow(() -> new NoSuchElementException("Plano não encontrado."));
     }
 
+    @Override
+    public boolean legacyRead(UUID id, boolean specialist, String principal) {
+        return repository.legacyRead(id, specialist, principal);
+    }
+
     private PlanoResponseDTO toEnrichedResponse(Plano plano) {
         PlanoResponseDTO dto = mapper.toResponse(plano);
         dto.setDataInicio(plano.getDataInicio() != null ? plano.getDataInicio().toString() : null);
@@ -121,7 +126,7 @@ public class PlanoServiceImpl implements PlanoService {
     @Override
     @Transactional(readOnly = true)
     public Page<PlanoResponseDTO> listAllOrName(String nomeAluno, String estadoPlanoStr, Pageable pageable,
-                                              boolean admin, boolean specialist, String principal, String verifiedUsername) {
+                                              boolean admin, boolean specialist, String principal) {
         String nomeFiltro = nomeAluno == null || nomeAluno.isBlank() ? null : nomeAluno.trim();
         EstadoPlano estadoPlano = null;
         if (estadoPlanoStr != null && !estadoPlanoStr.isBlank()) {
@@ -131,8 +136,27 @@ public class PlanoServiceImpl implements PlanoService {
                 // Older clients may send a filter value unknown to this backend.
             }
         }
-        return repository.findVisiblePlans(admin, specialist, principal, verifiedUsername, nomeFiltro, estadoPlano,
-                pageable).map(this::toEnrichedResponse);
+        EstadoPedido pedido = switch (estadoPlanoStr == null ? "" : estadoPlanoStr.toUpperCase(java.util.Locale.ROOT)) {
+            case "FECHADO" -> EstadoPedido.FECHADO;
+            case "PENDENTE" -> EstadoPedido.PENDENTE;
+            case "FINALIZADO" -> EstadoPedido.FINALIZADO;
+            default -> null;
+        };
+        return repository.visiblePage(admin, specialist, principal, nomeFiltro, estadoPlano, pedido, pageable).map(this::toEnrichedResponse);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean initialAssessmentAvailable(String owner, String specialist) {
+        return repository.assignedPractitioners(specialist).stream().anyMatch(p ->
+                p.getPublicId().toString().equals(owner) && p.getInitialAssessmentAvailable());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean canPrescribeFor(String owner, String specialist) {
+        return repository.assignedPractitioners(specialist).stream()
+                .anyMatch(p -> p.getPublicId().toString().equals(owner));
     }
 
     @Override
@@ -153,7 +177,7 @@ public class PlanoServiceImpl implements PlanoService {
         }
         try {
             List<?> rows = entityManager.createNativeQuery(
-                            "SELECT CAST(public_id AS varchar) FROM auth.tb_users WHERE username = :username LIMIT 1"
+                            "SELECT CAST(public_id AS varchar) FROM auth.tb_users WHERE username = :username AND enabled = true LIMIT 1"
                     )
                     .setParameter("username", username.trim())
                     .getResultList();
@@ -168,13 +192,14 @@ public class PlanoServiceImpl implements PlanoService {
         }
     }
 
-    private Optional<String> resolveUsernameByPublicId(String publicId) {
+    @Override
+    public Optional<String> resolveUsernameByPublicId(String publicId) {
         if (publicId == null || publicId.isBlank()) {
             return Optional.empty();
         }
         try {
             List<?> rows = entityManager.createNativeQuery(
-                            "SELECT username FROM auth.tb_users WHERE CAST(public_id AS varchar) = :publicId LIMIT 1"
+                            "SELECT username FROM auth.tb_users WHERE CAST(public_id AS varchar) = :publicId AND enabled = true LIMIT 1"
                     )
                     .setParameter("publicId", publicId.trim())
                     .getResultList();

@@ -49,7 +49,8 @@ public class ExerciseAdminController {
                     String oldName = exercise.getName();
 
                     exercise.setName(details.getName());
-                    exercise.setVideoUrl(details.getVideoUrl());
+                    if(!java.util.Objects.equals(exercise.getVideoUrl(),details.getVideoUrl()))
+                        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Utilize a revisão auditada para mudar a referência.");
                     exercise.setCategory(details.getCategory());
                     exercise.setSubcategory(details.getSubcategory());
                     exercise.setClinicalIndications(details.getClinicalIndications());

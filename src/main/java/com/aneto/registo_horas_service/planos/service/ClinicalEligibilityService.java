@@ -23,11 +23,15 @@ public class ClinicalEligibilityService {
             TrainingProtocol.FST7_GLUTEOS_HIPERTROFIA, TrainingProtocol.WEIGHT_LOSS_METABOLIC);
 
     public void requireAutomaticEligibility(UserProfileRequest profile) {
+        requireAutomaticEligibility(profile, false);
+    }
+
+    public void requireAutomaticEligibility(UserProfileRequest profile, boolean deterministic) {
         ClinicalScreening screening = profile.getClinicalScreening();
         if (screening != null && Boolean.TRUE.equals(screening.concerningSymptoms())) {
             throw new ClinicalReviewRequiredException("Prescrição suspensa. Os sintomas declarados requerem avaliação profissional.");
         }
-        if (requiresReview(profile)) {
+        if (requiresReview(profile, deterministic)) {
             throw new ClinicalReviewRequiredException("O perfil requer revisão profissional antes da prescrição. Nenhum plano automático foi gerado.");
         }
     }
@@ -42,6 +46,10 @@ public class ClinicalEligibilityService {
     }
 
     public boolean requiresReview(UserProfileRequest profile) {
+        return requiresReview(profile, false);
+    }
+
+    private boolean requiresReview(UserProfileRequest profile, boolean deterministic) {
         if (profile == null) return true;
         ClinicalScreening screening = profile.getClinicalScreening();
         if (profile.getAge() == null || profile.getAge() < 18 || screening == null
@@ -52,6 +60,10 @@ public class ClinicalEligibilityService {
                 || !NO_LIMITATION.contains(TrainingUtils.stripAccentsAndNormalize(profile.getPathology()))
                 || hasText(profile.getMedicalReportText()) || hasText(profile.getReportVisbobyText())) {
             return true;
+        }
+        if (deterministic && "nasm_resistencia_forca".equals(profile.getProtocol())) {
+            return !Boolean.TRUE.equals(screening.activeRegularly()) || profile.getExerciseHistory() == null
+                    || !EXPERIENCED.contains(profile.getExerciseHistory());
         }
         TrainingProtocol protocol;
         try {

@@ -1,5 +1,6 @@
 package com.aneto.registo_horas_service.planos.service.Impl;
 
+import com.aneto.registo_horas_service.planos.mapper.ExerciseVideoMapper;
 import com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO;
 import com.aneto.registo_horas_service.planos.modelos.TrainingValidator;
 import com.aneto.registo_horas_service.planos.modelos.Exercises;
@@ -58,29 +59,12 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
         if (exerciseName == null || exerciseName.isBlank()) return "";
 
         var candidates = exercises.findByNormalizedName(exerciseName);
-        if (candidates.isEmpty()) return "";
+        if (candidates.size()!=1) return "";
         var states = videoReviews.statuses(candidates);
         if (states.values().stream().anyMatch(ExerciseVideoReviewService.Status::blocked)) return "";
         var exercise = candidates.stream().filter(item -> item.getName().equals(exerciseName)).findFirst()
                 .orElse(candidates.getFirst());
         return catalogItem(exercise, states.get(exercise.getId())).videoUrl();
-    }
-
-    private String buildPublicUrl(String objectKey) {
-        String base = videoBaseUrl.endsWith("/")
-                ? videoBaseUrl.substring(0, videoBaseUrl.length() - 1)
-                : videoBaseUrl;
-
-        String key = objectKey.startsWith("/") ? objectKey.substring(1) : objectKey;
-
-        boolean jaTemPrefixo = videoPathPrefix != null && !videoPathPrefix.isBlank()
-                && key.toLowerCase().startsWith(videoPathPrefix.toLowerCase() + "/");
-
-        String path = jaTemPrefixo || videoPathPrefix == null || videoPathPrefix.isBlank()
-                ? key
-                : videoPathPrefix + "/" + key;
-
-        return base + "/" + path;
     }
 
     @Override
@@ -113,7 +97,7 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
 
     @Override
     public String buildFallbackUrl(String name) {
-        return "https://www.youtube.com/results?search_query=" + name.trim().replace(" ", "+");
+        return "";
     }
 
     @Override
@@ -139,8 +123,7 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
 
     private ExerciseCatalogItemDTO catalogItem(Exercises exercise, ExerciseVideoReviewService.Status status) {
         String reference = exercise.getVideoUrl();
-        String url = status.blocked() || reference == null || reference.isBlank() ? ""
-                : reference.startsWith("http://") || reference.startsWith("https://") ? reference : buildPublicUrl(reference);
+        String url = status.blocked() ? "" : ExerciseVideoMapper.resolve(reference,videoBaseUrl);
         return new ExerciseCatalogItemDTO(exercise.getName(), normalizeCategory(exercise.getCategory()),
                 exercise.getSubcategory(), url, exercise.getClinicalIndications(), exercise.getId(), status.state());
     }

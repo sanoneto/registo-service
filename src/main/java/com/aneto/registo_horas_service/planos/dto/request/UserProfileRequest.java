@@ -14,11 +14,16 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class UserProfileRequest {
 
+    public enum RecipientMode { EXISTING, NEW_CLIENT, DRAFT }
+    private RecipientMode recipientMode;
+    public boolean privateRecipient() {
+        return recipientMode == RecipientMode.NEW_CLIENT || recipientMode == RecipientMode.DRAFT;
+    }
     private String studentUsername;
 
     @NotNull(message = "Tipo de corpo é obrigatório")
@@ -35,6 +40,10 @@ public class UserProfileRequest {
     private String exerciseHistory;
     private String pathology;
     private ClinicalScreening clinicalScreening;
+    private PrescriptionIntake prescriptionIntake;
+    private java.util.Set<Long> preferredExerciseIds;
+    public enum CommercialGoal { FAT_LOSS }
+    private CommercialGoal commercialGoal;
 
     @NotNull(message = "A frequência deve ser informada")
     @Min(1) @Max(7)
@@ -52,8 +61,13 @@ public class UserProfileRequest {
 
     private String studentName;
     private String protocol;
+    private boolean automaticPhase;
     private Double bodyFat;
+    @lombok.ToString.Exclude
+    private BodyAssessment bodyAssessment;
     private Integer mealsPerDay;
+    @lombok.ToString.Exclude
+    private FoodPreferences foodPreferences;
 
     private String medicalReportText;
 

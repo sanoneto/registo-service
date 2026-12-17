@@ -21,13 +21,13 @@ public class MuscleVolumeCalculator {
                     int sets = item.dose().sets();
                     itemMetadata.primaryMuscles().forEach(muscle -> {
                         add(counts, muscle, block.purpose(), sets, 0);
-                        if (block.purpose() == Purpose.WORK) {
+                        if (block.purpose() == Purpose.WORK || block.purpose() == Purpose.CORE) {
                             days.computeIfAbsent(muscle, ignored -> EnumSet.noneOf(DayOfWeek.class)).add(session.day());
                         }
                     });
                     itemMetadata.secondaryMuscles().forEach(muscle -> {
                         add(counts, muscle, block.purpose(), 0, sets);
-                        if (block.purpose() == Purpose.WORK) {
+                        if (block.purpose() == Purpose.WORK || block.purpose() == Purpose.CORE) {
                             indirectDays.computeIfAbsent(muscle, ignored -> EnumSet.noneOf(DayOfWeek.class)).add(session.day());
                         }
                     });

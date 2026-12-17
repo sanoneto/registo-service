@@ -23,6 +23,9 @@ public class TrainingExecutionAuthorization {
     private final PlanoDbStorage storage;
     private final ClinicalEligibilityService clinicalEligibility;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private PrescriptionCatalogueGuard prescriptionCatalogue;
+
     public String requireIdentity(Authentication actor) {
         if (actor == null || !actor.isAuthenticated() || actor instanceof AnonymousAuthenticationToken
                 || !(actor.getDetails() instanceof VerifiedUsername)
@@ -34,6 +37,37 @@ public class TrainingExecutionAuthorization {
         return actor.getName();
     }
 
+    public static boolean privateDraft(PlanoResponseDTO plan) {
+        return plan != null && !plan.isContaAssociada() && plan.getAlunoTempId() != null
+                && plan.getAlunoTempId().startsWith("private:");
+    }
+
+    public void prepareRecipient(com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest profile,
+                                 Authentication actor) {
+        if (!profile.privateRecipient()) return;
+        requireSpecialist(actor);
+        if (profile.getStudentUsername() != null && !profile.getStudentUsername().isBlank())
+            throw inaccessiblePlan();
+        String name = java.util.Objects.toString(profile.getStudentName(), "").strip();
+        if (name.length() > 80 || name.chars().anyMatch(Character::isISOControl)
+                || (profile.getRecipientMode().name().equals("NEW_CLIENT") && name.isBlank()))
+            throw new IllegalArgumentException("Indique uma referência válida para o cliente.");
+        profile.setStudentName(name.isBlank() ? "Rascunho privado" : name);
+        profile.setStudentUsername(null);
+        profile.setAlunoTempId("private:" + UUID.randomUUID());
+    }
+
+    // Only GET handlers may use historical bindings. All mutations retain requirePlanAccess.
+    public PlanoResponseDTO requirePlanRead(String planId, Authentication actor) {
+        String principal = requireIdentity(actor);
+        UUID id = UUID.fromString(planId);
+        var plan = loadPlan(id, false);
+        if (privateDraft(plan)) return requirePlanAccess(plan, actor);
+        if (hasRole(actor, "ADMIN") || isAssignedSpecialist(plan, actor) || isOwner(plan, actor)
+                || plans.legacyRead(id, hasRole(actor, "ESPECIALISTA"), principal)) return plan;
+        throw inaccessiblePlan();
+    }
+
     public PlanoResponseDTO requirePlanAccess(String planId, Authentication actor) {
         requireIdentity(actor);
         if (planId == null || planId.isBlank()) return null;
@@ -42,6 +76,7 @@ public class TrainingExecutionAuthorization {
 
     public PlanoResponseDTO requirePlanAccess(PlanoResponseDTO plan, Authentication actor) {
         requireIdentity(actor);
+        if (privateDraft(plan) && !isAssignedSpecialist(plan, actor)) throw inaccessiblePlan();
         if (!hasRole(actor, "ADMIN") && !isAssignedSpecialist(plan, actor) && !isOwner(plan, actor)) {
             throw inaccessiblePlan();
         }
@@ -64,15 +99,11 @@ public class TrainingExecutionAuthorization {
     }
 
     private boolean isOwner(PlanoResponseDTO plan, Authentication actor) {
-        if (!plan.isContaAssociada()) return false;
-        if (matchesActor(plan.getNomeAluno(), actor)) return true;
-        String link = plan.getLink();
-        return link != null && storage.load(link)
-                .filter(content -> ownsPlan(plan, content, actor)).isPresent();
+        return plan.isContaAssociada() && actor.getName().equals(plan.getNomeAluno());
     }
 
     public boolean isAssignedSpecialist(PlanoResponseDTO plan, Authentication actor) {
-        return hasRole(actor, "ESPECIALISTA") && matchesActor(plan.getEspecialista(), actor);
+        return hasRole(actor, "ESPECIALISTA") && actor.getName().equals(plan.getEspecialista());
     }
 
     public void requireSpecialist(Authentication actor) {
@@ -84,16 +115,10 @@ public class TrainingExecutionAuthorization {
         return hasRole(actor, "ADMIN") || hasRole(actor, "ESPECIALISTA");
     }
 
-    public String verifiedUsername(Authentication actor) {
-        requireIdentity(actor);
-        return ((VerifiedUsername) actor.getDetails()).value();
-    }
-
     public boolean ownsPlan(PlanoResponseDTO plan, String target) {
         String owner = plan.getNomeAluno();
-        return plan.isContaAssociada() && (target.equals(owner) || (owner != null
-                && plans.resolveUserPublicIdByUsername(owner).filter(target::equals).isPresent())
-                || plans.resolveUserPublicIdByUsername(target).filter(id -> id.equals(owner)).isPresent());
+        if (!plan.isContaAssociada() || !stableId(owner) || target == null || target.isBlank()) return false;
+        return owner.equals(target) || plans.resolveUserPublicIdByUsername(target).filter(owner::equals).isPresent();
     }
 
     public AccessDeniedException inaccessiblePlan() {
@@ -102,17 +127,30 @@ public class TrainingExecutionAuthorization {
 
     public TrainingPlanResponse requireExecution(PlanoResponseDTO plan, Authentication actor) {
         requireOwner(plan, actor);
-        return requireExecutableContent(plan);
+        return requireExecutableContent(plan, requireCurrentContent(plan));
     }
 
     public TrainingPlanResponse requireObservedExecution(PlanoResponseDTO plan, Authentication actor) {
         requireIdentity(actor);
         if (!isAssignedSpecialist(plan, actor)) throw inaccessiblePlan();
-        return requireExecutableContent(plan);
+        return requireExecutableContent(plan, requireCurrentContent(plan));
     }
 
-    private TrainingPlanResponse requireExecutableContent(PlanoResponseDTO plan) {
-        TrainingPlanResponse content = requireCurrentContent(plan);
+    public TrainingPlanResponse requireExecutionSnapshot(PlanoResponseDTO plan, Authentication actor, boolean observed) {
+        if (observed) {
+            requireIdentity(actor);
+            if (!isAssignedSpecialist(plan, actor)) throw inaccessiblePlan();
+        } else {
+            requireOwner(plan, actor);
+        }
+        var content = storage.load(plan.getLink())
+                .orElseThrow(() -> new AccessDeniedException("O conteúdo atual do plano não está disponível para autorização."));
+        return requireExecutableContent(plan, content);
+    }
+
+    private TrainingPlanResponse requireExecutableContent(PlanoResponseDTO plan, TrainingPlanResponse content) {
+        if (!plan.isContaAssociada()) throw inaccessiblePlan();
+        requireCurrentCatalogue(content);
 
         String status = plan.getEstadoPedido();
         if (!EstadoPlano.ATIVO.name().equals(plan.getEstadoPlano())
@@ -131,6 +169,7 @@ public class TrainingExecutionAuthorization {
     }
 
     public void requirePublisher(PlanoResponseDTO plan, Authentication actor) {
+        if (privateDraft(plan) && !isAssignedSpecialist(plan, actor)) throw inaccessiblePlan();
         requireIdentity(actor);
         if (!hasRole(actor, "ADMIN")
                 && !isAssignedSpecialist(plan, actor)) {
@@ -139,12 +178,21 @@ public class TrainingExecutionAuthorization {
     }
 
     public void requirePublishable(PlanoResponseDTO plan) {
+        if (privateDraft(plan)) throw inaccessiblePlan();
         if (EstadoPedido.A_PROCESSAR.getDescricao().equals(plan.getEstadoPedido())
                 || EstadoPedido.ERRO.getDescricao().equals(plan.getEstadoPedido())) {
             throw new AccessDeniedException("A geração do plano ainda não terminou com sucesso.");
         }
         TrainingPlanResponse content = requireCurrentContent(plan);
+        requireCurrentCatalogue(content);
         if (clinicalEligibility.requiresReviewForExecution(content)) requireValidReview(plan, content);
+    }
+
+    private void requireCurrentCatalogue(TrainingPlanResponse content) {
+        if (content.getDeterministicPrescription() != null) {
+            if (prescriptionCatalogue == null) throw inaccessiblePlan();
+            prescriptionCatalogue.requireCurrent(content.getDeterministicPrescription());
+        }
     }
 
     public boolean requiresClinicalReview(PlanoResponseDTO plan) {
@@ -155,25 +203,15 @@ public class TrainingExecutionAuthorization {
         if (identity == null || identity.isBlank()) return false;
         if (identity.equals(actor.getName())) return true;
         if (actor.getDetails() instanceof VerifiedUsername username && identity.equals(username.value())) return true;
-        return plans.resolveUserPublicIdByUsername(identity).filter(actor.getName()::equals).isPresent();
+        return false;
     }
 
     public boolean hasRole(Authentication actor, String role) {
         return actor.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
     }
 
-    private boolean ownsPlan(PlanoResponseDTO plan, TrainingPlanResponse content, Authentication actor) {
-        String owner = plan.getNomeAluno();
-        if (matchesActor(owner, actor)) return true;
-
-        // An account recorded as the owner takes precedence over stale JSON or a legacy storage path.
-        if (owner != null && (owner.matches("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
-                || plans.resolveUserPublicIdByUsername(owner).isPresent())) return false;
-
-        // Older plans can use a display name in the relational record.
-        var profile = content.getUserProfile();
-        return profile != null && owner != null && owner.equals(profile.getStudentName())
-                && matchesActor(profile.getStudentUsername(), actor);
+    private boolean stableId(String identity) {
+        return identity != null && identity.matches("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}");
     }
 
     private TrainingPlanResponse requireCurrentContent(PlanoResponseDTO plan) {
