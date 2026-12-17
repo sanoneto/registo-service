@@ -27,6 +27,14 @@ public class TrainingBearerIdentity {
     }
 
     Authentication authenticate(String authorization) {
+        return authenticate(authorization, false);
+    }
+
+    Authentication authenticateCompanyMember(String authorization) {
+        return authenticate(authorization, true);
+    }
+
+    private Authentication authenticate(String authorization, boolean requirePublicId) {
         if (parser == null || authorization == null || !authorization.startsWith("Bearer ")) return null;
         try {
             String bearer = authorization.substring(7);
@@ -35,6 +43,7 @@ public class TrainingBearerIdentity {
 
             if (!(claims.get("roles") instanceof List<?> roles)) return null;
             String publicId = claims.get("userPublicId", String.class);
+            if (requirePublicId && publicId == null) return null;
             if (claims.containsKey("userPublicId")
                     && (publicId == null || !UUID.fromString(publicId).toString().equalsIgnoreCase(publicId))) return null;
             var session = sessions.resolve(bearer).orElse(null);
@@ -50,7 +59,8 @@ public class TrainingBearerIdentity {
                     .map(signed -> signed.startsWith("ROLE_") ? signed : "ROLE_" + signed)
                     .anyMatch(authority::equals);
             if (!authorized) return null;
-            var authentication = new UsernamePasswordAuthenticationToken(session.publicId().toString(), null,
+            Object principal = requirePublicId ? session.publicId() : session.publicId().toString();
+            var authentication = new UsernamePasswordAuthenticationToken(principal, null,
                     List.of(new SimpleGrantedAuthority(authority)));
             authentication.setDetails(new VerifiedUsername(session.username()));
             return authentication;

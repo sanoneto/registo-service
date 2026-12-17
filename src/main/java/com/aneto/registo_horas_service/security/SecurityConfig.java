@@ -30,6 +30,7 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/**").permitAll()
                         // Garante que o Swagger/OpenAPI também seja acessível para testes
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .requestMatchers("/api/v1/empresas", "/api/v1/empresas/**").authenticated()
                         .anyRequest().permitAll()
                 )
                 // Se o gatewayAuthFilter estiver barrando requisições sem token,

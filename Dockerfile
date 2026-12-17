@@ -6,7 +6,12 @@ COPY src ./src
 RUN mvn -q -Pcommercial-release package -DskipTests
 
 FROM eclipse-temurin:21-jre
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-por util-linux \
+    && tesseract --list-langs | grep -Fx por \
+    && test -x /usr/bin/prlimit \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
-EXPOSE 8081
+EXPOSE 8083
 ENTRYPOINT ["java", "--enable-preview", "-jar", "app.jar"]
