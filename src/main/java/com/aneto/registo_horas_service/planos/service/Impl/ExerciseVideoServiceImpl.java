@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import com.aneto.registo_horas_service.planos.repository.ExerciseCatalogMetadataRepository;
+import com.aneto.registo_horas_service.planos.modelos.ExerciseCatalogMetadata;
 
 @Slf4j
 @Service
@@ -32,6 +34,7 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
 
     private final ExerciseCatalogCacheService cacheService;
     private final ExerciseRepository exercises;
+    private final ExerciseCatalogMetadataRepository classifications;
     private final ExerciseVideoReviewService videoReviews;
 
     @Qualifier("r2Presigner")
@@ -104,7 +107,12 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
     public List<ExerciseCatalogItemDTO> getExerciseCatalog() {
         var catalogue = exercises.findAll();
         var statuses = videoReviews.statuses(catalogue);
-        return catalogue.stream().filter(e -> !e.isArchived()).map(exercise -> catalogItem(exercise, statuses.get(exercise.getId())))
+        var equipment = classifications.findAllByStateOrderByExerciseId(ExerciseCatalogMetadata.State.VERIFIED)
+                .stream().filter(row -> row.getMetadata()!=null && row.getMetadata().equipment()!=null)
+                .collect(Collectors.toMap(ExerciseCatalogMetadata::getExerciseId,
+                        row -> row.getMetadata().equipment().stream().map(Enum::name).sorted().collect(Collectors.joining(", "))));
+        return catalogue.stream().filter(e -> !e.isArchived()).map(exercise ->
+                catalogItem(exercise, statuses.get(exercise.getId()), equipment.get(exercise.getId())))
                 .sorted(Comparator.comparing(ExerciseCatalogItemDTO::category)
                         .thenComparing(ExerciseCatalogItemDTO::name))
                 .toList();
@@ -122,10 +130,14 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
     }
 
     private ExerciseCatalogItemDTO catalogItem(Exercises exercise, ExerciseVideoReviewService.Status status) {
+        return catalogItem(exercise, status, null);
+    }
+
+    private ExerciseCatalogItemDTO catalogItem(Exercises exercise, ExerciseVideoReviewService.Status status, String equipment) {
         String reference = exercise.getVideoUrl();
         String url = status.blocked() ? "" : ExerciseVideoMapper.resolve(reference,videoBaseUrl);
         return new ExerciseCatalogItemDTO(exercise.getName(), normalizeCategory(exercise.getCategory()),
-                exercise.getSubcategory(), url, exercise.getClinicalIndications(), exercise.getId(), status.state());
+                exercise.getSubcategory(), url, exercise.getClinicalIndications(), exercise.getId(), status.state(), equipment);
     }
 
     @Override
