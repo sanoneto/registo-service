@@ -43,7 +43,7 @@ class DevBatchReviewServiceTest {
         var json=new ObjectMapper();
         var m=json.convertValue(json.valueToTree(fixture),com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.class);
         m.patterns().clear();m.patterns().add(rule.pattern());
-        var entry=new Entry(i.id(),"test","a","b",rule.reference(),State.PROPOSED,i.revision(),m,Set.of());
+        var entry=new Entry(i.id(),"test","a","b","exercicios/fixture.mp4",State.PROPOSED,i.revision(),m,Set.of());
         when(catalog.detail(i.id())).thenReturn(entry);
         when(catalog.review(eq(i.id()),eq(i.revision()),eq(State.VERIFIED),anyString(),eq("synthetic-specialist"))).thenReturn(entry);
         when(videos.status(i.id())).thenReturn(new ExerciseVideoReviewService.Status(i.id(),"hash",ExerciseVideoReview.State.CONTENT_VERIFIED,i.videoRevision(),false));
@@ -61,7 +61,7 @@ class DevBatchReviewServiceTest {
     when(exercises.lockForVideoReview(id)).thenReturn(Optional.of(new Exercises()));
     var meta=catalog.detail(37L).metadata();
     meta.restrictions().clear();
-    var entry=new Entry(id,"test","PEITO","b","fixture.mp4",State.PROPOSED,1L,meta,Set.of());
+    var entry=new Entry(id,"test","PEITO","b","exercicios/fixture.mp4",State.PROPOSED,1L,meta,Set.of());
     when(catalog.detail(id)).thenReturn(entry);
     when(catalog.list(null,null,false)).thenReturn(List.of(new Summary(id,"test","PEITO","b",State.PROPOSED,List.of())));
     when(videos.status(id)).thenReturn(new ExerciseVideoReviewService.Status(id,"hash",ExerciseVideoReview.State.CONTENT_VERIFIED,7L,false));

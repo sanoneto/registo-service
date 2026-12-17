@@ -1,5 +1,6 @@
 package com.aneto.registo_horas_service.planos.service;
 
+import com.aneto.registo_horas_service.planos.mapper.ExerciseVideoMapper;
 import com.aneto.registo_horas_service.planos.dto.ExerciseMetadata;
 import com.aneto.registo_horas_service.planos.modelos.ExerciseCatalogMetadata.State;
 import com.aneto.registo_horas_service.planos.modelos.ExerciseVideoReview;
@@ -34,13 +35,13 @@ public class DevBatchReviewService {
     private final Validator validator;
 
     // Lista fechada da triagem DEV 3. Qualquer outra versão volta à revisão individual.
-    record Evidence(long proposal, String reference, ExerciseMetadata.Pattern pattern, String restriction) {}
+    record Evidence(long proposal, ExerciseMetadata.Pattern pattern, String restriction) {}
     static final Map<Long,Evidence> POLICY=Map.of(
-        37L,new Evidence(67,"exercicios/Supino-Plano-com-Halteres.mp4",HORIZONTAL_PUSH,null),
-        48L,new Evidence(69,"exercicios/Pull-ups.mp4",VERTICAL_PULL,null),
-        57L,new Evidence(72,"exercicios/Desenvolvimento-Halteres.mp4",VERTICAL_PUSH,"PAIN_WITH_OVERHEAD_LOAD"),
-        65L,new Evidence(73,"exercicios/Dead-Bug.mp4",ANTI_EXTENSION,null),
-        79L,new Evidence(75,"https://cdn.liveproact.com/exercicios/Agachamento-Goblet.mp4",SQUAT,"PAIN_DURING_SQUAT"));
+        37L,new Evidence(67,HORIZONTAL_PUSH,null),
+        48L,new Evidence(69,VERTICAL_PULL,null),
+        57L,new Evidence(72,VERTICAL_PUSH,"PAIN_WITH_OVERHEAD_LOAD"),
+        65L,new Evidence(73,ANTI_EXTENSION,null),
+        79L,new Evidence(75,SQUAT,"PAIN_DURING_SQUAT"));
 
     public record Item(@NotNull Long id, @NotNull @PositiveOrZero Long revision,
                        @NotNull @Positive Long videoRevision, @NotNull @Positive Long proposalId,
@@ -62,7 +63,7 @@ public class DevBatchReviewService {
         var entry=catalog.detail(id);
         var status=videos.status(id);
         var errors=new ArrayList<String>();
-        if((policy!=null && !policy.reference().equals(entry.videoReference())) || entry.videoReference()==null || entry.videoReference().isBlank() || status.blocked()
+        if(ExerciseVideoMapper.key(entry.videoReference()).isEmpty() || status.blocked()
                 || status.state()!=ExerciseVideoReview.State.CONTENT_VERIFIED || status.revision()==null)
             errors.add("Confirmar o conteúdo do vídeo original");
         if(inventory.stream().noneMatch(r->r.id()==id && r.flags().stream().allMatch("INCOMPLETE_METADATA"::equals)))
@@ -77,14 +78,16 @@ public class DevBatchReviewService {
         if(m==null || !validator.validate(m).isEmpty() || m.primaryMuscles().isEmpty()
                 || m.patterns().isEmpty() || (policy!=null && !m.patterns().contains(policy.pattern())) || m.planes().isEmpty() || m.contractions().isEmpty()
                 || m.references().isEmpty() || m.experience().isEmpty() || m.functionalCapacity().isEmpty()
-                || m.goals().isEmpty() || m.optPhases().isEmpty() || m.equipment().isEmpty()
+                || m.goals().isEmpty() || (m.optPhases().isEmpty() && !Set.of("CARDIO","MOBILIDADE","ATIVAÇÃO","ALONGAMENTO").contains(Objects.toString(entry.category(),""))) || (m.equipment().isEmpty() && !"ALONGAMENTO".equals(entry.category()))
                 || !Collections.disjoint(m.primaryMuscles(),m.secondaryMuscles()))
             errors.add("Completar os metadados, equipamento, capacidade e fontes ou rever individualmente");
         else if(policy!=null && policy.restriction()!=null && m.restrictions().stream().noneMatch(r->
                 policy.restriction().equals(r.conditionCode()) && r.action()!=null))
             errors.add("Rever a restrição de segurança da proposta original");
-        if(policy==null && (id==328L || entry.category()==null || !Set.of("PEITO","PERNAS","COSTAS","OMBROS","BRAÇOS","CORE").contains(entry.category())
+        boolean preparation=entry.category()!=null && Set.of("CARDIO","MOBILIDADE","ATIVAÇÃO","ALONGAMENTO").contains(entry.category());
+        if(policy==null && (id==328L || entry.category()==null || (!preparation && !Set.of("PEITO","PERNAS","COSTAS","OMBROS","BRAÇOS","CORE").contains(entry.category()))
                 || m==null || m.restrictions()==null || !m.restrictions().isEmpty()
+                || (preparation && (!m.optPhases().isEmpty() || ("CARDIO".equals(entry.category()) ? !m.patterns().contains(LOCOMOTION) || !m.goals().contains(ExerciseMetadata.Goal.ENDURANCE) : !m.patterns().contains(MOBILITY) || !m.goals().contains(ExerciseMetadata.Goal.MOBILITY))))
                 || m.optPhases()==null || m.optPhases().contains(ExerciseMetadata.OptPhase.POWER)
                 || proposal.filter(p->p.getBaseline().path("id").asLong(-1)==id
                     && p.getBaseline().path("revision").asLong(-1)<entry.revision()

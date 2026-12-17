@@ -37,8 +37,8 @@ public class ProfileValidationService {
             throw new IllegalArgumentException("Informe o objetivo e a experiência de treino.");
         }
         if (profile.getFrequencyPerWeek() == null || profile.getFrequencyPerWeek() < 1
-                || profile.getFrequencyPerWeek() > 6) {
-            throw new IllegalArgumentException("A geração suporta entre 1 e 6 sessões por semana.");
+                || profile.getFrequencyPerWeek() > 7) {
+            throw new IllegalArgumentException("A geração suporta entre 1 e 7 sessões por semana.");
         }
         String duration = profile.getDurationPerSession();
         if (duration != null && (!DURATION.matcher(duration).matches()

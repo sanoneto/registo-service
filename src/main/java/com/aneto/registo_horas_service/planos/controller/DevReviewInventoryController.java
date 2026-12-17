@@ -1,5 +1,6 @@
 package com.aneto.registo_horas_service.planos.controller;
 
+import com.aneto.registo_horas_service.planos.mapper.ExerciseVideoMapper;
 import com.aneto.registo_horas_service.planos.dto.Prescription.Context;
 import com.aneto.registo_horas_service.planos.repository.*;
 import com.aneto.registo_horas_service.planos.service.*;
@@ -18,6 +19,8 @@ import java.util.*;
 @RequestMapping("/api/v1/planos/exercicios/admin/dev-batch")
 @RequiredArgsConstructor
 public class DevReviewInventoryController {
+    @org.springframework.beans.factory.annotation.Value("${r2.video-base-url:}")
+    private String mediaOrigin="";
     private final TrainingExecutionAuthorization authorization;
     private final ExerciseClassificationProposalRepository proposals;
     private final ExerciseCatalogMetadataRepository metadata;
@@ -28,7 +31,7 @@ public class DevReviewInventoryController {
     private final ObjectMapper json;
 
     record Source(long id, JsonNode proposal, boolean rejected) {}
-    record Row(ExerciseMetadataService.Summary exercise,long revision,Object metadata,Source source,
+    record Row(ExerciseMetadataService.Summary exercise,String reference,long revision,Object metadata,Source source,
                ExerciseVideoReviewService.Status video) {}
     record ProfileCase(String profile,Context context) {}
     record Snapshot(List<Row> rows,List<DevProfileCoverage.Coverage> coverage) {}
@@ -44,10 +47,13 @@ public class DevReviewInventoryController {
         }
         var entries=metadata.findAll().stream().collect(java.util.stream.Collectors.toMap(
                 m->m.getExerciseId(),m->m));
-        var status=videos.statuses(exercises.findAll());
+        var rowsById=exercises.findAll();
+        var refs=new HashMap<Long,String>();
+        rowsById.forEach(e->refs.put(e.getId(),ExerciseVideoMapper.resolve(e.getVideoUrl(),mediaOrigin)));
+        var status=videos.statuses(rowsById);
         var rows=catalog.list(null,null,false).stream().map(s->{
             var m=entries.get(s.id());
-            return new Row(s,m==null?0:m.getRevision(),m==null?null:m.getMetadata(),latest.get(s.id()),status.get(s.id()));
+            return new Row(s,refs.get(s.id()),m==null?0:m.getRevision(),m==null?null:m.getMetadata(),latest.get(s.id()),status.get(s.id()));
         }).toList();
         var coverage=new ArrayList<DevProfileCoverage.Coverage>();
         try(var stream=getClass().getResourceAsStream("/review-dev-profiles.json")){

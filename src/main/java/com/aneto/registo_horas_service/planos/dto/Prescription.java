@@ -55,11 +55,24 @@ public final class Prescription {
     public record Block(@NotNull Purpose purpose, @NotEmpty @Size(max = 2) List<@NotNull @Valid Item> items,
                         @Min(0) @Max(300) int restBetweenExercisesSeconds,
                         @Min(0) @Max(300) int restAfterRoundSeconds) {}
-    public record Session(@NotNull DayOfWeek day, @NotEmpty @Size(max = 30) List<@NotNull @Valid Block> blocks) {}
+    public record Session(@NotNull DayOfWeek day, @NotEmpty @Size(max = 30) List<@NotNull @Valid Block> blocks,
+                          @Valid PreparationTimes preparation) {
+        public Session(DayOfWeek day, List<Block> blocks) { this(day, blocks, null); }
+    }
+
+    // Minutes, excluding the calculated load ramp. Null on legacy prescriptions.
+    public record PreparationTimes(@Min(5) @Max(10) int general, @Min(0) @Max(5) int mobility,
+                                   @Min(0) @Max(5) int activation, @Min(3) @Max(10) int finish) {
+        public int warmSeconds() { return (general + mobility + activation) * 60; }
+    }
     public record Plan(@NotBlank String protocolVersion, @NotBlank String policyVersion,
                        @NotEmpty @Size(max = 7) List<@NotNull @Valid Session> sessions) {}
 
-    public record Duration(int workSeconds, int restSeconds, int transitionSeconds, int warmUpSeconds, int coolDownSeconds, List<String> approachExercises) {
+    public record Duration(int workSeconds, int restSeconds, int transitionSeconds, int warmUpSeconds, int coolDownSeconds, List<String> approachExercises,
+                           int complementarySeconds) {
+        public Duration(int work, int rest, int transitions, int warm, int cool, List<String> approaches) {
+            this(work,rest,transitions,warm,cool,approaches,0);
+        }
         public Duration { approachExercises = approachExercises == null ? List.of() : List.copyOf(approachExercises); }
         public Duration(int work, int rest, int transitions, int warm, int cool) {
             this(work, rest, transitions, warm, cool, List.of());

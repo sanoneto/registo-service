@@ -28,7 +28,7 @@ class PrescriptionPreviewHttpTest {
     void requiresAnExplicitFlagAndADevelopmentOrTestProfile() {
         var runner = new ApplicationContextRunner().withUserConfiguration(PrescriptionPreviewController.class)
                 .withBean(PrescriptionOrchestrator.class, () -> mock(PrescriptionOrchestrator.class))
-                .withBean(TrainingExecutionAuthorization.class, () -> mock(TrainingExecutionAuthorization.class));
+                .withInitializer(ctx -> ctx.getBeanFactory().registerSingleton("authorization", mock(TrainingExecutionAuthorization.class)));
         runner.withPropertyValues("spring.profiles.active=dev").run(ctx ->
                 assertTrue(ctx.getBeansOfType(PrescriptionPreviewController.class).isEmpty()));
         runner.withPropertyValues("spring.profiles.active=dev,prod", "training.prescription.preview=true").run(ctx ->

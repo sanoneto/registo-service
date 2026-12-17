@@ -26,6 +26,14 @@ public class DevPrescriptionReviewerController {
         return generation.options(id, actor);
     }
 
+    @PostMapping("/{id}/dev-prescription/timing")
+    @PreAuthorize("hasRole('ESPECIALISTA')")
+    public java.util.Map<java.time.DayOfWeek,com.aneto.registo_horas_service.planos.dto.Prescription.Duration> timing(
+            @PathVariable UUID id, @RequestBody @jakarta.validation.Valid PrescriptionGeneration.Revision request,
+            Authentication actor) {
+        return generation.previewTimes(id,request,actor);
+    }
+
     @PutMapping("/{id}/dev-prescription")
     @PreAuthorize("hasRole('ESPECIALISTA')")
     public com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse revise(

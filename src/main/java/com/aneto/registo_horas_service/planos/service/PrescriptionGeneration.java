@@ -133,7 +133,15 @@ public class PrescriptionGeneration {
                         code.matches("[A-Z_0-9]+") ? code : "REVIEW_REQUIRED", count, List.of(), 0));
             }
         }
-        return choosePhase(options, input.goal().name(), reduced);
+        var recommendation = choosePhase(options, input.goal().name(), reduced);
+        if (recommendation.recommended() == null) return recommendation;
+        var chosen = options.stream().filter(p -> p.protocol().equals(recommendation.recommended())).findFirst().orElseThrow();
+        if (chosen.sessions() >= request.getFrequencyPerWeek()) return recommendation;
+        String why = reduced ? "Recuperação reduzida: limitámos a frequência e a carga semanal."
+                : request.getFrequencyPerWeek() > registry.require(chosen.protocol()).weeklyFrequency().max()
+                ? "O pedido excede o intervalo configurado para a fase."
+                : "O motor não encontrou uma distribuição com mais dias que respeitasse os limites de carga, descanso e tempo. Para dividir a semana acima de quatro dias exige pelo menos dois blocos principais por sessão, sem acrescentar séries. É um critério interno, não um limite universal da fase.";
+        return new Recommendation(chosen.protocol(), recommendation.rationale() + why, options);
     }
 
     static Recommendation choosePhase(List<PhaseOption> options, String goal, boolean reduced) {
@@ -204,7 +212,8 @@ public class PrescriptionGeneration {
             var row = metadata.findById(id).orElseThrow(() -> refused("CATALOG_REVISION_CHANGED"));
             entityManager.refresh(row, LockModeType.PESSIMISTIC_READ);
         }
-        var checked = orchestrator.validateManual(evaluation.context(), generated.plan());
+        var prepared = SessionDurationCalculator.prepare(evaluation.context(), generated);
+        var checked = orchestrator.validateManual(evaluation.context(), prepared);
         if (checked.plan() == null) throw refused("CATALOG_OR_PRESCRIPTION_CHANGED");
         var result = new Result(checked.status(), checked.plan(), checked.sessionSeconds(), checked.sessionDuration(),
                 checked.muscleVolume(), generated.selection(), checked.issues());
@@ -300,8 +309,18 @@ public class PrescriptionGeneration {
 
     @Transactional
     public TrainingPlanResponse revise(UUID id, Revision change, Authentication actor) {
+        return evaluateRevision(id,change,actor,true);
+    }
+
+    @Transactional(readOnly=true)
+    public Map<java.time.DayOfWeek,com.aneto.registo_horas_service.planos.dto.Prescription.Duration> previewTimes(
+            UUID id, Revision change, Authentication actor) {
+        return evaluateRevision(id,change,actor,false).getDeterministicPrescription().sessionDuration();
+    }
+
+    private TrainingPlanResponse evaluateRevision(UUID id, Revision change, Authentication actor, boolean persist) {
         authorization.requireSpecialist(actor);
-        var current = authorization.loadPlan(id, true);
+        var current = authorization.loadPlan(id, persist);
         if ((!current.isContaAssociada() && !TrainingExecutionAuthorization.privateDraft(current)) || !authorization.isAssignedSpecialist(current, actor)
                 || !Set.of(EstadoPedido.PENDENTE, EstadoPedido.FINALIZADO)
                     .contains(EstadoPedido.fromDescricao(current.getEstadoPedido()))) throw authorization.inaccessiblePlan();
@@ -310,7 +329,7 @@ public class PrescriptionGeneration {
         if (previous == null || !change.expected().equals(previous.plan()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "STALE_PRESCRIPTION");
         var next = change.proposed();
-        validateChange(change);
+        if (persist || !change.expected().equals(next)) validateChange(change);
         var profile = stored.getUserProfile();
         var now = Instant.now();
         var evaluation = progression.evaluateAuthorizedHistory(null, intake(profile, actor, current), now,
@@ -318,7 +337,7 @@ public class PrescriptionGeneration {
         if (evaluation.preview().prescription().plan() == null) throw refused("PRESCRIPTION_UNAVAILABLE");
         var ids = next.sessions().stream().flatMap(s -> s.blocks().stream()).flatMap(b -> b.items().stream())
                 .map(i -> i.dose().exerciseId()).distinct().sorted().toList();
-        for (Long key : ids) {
+        if (persist) for (Long key : ids) {
             var row = metadata.findById(key).orElseThrow(() -> refused("UNKNOWN_EXERCISE"));
             entityManager.refresh(row, LockModeType.PESSIMISTIC_READ);
         }
@@ -326,6 +345,9 @@ public class PrescriptionGeneration {
         if (result.plan() == null) throw refused(String.join(", ", result.issues()));
         var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
         if (v1Only && !quality.gaps().isEmpty()) throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
+        if (!persist) {
+            return TrainingPlanResponse.builder().deterministicPrescription(result).build();
+        }
         stored.setSummary(registry.require(evaluation.context().protocolId()).label() + TrainingQuality.guidance(evaluation.context(), result)
                 + (quality.gaps().isEmpty() ? "" : " · Cobertura incompleta: " + String.join(", ", quality.gaps())));
         stored.setPlan(toClassic(result, ids, evaluation.context()));

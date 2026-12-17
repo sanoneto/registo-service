@@ -24,11 +24,40 @@ public class WeeklyPrescriptionPlanner {
     private final PrescriptionPolicy policy;
 
     Draft plan(Context context, Rule rule, Map<Long, Candidate> catalogue) {
+        var original = buildWeek(context, rule, catalogue);
+        if (original.plan() == null || !TrainingQuality.v1Profile(context)
+                || !context.requiredPatterns().containsAll(TrainingQuality.coveragePatterns())
+                || direct(volume.calculate(original.plan().sessions(), catalogue), Muscle.HAMSTRINGS) > 0)
+            return original;
+
+        // A glute-only hinge can occupy the last slot of a short week.
+        // Retry with dual-coverage hinges from the SAME individually eligible pool.
+        var alternatives = new TreeMap<>(catalogue);
+        alternatives.values().removeIf(c -> c.metadata().patterns().contains(Pattern.HINGE)
+                && (!c.metadata().primaryMuscles().contains(Muscle.HAMSTRINGS)
+                || context.highEffortIds().contains(c.id())
+                || Boolean.FALSE.equals(context.latestTolerated().get(c.id()))));
+        if (alternatives.size() == catalogue.size() || alternatives.values().stream()
+                .noneMatch(c -> c.metadata().patterns().contains(Pattern.HINGE))) return original;
+        var retry = buildWeek(context, rule, alternatives);
+        if (retry.plan() == null || retry.plan().sessions().size() != original.plan().sessions().size()
+                || !validator.validate(context, retry.plan(), rule, catalogue).isEmpty()) return original;
+        var week = retry.plan().sessions();
+        if (direct(volume.calculate(week, catalogue), Muscle.HAMSTRINGS) == 0) return original;
+        if (original.plan().sessions().stream().flatMap(d -> d.blocks().stream()).anyMatch(b -> b.purpose()==Purpose.CORE)
+                && week.stream().flatMap(d -> d.blocks().stream()).noneMatch(b -> b.purpose()==Purpose.CORE)) return original;
+        return retry;
+    }
+
+    private Draft buildWeek(Context context, Rule rule, Map<Long, Candidate> catalogue) {
         var limits = policy.limits(context, rule);
         var available = PrescriptionValidator.availability(context);
         if (context.requestedDays() > available.size()) return insufficient("INSUFFICIENT_AVAILABLE_DAYS");
         int requestedDays = Math.min(context.requestedDays(), Math.min(rule.weeklyFrequency().max(), limits.systemicDays()));
-        if (requestedDays < rule.weeklyFrequency().min()) return insufficient("INSUFFICIENT_AVAILABLE_DAYS");
+        // A single weekly session must be an explicit preference, never a silent fallback.
+        int minimum = Integer.valueOf(1).equals(context.preferredFrequency()) ? rule.weeklyFrequency().min()
+                : Math.max(2,rule.weeklyFrequency().min());
+        if (requestedDays < minimum) return insufficient("INSUFFICIENT_AVAILABLE_DAYS");
         if (catalogue.values().stream().filter(c -> !TrainingQuality.core(c.id(), c.metadata())).count() < rule.sequence().size()) return insufficient("INSUFFICIENT_ELIGIBLE_EXERCISES");
         if (rule.sequence().stream().anyMatch(dose -> dose.percent1rm() != null
                 && dose.percent1rm().min() > limits.maxPercent1rm())) return insufficient("PHASE_INTENSITY_INCOMPATIBLE_WITH_RECOVERY");
@@ -36,7 +65,7 @@ public class WeeklyPrescriptionPlanner {
         var dayChoices = new ArrayList<List<DayOfWeek>>();
         var days = new ArrayList<>(available.keySet());
         int masks = 1 << days.size();
-        for (int count = requestedDays; count >= rule.weeklyFrequency().min(); count--) {
+        for (int count = requestedDays; count >= minimum; count--) {
             for (int mask = 1; mask < masks; mask++) {
                 if (Integer.bitCount(mask) != count) continue;
                 var selection = new ArrayList<DayOfWeek>();
@@ -52,12 +81,14 @@ public class WeeklyPrescriptionPlanner {
                         .mapToInt(available::get).sum()).reversed()));
         if (TrainingQuality.v1Profile(context) && context.recovery() == Recovery.NORMAL
                 && context.requiredPatterns().containsAll(TrainingQuality.coveragePatterns())) {
-            var optimized = compareWeeks(dayChoices, available, context, rule, catalogue, limits);
-            if (optimized != null) return optimized;
+            var baseline = dayChoices.stream().filter(daysOption -> daysOption.size() <= 4).toList();
+            var optimized = compareWeeks(baseline, available, context, rule, catalogue, limits);
+            if (optimized != null) return redistribute(optimized,dayChoices,context,rule,catalogue,available,limits);
+            dayChoices.removeIf(option -> option.size()>4);
         }
         Draft fallback = null;
         for (var choice : dayChoices) {
-            var draft = construct(choice, available, context, rule, catalogue, limits, 0, false, false);
+            var draft = construct(choice, available, context, rule, catalogue, limits, 0, false, false, false);
             if (draft.plan() == null) continue;
             if (fallback == null) fallback = draft;
             // Do not reserve a separate visit for one isolated movement if a spaced split covers more.
@@ -70,7 +101,7 @@ public class WeeklyPrescriptionPlanner {
         // Retry only failed OPT 3 weeks. Same dose, rest, safety and recovery checks.
         if (TrainingQuality.v1Profile(context) && context.requiredPatterns().containsAll(TrainingQuality.coveragePatterns())) {
             for (var daysOption : dayChoices) {
-                var compact = construct(daysOption, available, context, rule, catalogue, limits, 0, false, true);
+                var compact = construct(daysOption, available, context, rule, catalogue, limits, 0, false, true, false);
                 if (compact.plan()!=null && validator.validate(context,compact.plan(),rule,catalogue).isEmpty())
                     return compact;
             }
@@ -87,9 +118,9 @@ public class WeeklyPrescriptionPlanner {
         int score = Integer.MIN_VALUE;
         for (var days : choices) {
             if (best != null && days.size() < best.plan().sessions().size()) break;
-            for (int pass = 0; pass < days.size() * 3; pass++) {
+            for (int pass = 0; pass < days.size() * 4; pass++) {
                 var draft = construct(days, available, context, rule, catalogue, limits,
-                        pass % days.size(), pass >= days.size(), pass >= 2 * days.size());
+                        pass % days.size(), pass >= days.size(), pass >= 2 * days.size(), pass >= 3 * days.size());
                 if (draft.plan() == null) continue;
                 var week = draft.plan().sessions();
                 var totals = volume.calculate(week, catalogue);
@@ -105,6 +136,164 @@ public class WeeklyPrescriptionPlanner {
         return best;
     }
 
+    // Repack a validated week. Never clone a work set or split an OPT pair.
+    private Draft redistribute(Draft base, List<List<DayOfWeek>> choices, Context context, Rule rule,
+                               Map<Long,Candidate> catalogue, Map<DayOfWeek,Integer> available, Limits limits) {
+        var work = new ArrayList<Block>();
+        var core = new ArrayList<Block>();
+        for (var day : base.plan().sessions()) for (var block : day.blocks()) {
+            if (block.items().size()!=1) return base;
+            if (block.purpose()==Purpose.WORK) work.add(block);
+            else if (block.purpose()==Purpose.CORE) core.add(block);
+            else return base;
+        }
+        if (context.requestedDays() <= base.plan().sessions().size() || work.size()<10) return base;
+        work.sort(Comparator.comparingInt(b -> family(b,catalogue)));
+        work.addAll(core);
+        int[] budget = {9000};
+        int target = 0;
+        Draft best = null;
+        int bestCost = Integer.MAX_VALUE;
+        for (var days : choices) {
+            int n = days.size();
+            if (n <= 4 || (best!=null && n<target)) break;
+            if (work.size()-core.size()<2*n) continue;
+            target=n;
+            // P = push, R = pull, L = legs, U = upper, F = mixed.
+            for (String pattern : List.of("PRLULPR","ULULULU","PRLPRLP","FFFFFFF","LUPLRUP","PLRULPR","RLPULRP","LULULUL")) {
+                var week = new ArrayList<Session>();
+                days.forEach(d -> week.add(new Session(d,new ArrayList<>())));
+                if (budget[0] <= 0) return best == null ? base : best;
+                int[] attempt = {Math.min(600,budget[0])};
+                int initial = attempt[0];
+                boolean placed = place(work,0,week,pattern,catalogue,available,limits,attempt);
+                budget[0] -= initial - attempt[0];
+                if (!placed) continue;
+                // Preserve paired protocols outside this OPT 3 branch. Perform technical
+                // compounds before isolation and finish with trunk work.
+                for (var session:week) session.blocks().sort(Comparator.comparingInt(block -> order(block,catalogue)));
+                // A swap of whole sessions preserves volume. Recheck calendar gaps,
+                // including the boundary between Sunday and Monday.
+                int current=splitCost(week,catalogue);
+                for(int x=0;x<n;x++) for(int y=x+1;y<n;y++) {
+                    var first=week.get(x);
+                    var second=week.get(y);
+                    week.set(x,new Session(first.day(),second.blocks()));
+                    week.set(y,new Session(second.day(),first.blocks()));
+                    int proposed=splitCost(week,catalogue);
+                    if (proposed < current && validator.volumeIssues(week,catalogue,limits).isEmpty()
+                            && duration.calculate(week.get(x),catalogue).totalSeconds()<=available.get(first.day())*60
+                            && duration.calculate(week.get(y),catalogue).totalSeconds()<=available.get(second.day())*60) {
+                        current=proposed;
+                    } else {
+                        week.set(x,first);
+                        week.set(y,second);
+                    }
+                }
+                reduceOverlap(week,catalogue,available,limits);
+                var fixed = week.stream().map(s -> new Session(s.day(), List.copyOf(s.blocks()))).toList();
+                var plan = new Plan(rule.version(),policy.version,fixed);
+                int cost = splitCost(fixed,catalogue);
+                if (cost>=bestCost || !validator.validate(context,plan,rule,catalogue).isEmpty()) continue;
+                var remaining = new ArrayList<>(base.selection());
+                var moved = new ArrayList<Selection>();
+                for (var session : fixed) for (var block : session.blocks()) {
+                    long id = block.items().getFirst().dose().exerciseId();
+                    var v = remaining.stream().filter(x -> x.exerciseId()==id).findFirst().orElseThrow();
+                    remaining.remove(v);
+                    moved.add(new Selection(session.day(),id,v.catalogRevision(),v.name(),v.score(),v.factors()));
+                }
+                best = new Draft(plan,List.copyOf(moved),List.of());
+                bestCost = cost;
+            }
+        }
+        return best==null ? base : best;
+    }
+
+    // Do not fill spare minutes. Only move an existing block if it reduces the
+    // overall cost and preserves at least two direct exposures when already present.
+    private void reduceOverlap(List<Session> week,Map<Long,Candidate> catalogue,
+                               Map<DayOfWeek,Integer> available,Limits limits) {
+        var baseline=volume.calculate(week,catalogue);
+        int score=splitCost(week,catalogue);
+        for(int pass=0;pass<3;pass++) {
+            List<Session> best=null;
+            for(int i=0;i<week.size();i++) {
+                var source=week.get(i);
+                if(source.blocks().stream().filter(b->b.purpose()==Purpose.WORK).count()<=2) continue;
+                for(var block:source.blocks()) {
+                    if(block.purpose()!=Purpose.WORK) continue;
+                    var lift=catalogue.get(block.items().getFirst().dose().exerciseId());
+                    for(int j=0;j<week.size();j++) {
+                        var dest=week.get(j);
+                        if(i==j || dest.blocks().stream().anyMatch(b->redundant(lift,catalogue.get(b.items().getFirst().dose().exerciseId())))) continue;
+                        var trial=new ArrayList<>(week);
+                        var left=new ArrayList<>(source.blocks());
+                        left.remove(block);
+                        var right=new ArrayList<>(dest.blocks());
+                        int pos=0;
+                        while(pos<right.size() && order(right.get(pos),catalogue)<=order(block,catalogue)) pos++;
+                        right.add(pos,block);
+                        trial.set(i,new Session(source.day(),left));
+                        trial.set(j,new Session(dest.day(),right));
+                        int next=splitCost(trial,catalogue);
+                        if(next>=score || duration.calculate(trial.get(j),catalogue).totalSeconds()>available.get(dest.day())*60
+                                || !validator.volumeIssues(trial,catalogue,limits).isEmpty()) continue;
+                        var counts=volume.calculate(trial,catalogue);
+                        if(baseline.entrySet().stream().anyMatch(e->counts.get(e.getKey()).workDays()<Math.min(2,e.getValue().workDays()))) continue;
+                        score=next;
+                        best=trial;
+                    }
+                }
+            }
+            if(best==null) break;
+            Collections.copy(week,best);
+        }
+    }
+
+    private static int order(Block block,Map<Long,Candidate> catalogue) {
+        if(block.purpose()==Purpose.CORE) return 3;
+        var lift=catalogue.get(block.items().getFirst().dose().exerciseId());
+        if(lift.metadata().articulation()==Articulation.SINGLE_JOINT) return 2;
+        return spinalDemand(lift)?0:1;
+    }
+
+    private static char family(Block b, Map<Long,Candidate> catalogue) {
+        var m = catalogue.get(b.items().getFirst().dose().exerciseId()).metadata();
+        if (TrainingQuality.press(m.patterns())) return 'P';
+        if (m.patterns().contains(Pattern.VERTICAL_PULL)||m.patterns().contains(Pattern.HORIZONTAL_PULL)) return 'R';
+        return 'L';
+    }
+
+    private boolean place(List<Block> blocks,int i,List<Session> week,String pattern,
+                          Map<Long,Candidate> catalogue,Map<DayOfWeek,Integer> available,Limits limits,int[] budget) {
+        if (i==blocks.size()) return true;
+        if (--budget[0]<0) return false;
+        var block=blocks.get(i);
+        boolean core=block.purpose()==Purpose.CORE;
+        var item=catalogue.get(block.items().getFirst().dose().exerciseId());
+        var order=new ArrayList<>(week);
+        order.sort(Comparator.comparingInt(s -> {
+            char slot=pattern.charAt(week.indexOf(s)), group=family(block,catalogue);
+            boolean fits=core || slot=='F' || slot==group || (slot=='U' && group!='L');
+            return workSets(s)+(fits?0:6);
+        }));
+        for (var day:order) {
+            if (budget[0]<0) return false;
+            if (day.blocks().stream().anyMatch(b -> core ? b.purpose()==Purpose.CORE :
+                    redundant(item,catalogue.get(b.items().getFirst().dose().exerciseId())))) continue;
+            day.blocks().add(block);
+            int need=week.stream().mapToInt(s->Math.max(0,2-(int)s.blocks().stream()
+                    .filter(b->b.purpose()==Purpose.WORK).count())).sum();
+            if (need<=blocks.size()-i-1 && (!core || need==0)
+                    && duration.calculate(day,catalogue).totalSeconds()<=available.get(day.day())*60
+                    && validator.volumeIssues(week,catalogue,limits).isEmpty()
+                    && place(blocks,i+1,week,pattern,catalogue,available,limits,budget)) return true;
+            day.blocks().removeLast();
+        }
+        return false;
+    }
+
     private static int direct(Map<Muscle, MuscleVolume> totals, Muscle muscle) {
         var entry = totals.get(muscle);
         return entry == null ? 0 : entry.byPurpose().getOrDefault(Purpose.WORK,new Counts(0,0)).direct();
@@ -113,6 +302,43 @@ public class WeeklyPrescriptionPlanner {
     private static boolean spinalDemand(Candidate candidate) {
         return candidate.metadata().primaryMuscles().contains(Muscle.ERECTOR_SPINAE)
                 || candidate.metadata().secondaryMuscles().contains(Muscle.ERECTOR_SPINAE);
+    }
+
+    // Ranking only. The validator still counts every indirect set towards its safety cap.
+    private static int overlapCost(Candidate c,Map<Muscle,MuscleVolume> totals,Limits limits,Context ctx) {
+        if (ctx.highEffortIds().contains(c.id()) || Boolean.FALSE.equals(ctx.latestTolerated().get(c.id()))) return 5000;
+        int cost = 0;
+        for(var m:c.metadata().secondaryMuscles()) {
+            var v=totals.get(m);
+            if(v==null) continue;
+            var count=v.byPurpose().getOrDefault(Purpose.WORK,new Counts(0,0));
+            cost+=100*(count.direct()+count.indirect())/limits.totalSets();
+        }
+        return cost*5+(spinalDemand(c)?1600:0);
+    }
+
+    private static int splitCost(List<Session> week,Map<Long,Candidate> catalogue) {
+        int cost=0;
+        for (int i=0;i<week.size();i++) {
+            var day=week.get(i);
+            var next=week.get((i+1)%week.size());
+            var main=day.blocks().stream().filter(b->b.purpose()==Purpose.WORK).toList();
+            int families=(int)main.stream().map(b->family(b,catalogue)).distinct().count();
+            cost+=workSets(day)*workSets(day)+4*(families-1);
+            var lifts=main.stream().map(b->catalogue.get(b.items().getFirst().dose().exerciseId())).toList();
+            if(lifts.stream().filter(WeeklyPrescriptionPlanner::spinalDemand).count()>1) cost+=40;
+            if(day.day().plus(1)!=next.day()) continue;
+            for(var c:lifts) for(var b:next.blocks()) {
+                if(b.purpose()!=Purpose.WORK) continue;
+                var adjacent=catalogue.get(b.items().getFirst().dose().exerciseId());
+                if (spinalDemand(c) && spinalDemand(adjacent)) cost+=24;
+                var m=adjacent.metadata();
+                if(!Collections.disjoint(c.metadata().primaryMuscles(),m.secondaryMuscles())
+                        || !Collections.disjoint(c.metadata().secondaryMuscles(),m.primaryMuscles())) cost+=14;
+                if(!Collections.disjoint(c.metadata().secondaryMuscles(),m.secondaryMuscles())) cost+=2;
+            }
+        }
+        return cost;
     }
 
     private int quality(List<Session> week, Map<Muscle, MuscleVolume> totals, Limits limits,
@@ -126,6 +352,17 @@ public class WeeklyPrescriptionPlanner {
             value += Math.min(sets,6)*6 + Math.min(sets,Math.min(10,limits.directSets()))*2;
             if (sets > 0 && totals.get(m).workDays() >= 2) value += 5;
         }
+        // Prefer useful variation within a pattern, not extra movements for their own sake.
+        for (var entry : totals.values()) {
+            var work=entry.byPurpose().getOrDefault(Purpose.WORK,new Counts(0,0));
+            if (work.indirect()>0 && work.direct()+work.indirect()>=limits.totalSets()) value-=4;
+        }
+        for(var selected:selection) {
+            if (context.highEffortIds().contains(selected.exerciseId())) value-=12;
+            if (Boolean.TRUE.equals(context.latestTolerated().get(selected.exerciseId()))) value+=4;
+        }
+        int repeats = selection.size() - (int)selection.stream().map(Selection::exerciseId).distinct().count();
+        value -= 3 * repeats;
         int shortest = 100;
         int usage = 0;
         for (var day : week) {
@@ -143,7 +380,7 @@ public class WeeklyPrescriptionPlanner {
     }
 
     private Draft construct(List<DayOfWeek> days, Map<DayOfWeek, Integer> available, Context context, Rule rule,
-                            Map<Long, Candidate> catalogue, Limits limits, int offset, boolean reserveVolume, boolean timeAware) {
+                            Map<Long, Candidate> catalogue, Limits limits, int offset, boolean reserveVolume, boolean timeAware, boolean balance) {
         var sessions = new ArrayList<Session>();
         days.forEach(day -> sessions.add(new Session(day, new ArrayList<>())));
         var selections = new ArrayList<Selection>();
@@ -164,7 +401,8 @@ public class WeeklyPrescriptionPlanner {
                     (double) duration.calculate(s,catalogue).totalSeconds()/available.get(s.day())));
             for (var session : allocation) {
                 var muscleSets = new EnumMap<Muscle, Integer>(Muscle.class);
-                volume.calculate(sessions, catalogue).forEach((muscle, amounts) ->
+                var accumulated = volume.calculate(sessions, catalogue);
+                accumulated.forEach((muscle, amounts) ->
                         muscleSets.put(muscle, amounts.byPurpose().getOrDefault(Purpose.WORK, new Counts(0, 0)).direct()));
                 var used = new HashSet<Long>();
                 session.blocks().forEach(block -> block.items().forEach(item -> used.add(item.dose().exerciseId())));
@@ -185,10 +423,12 @@ public class WeeklyPrescriptionPlanner {
                                 || !dayPatterns.containsAll(candidate.metadata().patterns()))
                         .map(candidate -> ranker.rank(candidate, context, covered, muscleSets))
                         .sorted(Comparator.comparingInt((Ranked item) -> item.score()
+                                - (balance ? overlapCost(item.candidate(),accumulated,limits,context) : 0)
                                 - (coverFirst && item.candidate().metadata().laterality()!=Laterality.BILATERAL ? 10000 : 0)
                                 - (timeAware ? 120 * item.candidate().metadata().primaryMuscles().stream()
                                     .mapToInt(m -> muscleSets.getOrDefault(m,0)).max().orElse(0) : 0)
                                 - (reserveVolume && spinalDemand(item.candidate()) ? 900 : 0)
+                                - (balance && selections.stream().anyMatch(s -> s.exerciseId()==item.candidate().id()) ? 1100 : 0)
                                 - (reserveVolume && selections.stream().anyMatch(s -> s.exerciseId()==item.candidate().id()) ? 350 : 0)).reversed().thenComparingLong(item -> item.candidate().id()))
                         .toList();
                 var choice = choose(ranked, context, rule, sessions, session, available.get(session.day()), catalogue, limits, reserveVolume);
@@ -243,7 +483,13 @@ public class WeeklyPrescriptionPlanner {
                 if (context.highEffortIds().contains(c.id()) || spinalDemand(c)
                         || d.sets() >= TrainingQuality.dose(context,rule,c,limits).sets()) continue;
                 var totals = volume.calculate(week, catalogue);
-                if (c.metadata().primaryMuscles().stream().anyMatch(m -> direct(totals,m) >= 10)) continue;
+                if (Boolean.FALSE.equals(context.latestTolerated().get(c.id()))) continue;
+                if (c.metadata().primaryMuscles().stream().anyMatch(m -> {
+                    var metrics=totals.get(m).byPurpose().getOrDefault(Purpose.WORK,new Counts(0,0));
+                    int target = Boolean.TRUE.equals(context.latestTolerated().get(c.id()))
+                            ? limits.directSets() : Math.min(10,limits.directSets());
+                    return metrics.direct()>=target || metrics.direct()+metrics.indirect()>=limits.totalSets();
+                })) continue;
                 var adjusted = new OptPhasePolicy.ExerciseDose(c.id(), c.revision(), d.role(), d.sets()+1,
                         d.reps(), d.tempo(), d.percent1rm(), false);
                 blocks.set(i, new Block(Purpose.WORK, List.of(new Item(adjusted, item.holdSeconds())),

@@ -1,5 +1,6 @@
 package com.aneto.registo_horas_service.planos.controller;
 
+import com.aneto.registo_horas_service.planos.mapper.ExerciseVideoMapper;
 import com.aneto.registo_horas_service.planos.dto.TrainingExercise;
 import com.aneto.registo_horas_service.planos.modelos.Exercises;
 import com.aneto.registo_horas_service.planos.modelos.ExerciseVideoReview.State;
@@ -8,13 +9,13 @@ import com.aneto.registo_horas_service.planos.service.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
-import org.springframework.core.io.FileSystemResource;
+
 import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-import java.nio.file.*;
+
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -24,19 +25,16 @@ import java.util.regex.Pattern;
 @ConditionalOnProperty(name = "training.prescription.persistence", havingValue = "true")
 @PreAuthorize("isAuthenticated()")
 class DevPlanVideoController {
+    @org.springframework.beans.factory.annotation.Value("${r2.video-base-url:}")
+    private String mediaOrigin="";
     private final TrainingExecutionAuthorization authorization;
     private final TrainingPlanService plans;
     private final ExerciseRepository catalogue;
     private final ExerciseVideoReviewService reviews;
-    private static final Pattern YOUTUBE=Pattern.compile("https://(?:www[.])?youtube[.]com/(?:watch[?]v=|shorts/|embed/)([a-zA-Z0-9_-]{11})");
-    private static final Pattern FILE=Pattern.compile("(?:(?:https://cdn[.]liveproact[.]com|http://127[.]0[.]0[.]1:1)/)?exercicios/([\\p{L}0-9_-]+[.]mp4)");
-
     static String key(String raw) {
-        if(raw==null)return null;
-        var yt=YOUTUBE.matcher(raw);
-        if(yt.matches())return "yt:"+yt.group(1);
-        var file=FILE.matcher(raw);
-        return file.matches()?file.group(1):null;
+        String key=ExerciseVideoMapper.key(raw);
+        if(key.isEmpty())return null;
+        return key.startsWith("yt:")?key:key.substring("exercicios/".length());
     }
 
     static Optional<Exercises> resolve(TrainingExercise ex,List<Exercises> rows) {
@@ -88,9 +86,8 @@ class DevPlanVideoController {
             return ResponseEntity.status(409).build();
         var ok=ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("Cross-Origin-Resource-Policy","same-origin")
                 .header("X-Content-Type-Options","nosniff");
-        if(ref.startsWith("yt:"))return ok.contentType(MediaType.APPLICATION_JSON).body(Map.of("youtube",ref.substring(3)));
-        var file=Path.of("/opt/plan-videos",ref);
-        if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS))return ResponseEntity.notFound().build();
-        return ok.contentType(MediaType.valueOf("video/mp4")).body(new FileSystemResource(file));
+        String url=ExerciseVideoMapper.resolve(item.get().getVideoUrl(),mediaOrigin);
+        if(url.isEmpty())return ResponseEntity.notFound().build();
+        return ok.contentType(MediaType.APPLICATION_JSON).body(Map.of("reference",url));
     }
 }

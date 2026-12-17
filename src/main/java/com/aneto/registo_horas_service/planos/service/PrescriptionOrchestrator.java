@@ -59,7 +59,8 @@ public class PrescriptionOrchestrator {
             var ramps = SessionDurationCalculator.approach(context,session,catalogue,estimate.totalSeconds());
             int extra = ramps.stream().mapToInt(SessionDurationCalculator.Ramp::seconds).sum();
             estimate = new Duration(estimate.workSeconds(),estimate.restSeconds(),estimate.transitionSeconds(),
-                    estimate.warmUpSeconds()+extra,estimate.coolDownSeconds(),ramps.stream().map(SessionDurationCalculator.Ramp::name).toList());
+                    estimate.warmUpSeconds()+extra,estimate.coolDownSeconds(),ramps.stream().map(SessionDurationCalculator.Ramp::name).toList(),
+                    duration.complementarySeconds(session,catalogue));
             seconds.put(session.day(), estimate.totalSeconds());
             breakdown.put(session.day(), estimate);
         });

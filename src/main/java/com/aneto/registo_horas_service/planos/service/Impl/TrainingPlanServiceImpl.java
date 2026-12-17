@@ -1,5 +1,6 @@
 package com.aneto.registo_horas_service.planos.service.Impl;
 
+import com.aneto.registo_horas_service.planos.mapper.ExerciseVideoMapper;
 import com.aneto.registo_horas_service.planos.dto.*;
 import com.aneto.registo_horas_service.planos.dto.request.PlanoRequestDTO;
 import com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest;
@@ -161,12 +162,11 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
                         for (var ex : day.getExercises()) {
                             if (ex == null || ex.getExerciseId() != null || ex.getName() == null
                                     || ex.getVideoUrl() == null) continue;
-                            String ref = ex.getVideoUrl().replaceFirst("^https://cdn[.]liveproact[.]com/", "");
-                            if (!ref.matches("exercicios/[A-Za-z0-9_-]+[.]mp4")) continue;
+                            String ref = ExerciseVideoMapper.key(ex.getVideoUrl());
+                            if(ref.isEmpty()) continue;
                             var matches = catalogue.stream()
                                     .filter(c -> ex.getName().trim().equalsIgnoreCase(c.name()))
-                                    .filter(c -> ("https://cdn.liveproact.com/" + ref).equals(c.videoUrl())
-                                            || ("http://127.0.0.1:1/" + ref).equals(c.videoUrl()))
+                                    .filter(c -> ref.equals(ExerciseVideoMapper.key(c.videoUrl())))
                                     .toList();
                             if (matches.size() == 1 && matches.get(0).videoState() ==
                                     com.aneto.registo_horas_service.planos.modelos.ExerciseVideoReview.State.CONTENT_VERIFIED) {

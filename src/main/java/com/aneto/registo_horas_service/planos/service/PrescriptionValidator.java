@@ -24,7 +24,7 @@ public class PrescriptionValidator {
 
     List<String> validate(Context context, Plan plan, Rule rule, Map<Long, Candidate> catalogue) {
         var issues = new LinkedHashSet<>(optPolicy.preparationIssues(rule, context.readiness()));
-        if (!rule.version().equals(plan.protocolVersion()) || !policy.version.equals(plan.policyVersion())) {
+        if (!rule.version().equals(plan.protocolVersion()) || !policy.acceptsVersion(plan.policyVersion(), plan.sessions().size())) {
             issues.add("POLICY_VERSION_MISMATCH");
         }
         var available = availability(context);

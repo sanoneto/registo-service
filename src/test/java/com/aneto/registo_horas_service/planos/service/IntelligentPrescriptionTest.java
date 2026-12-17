@@ -245,6 +245,41 @@ class IntelligentPrescriptionTest {
     }
 
     @Test
+    void preparationPreservesDoseAndCapsTimeEvenAtShortBudgets() {
+        fixtures(generalFixtures());
+        for(int minutes : List.of(30,60)) {
+            var c=general(minutes,2);
+            var baseline=engine.generate(c);
+            var prepared=SessionDurationCalculator.prepare(c,baseline);
+            var validated=engine.validateManual(c,prepared);
+            assertNotNull(validated.plan());
+            assertEquals(baseline.muscleVolume(),validated.muscleVolume());
+            for(var s:prepared.sessions()) {
+                var old=baseline.sessionDuration().get(s.day());
+                var now=validated.sessionDuration().get(s.day());
+                assertEquals(old.restSeconds(),now.restSeconds());
+                assertEquals(old.workSeconds(),now.workSeconds());
+                assertTrue(now.totalSeconds()<=minutes*60);
+                assertTrue(now.totalSeconds()>=old.totalSeconds());
+                assertEquals(old.approachExercises(),now.approachExercises());
+            }
+        }
+    }
+
+    @Test
+    void singleDayNeedsExplicitPreferenceAndPreservesRecoveryCaps() {
+        fixtures(generalFixtures());
+        var c=general(45,1);
+        var single=new Context(c.protocolId(), c.readiness(), c.experience(), c.recovery(), c.equipment(),
+                c.declaredConditions(),c.availability(),c.requiredPatterns(),c.preferredIds(),Map.of(),Set.of(),1);
+        assertEquals(1,engine.generate(single).plan().sessions().size());
+        var expanded=new PrescriptionPolicy("fixture-policy","25,20,20,15,10,5,5",8,12,10,"3,7,2","85,95,80");
+        assertTrue(expanded.acceptsVersion(policy.version,4));
+        assertFalse(expanded.acceptsVersion(policy.version,5));
+        assertFalse(expanded.acceptsVersion("unrelated",2));
+    }
+
+    @Test
     void refusesAdjacentHeavyExposureAcrossWeekBoundary() {
         var ctx = context("nasm_hipertrofia", Goal.HYPERTROPHY, Level.HIGH, 60, 2, Set.of(), Set.of());
         fixtures(List.of(row(123, Pattern.SQUAT, Muscle.QUADRICEPS, Level.LOW, Set.of(), Laterality.BILATERAL)));

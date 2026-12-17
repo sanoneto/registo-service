@@ -1,0 +1,395 @@
+[
+  {
+    "id": 58,
+    "name": "Elevação Lateral",
+    "category": "OMBROS",
+    "proposalId": 377,
+    "role": "Complementar",
+    "metadata": {
+      "primaryMuscles": [
+        "DELTOIDS"
+      ],
+      "secondaryMuscles": [
+        "TRAPEZIUS"
+      ],
+      "patterns": [
+        "ISOLATION"
+      ],
+      "planes": [
+        "FRONTAL"
+      ],
+      "equipment": [
+        "DUMBBELL"
+      ],
+      "alternativeEquipment": [],
+      "difficulty": "LOW",
+      "stabilityDemand": "MODERATE",
+      "motorControlDemand": "MODERATE",
+      "impact": "LOW",
+      "laterality": "BILATERAL",
+      "contractions": [
+        "CONCENTRIC",
+        "ECCENTRIC"
+      ],
+      "articulation": "SINGLE_JOINT",
+      "optPhases": [
+        "STRENGTH_ENDURANCE",
+        "MUSCULAR_DEVELOPMENT"
+      ],
+      "goals": [
+        "HYPERTROPHY"
+      ],
+      "experience": [
+        "MODERATE",
+        "HIGH"
+      ],
+      "functionalCapacity": [
+        "INDEPENDENT"
+      ],
+      "restrictions": [
+        {
+          "conditionCode": "PAIN_WITH_SHOULDER_ELEVATION",
+          "action": "REQUIRE_PROFESSIONAL_REVIEW",
+          "rationale": "Confirmar amplitude sem dor e controlo do tronco."
+        }
+      ],
+      "references": [
+        "ProAct #58 · proposta 377"
+      ]
+    }
+  },
+  {
+    "id": 62,
+    "name": "Tríceps na Polia com Corda",
+    "category": "BRAÇOS",
+    "proposalId": 149,
+    "role": "Complementar",
+    "metadata": {
+      "primaryMuscles": [
+        "TRICEPS"
+      ],
+      "secondaryMuscles": [],
+      "patterns": [
+        "ISOLATION"
+      ],
+      "planes": [
+        "SAGITTAL"
+      ],
+      "equipment": [
+        "CABLE"
+      ],
+      "alternativeEquipment": [],
+      "difficulty": "LOW",
+      "stabilityDemand": "LOW",
+      "motorControlDemand": "MODERATE",
+      "impact": "LOW",
+      "laterality": "BILATERAL",
+      "contractions": [
+        "CONCENTRIC",
+        "ECCENTRIC"
+      ],
+      "articulation": "SINGLE_JOINT",
+      "optPhases": [
+        "MUSCULAR_DEVELOPMENT"
+      ],
+      "goals": [
+        "HYPERTROPHY"
+      ],
+      "experience": [
+        "MODERATE",
+        "HIGH"
+      ],
+      "functionalCapacity": [
+        "INDEPENDENT"
+      ],
+      "restrictions": [
+        {
+          "conditionCode": "ELBOW_PAIN",
+          "action": "REQUIRE_PROFESSIONAL_REVIEW",
+          "rationale": "Confirmar polia com corda e tolerância à extensão do cotovelo."
+        }
+      ],
+      "references": [
+        "ProAct #62 · proposta 149"
+      ]
+    }
+  },
+  {
+    "id": 54,
+    "name": "Gémeos em Pé",
+    "category": "PERNAS",
+    "proposalId": 452,
+    "role": "Complementar",
+    "metadata": {
+      "primaryMuscles": [
+        "CALVES"
+      ],
+      "secondaryMuscles": [],
+      "patterns": [
+        "ISOLATION"
+      ],
+      "planes": [
+        "SAGITTAL"
+      ],
+      "equipment": [
+        "MACHINE"
+      ],
+      "alternativeEquipment": [],
+      "difficulty": "LOW",
+      "stabilityDemand": "MODERATE",
+      "motorControlDemand": "MODERATE",
+      "impact": "LOW",
+      "laterality": "BILATERAL",
+      "contractions": [
+        "CONCENTRIC",
+        "ECCENTRIC"
+      ],
+      "articulation": "SINGLE_JOINT",
+      "optPhases": [
+        "MUSCULAR_DEVELOPMENT"
+      ],
+      "goals": [
+        "HYPERTROPHY"
+      ],
+      "experience": [
+        "MODERATE",
+        "HIGH"
+      ],
+      "functionalCapacity": [
+        "INDEPENDENT"
+      ],
+      "restrictions": [
+        {
+          "conditionCode": "ANKLE_PAIN",
+          "action": "REQUIRE_PROFESSIONAL_REVIEW",
+          "rationale": "Confirmar apoio estável e tolerância do tornozelo à carga."
+        }
+      ],
+      "references": [
+        "ProAct #54 · proposta 452"
+      ]
+    }
+  },
+  {
+    "id": 151,
+    "name": "Elevação Pélvica na Máquina",
+    "category": "PERNAS",
+    "proposalId": 464,
+    "role": "Extensão da anca",
+    "metadata": {
+      "primaryMuscles": [
+        "GLUTEALS"
+      ],
+      "secondaryMuscles": [
+        "HAMSTRINGS"
+      ],
+      "patterns": [
+        "HINGE"
+      ],
+      "planes": [
+        "SAGITTAL"
+      ],
+      "equipment": [
+        "MACHINE"
+      ],
+      "alternativeEquipment": [],
+      "difficulty": "MODERATE",
+      "stabilityDemand": "LOW",
+      "motorControlDemand": "MODERATE",
+      "impact": "LOW",
+      "laterality": "BILATERAL",
+      "contractions": [
+        "CONCENTRIC",
+        "ECCENTRIC"
+      ],
+      "articulation": "MULTI_JOINT",
+      "optPhases": [
+        "MUSCULAR_DEVELOPMENT"
+      ],
+      "goals": [
+        "HYPERTROPHY"
+      ],
+      "experience": [
+        "MODERATE",
+        "HIGH"
+      ],
+      "functionalCapacity": [
+        "INDEPENDENT"
+      ],
+      "restrictions": [
+        {
+          "conditionCode": "LOW_BACK_PAIN",
+          "action": "REQUIRE_PROFESSIONAL_REVIEW",
+          "rationale": "Confirmar ajuste da máquina, controlo lombopélvico e amplitude tolerada."
+        }
+      ],
+      "references": [
+        "ProAct #151 · proposta 464"
+      ]
+    }
+  },
+  {
+    "id": 201,
+    "name": "Remo",
+    "category": "CARDIO",
+    "proposalId": 173,
+    "role": "Aquecimento cardiovascular",
+    "metadata": {
+      "primaryMuscles": [
+        "QUADRICEPS",
+        "GLUTEALS"
+      ],
+      "secondaryMuscles": [
+        "LATISSIMUS_DORSI",
+        "BICEPS"
+      ],
+      "patterns": [
+        "LOCOMOTION"
+      ],
+      "planes": [
+        "SAGITTAL"
+      ],
+      "equipment": [
+        "ROWER"
+      ],
+      "alternativeEquipment": [],
+      "difficulty": "MODERATE",
+      "stabilityDemand": "LOW",
+      "motorControlDemand": "MODERATE",
+      "impact": "LOW",
+      "laterality": "BILATERAL",
+      "contractions": [
+        "CONCENTRIC",
+        "ECCENTRIC"
+      ],
+      "articulation": "MULTI_JOINT",
+      "optPhases": [],
+      "goals": [
+        "ENDURANCE"
+      ],
+      "experience": [
+        "MODERATE",
+        "HIGH"
+      ],
+      "functionalCapacity": [
+        "INDEPENDENT"
+      ],
+      "restrictions": [
+        {
+          "conditionCode": "EXERTIONAL_SYMPTOMS",
+          "action": "REQUIRE_PROFESSIONAL_REVIEW",
+          "rationale": "Confirmar ergómetro, esforço leve e tolerância. Interromper perante sintomas."
+        }
+      ],
+      "references": [
+        "ProAct #201 · proposta 173"
+      ]
+    }
+  },
+  {
+    "id": 66,
+    "name": "Cat Cow",
+    "category": "MOBILIDADE",
+    "proposalId": 345,
+    "role": "Mobilidade e ativação",
+    "metadata": {
+      "primaryMuscles": [
+        "ABDOMINALS",
+        "ERECTOR_SPINAE"
+      ],
+      "secondaryMuscles": [],
+      "patterns": [
+        "MOBILITY"
+      ],
+      "planes": [
+        "SAGITTAL"
+      ],
+      "equipment": [
+        "MAT"
+      ],
+      "alternativeEquipment": [],
+      "difficulty": "LOW",
+      "stabilityDemand": "LOW",
+      "motorControlDemand": "MODERATE",
+      "impact": "LOW",
+      "laterality": "BILATERAL",
+      "contractions": [
+        "CONCENTRIC",
+        "ECCENTRIC"
+      ],
+      "articulation": "MULTI_JOINT",
+      "optPhases": [],
+      "goals": [
+        "MOBILITY"
+      ],
+      "experience": [
+        "MODERATE",
+        "HIGH"
+      ],
+      "functionalCapacity": [
+        "INDEPENDENT"
+      ],
+      "restrictions": [
+        {
+          "conditionCode": "LOW_BACK_PAIN",
+          "action": "REQUIRE_PROFESSIONAL_REVIEW",
+          "rationale": "Confirmar quadrupedia, apoio tolerado e amplitude confortável. Só Cat Cow, nunca a variante em cadeira #328."
+        }
+      ],
+      "references": [
+        "ProAct #66 · proposta 345"
+      ]
+    }
+  },
+  {
+    "id": 130,
+    "name": "Alongamento  Peitoral ",
+    "category": "ALONGAMENTO",
+    "proposalId": 107,
+    "role": "Retorno à calma",
+    "metadata": {
+      "primaryMuscles": [
+        "PECTORALS"
+      ],
+      "secondaryMuscles": [],
+      "patterns": [
+        "MOBILITY"
+      ],
+      "planes": [
+        "TRANSVERSE"
+      ],
+      "equipment": [],
+      "alternativeEquipment": [],
+      "difficulty": "LOW",
+      "stabilityDemand": "LOW",
+      "motorControlDemand": "MODERATE",
+      "impact": "LOW",
+      "laterality": "UNILATERAL",
+      "contractions": [
+        "ISOMETRIC"
+      ],
+      "articulation": "SINGLE_JOINT",
+      "optPhases": [],
+      "goals": [
+        "MOBILITY"
+      ],
+      "experience": [
+        "MODERATE",
+        "HIGH"
+      ],
+      "functionalCapacity": [
+        "INDEPENDENT"
+      ],
+      "restrictions": [
+        {
+          "conditionCode": "SHOULDER_PAIN",
+          "action": "REQUIRE_PROFESSIONAL_REVIEW",
+          "rationale": "Confirmar apoio vertical seguro e posição sem dor. Sem carga externa."
+        }
+      ],
+      "references": [
+        "ProAct #130 · proposta 107"
+      ]
+    }
+  }
+]

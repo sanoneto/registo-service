@@ -33,7 +33,21 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
                                 WHERE o.subject = CAST(u.public_id AS text))
                     AND NOT EXISTS (SELECT 1 FROM registos.planos prior
                                     WHERE prior.nome_aluno = CAST(u.public_id AS text)
-                                      AND prior.estado_pedido IN ('PENDENTE','FINALIZADO','FECHADO')))
+                                      AND prior.estado_pedido IN ('PENDENTE','FINALIZADO','FECHADO')
+                                      AND NOT (
+                                        prior.estado_pedido = 'PENDENTE'
+                                        AND prior.especialista IS NOT DISTINCT FROM :specialist
+                                        AND prior.conta_associada IS TRUE
+                                        AND prior.data_fechado IS NULL
+                                        AND prior.semana_ciclo IS NOT DISTINCT FROM 1
+                                        AND NOT EXISTS (SELECT 1 FROM registos.training_workout_session ws
+                                                        WHERE ws.plan_id = prior.id)
+                                        AND EXISTS (SELECT 1 FROM registos.plano_dados doc
+                                                    WHERE doc.link = prior.link
+                                                      AND doc.dados ->> 'validationStatus' = 'VALIDACAO_TECNICA'
+                                                      AND doc.dados ->> 'reviewRequiredForEdits' = 'true'
+                                                      AND doc.dados #>> '{userProfile,prescriptionIntake,initialAssessment,professionalConfirmation}' = 'true')
+                                      )))
                       AS "initialAssessmentAvailable"
             FROM auth.tb_users u
             LEFT JOIN LATERAL (
