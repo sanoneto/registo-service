@@ -28,6 +28,28 @@ public class WeeklyPrescriptionPlanner {
 
     Draft plan(Context context, Rule rule, Map<Long, Candidate> catalogue) {
         Draft draft = balancedPlan(context, rule, catalogue);
+        // Compare a second allocation grouping overlapping inferred variants. Same individual
+        // exclusions, dose, weekly limits and recovery checks in both searches.
+        if (draft.plan()!=null && rule.phase()==OptPhase.MUSCULAR_DEVELOPMENT && context.recovery()==Recovery.NORMAL
+                && catalogue.values().stream().anyMatch(c->TechnicalCatalogue.inferred(c.revision()))) {
+            var slots=PrescriptionValidator.availability(context);
+            long cost=shortfall(context,draft,catalogue,slots);
+            if(cost>0){
+                var reduced=new TreeMap<>(catalogue);
+                var seen=new HashSet<String>();
+                reduced.values().removeIf(c->TechnicalCatalogue.inferred(c.revision()) && !context.preferredIds().contains(c.id())
+                        && !context.latestTolerated().containsKey(c.id()) && !seen.add(new TreeSet<>(c.metadata().primaryMuscles()).toString()
+                            + new TreeSet<>(c.metadata().patterns())+new TreeSet<>(c.metadata().equipment())));
+                if(reduced.size()<catalogue.size()){
+                    var alternative=balancedPlan(context,rule,reduced);
+                    if(alternative.plan()!=null && alternative.plan().sessions().size()==draft.plan().sessions().size()
+                            && daysAtTarget(context,alternative,catalogue,slots)>=daysAtTarget(context,draft,catalogue,slots)
+                            && shortfall(context,alternative,catalogue,slots)<cost
+                            && splitCost(alternative.plan().sessions(),catalogue)<=splitCost(draft.plan().sessions(),catalogue)
+                            && validator.validate(context,alternative.plan(),rule,catalogue).isEmpty()) draft=alternative;
+                }
+            }
+        }
         if (draft.plan() == null || rule.phase() != OptPhase.MUSCULAR_DEVELOPMENT
                 || rule.paired() || context.recovery() != Recovery.NORMAL) return draft;
         var week = new ArrayList<>(draft.plan().sessions());
@@ -241,6 +263,10 @@ public class WeeklyPrescriptionPlanner {
     }
 
     // Tie-break equally useful prescriptions by daily shortfall after preparation and ramp-up.
+    private long daysAtTarget(Context context,Draft draft,Map<Long,Candidate> pool,Map<DayOfWeek,Integer> slots){
+        return draft.plan().sessions().stream().filter(day->shortfall(context,List.of(day),pool,slots)==0).count();
+    }
+
     private long shortfall(Context ctx,Draft draft,Map<Long,Candidate> catalogue,Map<DayOfWeek,Integer> available) {
         return shortfall(ctx,draft.plan().sessions(),catalogue,available);
     }
@@ -266,7 +292,12 @@ public class WeeklyPrescriptionPlanner {
         if (days.stream().mapToInt(WeeklyPrescriptionPlanner::workSets).sum()
                 > previous.stream().mapToInt(WeeklyPrescriptionPlanner::workSets).sum()) return false;
         if (days.size()>previous.size()) return true;
+        if (shortfall(ctx,current,catalogue,available)==0 && shortfall(ctx,candidate,catalogue,available)>0) return false;
         if (distinct(candidate)<distinct(current)) return false;
+        if (splitCost(days,catalogue)<=splitCost(previous,catalogue)
+                && shortfall(ctx,candidate,catalogue,available)<shortfall(ctx,current,catalogue,available)
+                && quality(days,volume.calculate(days,catalogue),limits,candidate.selection(),ctx,catalogue,available)
+                >= quality(previous,volume.calculate(previous,catalogue),limits,current.selection(),ctx,catalogue,available)) return true;
         return quality(days,volume.calculate(days,catalogue),limits,candidate.selection(),ctx,catalogue,available)
               > quality(previous,volume.calculate(previous,catalogue),limits,current.selection(),ctx,catalogue,available);
     }
@@ -524,12 +555,19 @@ public class WeeklyPrescriptionPlanner {
                     .flatMap(b -> b.items().stream())
                     .filter(i -> spinalDemand(catalogue.get(i.dose().exerciseId()))).count();
             value -= (int) Math.max(0, demands - 1) * 25;
-            int share=duration.calculate(day,catalogue).totalSeconds()*100/(60*available.get(day.day()));
-            usage += Math.min(85,share);
+            int seconds=duration.calculate(day,catalogue).totalSeconds();
+            int requested=60*available.get(day.day());
+            int ramp=SessionDurationCalculator.approach(context,day,catalogue,seconds).stream()
+                    .mapToInt(SessionDurationCalculator.Ramp::seconds).sum();
+            int share=(seconds+ramp+Math.clamp((requested-seconds-ramp)/60,0,7)*60)*100/requested;
+            usage += Math.min(targetPercent,share);
+            // Give each day reaching the requested window a modest preference.
+            if (share>=targetPercent && share<=100) value+=6;
+            else value-=Math.min(10, Math.max(0,targetPercent-share)/2);
             shortest = Math.min(shortest,share);
             if (day.blocks().stream().filter(b -> b.purpose()==Purpose.WORK).count() < 2) value -= 50;
         }
-        return value + Math.min(85,shortest)/2 + usage/week.size()/2
+        return value + Math.min(targetPercent,shortest)/2 + usage/week.size()/2
                 + (int) selection.stream().filter(s -> context.preferredIds().contains(s.exerciseId())).count()*5;
     }
 

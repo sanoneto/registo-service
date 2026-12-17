@@ -60,7 +60,7 @@ class TechnicalCatalogue {
         } else if(row.getState()==ExerciseCatalogMetadata.State.PENDING_REVIEW && m==null && proposal!=null) {
             m=structured(e,proposal);
             if(m==null && proposal.path("metadata").path("functionalCapacity").isEmpty()) m=infer(e,proposal.path("metadata"));
-            if(m==null) return null;
+            if(m==null || ExerciseMetadataService.legacyCategoryConflicts(e.getCategory(),m.patterns())) return null;
             evidence=proposal.path("metadata").toString();
         } else return null;
         // Stable, JS-safe namespace distinct from signed catalogue revisions. Video edits are independent.
@@ -104,8 +104,7 @@ class TechnicalCatalogue {
         var tags=new HashSet<>(Arrays.asList(Objects.toString(e.getClinicalIndications(),"").split(",")));
         if(!(tags.contains("HIPERTROFIA") || tags.contains("ISOLAMENTO")) || !m.isObject() || !m.has("primaryMuscles") || !m.has("equipment")
                 || m.path("restrictions").size()!=0 || m.path("alternativeEquipment").size()!=0
-                || m.path("eligibilityExtensions").size()!=0 
-                
+                || m.path("eligibilityExtensions").size()!=0
                 || !m.path("laterality").asText("BILATERAL").equals("BILATERAL")
                 || !m.path("impact").asText("LOW").equals("LOW")
                 || !Collections.disjoint(tags,Set.of("UNILATERAL","UNIPODAL","BALISTICO","REABILITACAO","DOR","INSTAVEL"))) return null;
@@ -116,8 +115,19 @@ class TechnicalCatalogue {
         Muscle muscle;
         Equipment gear;
         Set<Muscle> secondary=Set.of();
-        if(tags.contains("PEITORAL_MEDIO") && tags.contains("ADUCAO_HORIZONTAL") && name.equals("peck deck")){
-            muscle=Muscle.PECTORALS; gear=Equipment.MACHINE; plane=Plane.TRANSVERSE;
+        if(tags.contains("GRANDE_DORSAL") && matches(m,"patterns",Pattern.VERTICAL_PULL) && m.has("patterns")
+                && ((tags.contains("MAQUINA") && tags.contains("PEGADA_ABERTA") && name.contains("maquina"))
+                || (tags.contains("POLIA") && tags.contains("PUXAR_VERTICAL") && tags.contains("PEGA_NEUTRA") && name.contains("polia")))
+                && name.startsWith("puxada ")){
+            muscle=Muscle.LATISSIMUS_DORSI; gear=tags.contains("MAQUINA")?Equipment.MACHINE:Equipment.CABLE;
+            pattern=Pattern.VERTICAL_PULL; plane=Plane.FRONTAL;
+            secondary=Set.of(Muscle.BICEPS,Muscle.FOREARMS,Muscle.TRAPEZIUS);
+        } else if(tags.contains("BICEPS") && tags.contains("PEGADA_NEUTRA") && tags.contains("BRAQUIORRADIAL")
+                && (name.contains("martelo") || name.contains("hammer")) && m.has("patterns")){
+            muscle=Muscle.BICEPS; gear=tags.contains("HALTERES")?Equipment.DUMBBELL:Equipment.CABLE;
+            secondary=Set.of(Muscle.FOREARMS);
+        } else if(tags.contains("PEITORAL_MEDIO") && tags.contains("ADUCAO_HORIZONTAL") && (name.equals("peck deck") || name.equals("crossover on the middle pulley"))){
+            muscle=Muscle.PECTORALS; gear=tags.contains("POLIA")?Equipment.CABLE:Equipment.MACHINE; plane=Plane.TRANSVERSE;
             secondary=Set.of(Muscle.DELTOIDS);
         } else if(tags.contains("DELTOIDE_POSTERIOR") && tags.contains("ABDUCAO_HORIZONTAL") && name.equals("inverted crucifix on the machine")){
             muscle=Muscle.DELTOIDS; gear=Equipment.MACHINE; plane=Plane.TRANSVERSE;
@@ -147,7 +157,7 @@ class TechnicalCatalogue {
         Articulation joints=pattern==Pattern.ISOLATION?Articulation.SINGLE_JOINT:Articulation.MULTI_JOINT;
         if(!matches(m,"patterns",pattern) || !m.path("articulation").asText(joints.name()).equals(joints.name())
                 || !matches(m,"primaryMuscles",muscle) || !matches(m,"equipment",gear)
-                || !tags.contains(gear==Equipment.MACHINE?"MAQUINA":gear==Equipment.CABLE?"POLIA_ALTA":"HALTERES")) return null;
+                || !(gear==Equipment.CABLE ? tags.contains("POLIA_ALTA") || tags.contains("POLIA") || tags.contains("POLIA_BAIXA") : tags.contains(gear==Equipment.MACHINE?"MAQUINA":"HALTERES"))) return null;
         for(String field:List.of("difficulty","stabilityDemand","motorControlDemand"))
             if("HIGH".equals(m.path(field).asText())) return null;
         if(m.has("functionalCapacity") && !m.path("functionalCapacity").isEmpty() && !contains(m,"functionalCapacity","INDEPENDENT")) return null;

@@ -21,6 +21,7 @@ public class CatalogInsights {
     private final ExerciseClassificationProposalRepository proposals;
     private final ObjectMapper json;
     private final ProtocolRegistry registry;
+    private final PrescriptionPolicy policy;
     private String scope(){
         var profiles=Arrays.asList(env.getActiveProfiles());
         if(profiles.contains("test"))return "TEST";
@@ -65,15 +66,47 @@ public class CatalogInsights {
             int target=available.get(s.day())*60,actual=result.sessionSeconds().get(s.day());
             var d=days.addObject().put("day",s.day().name()).put("seconds",actual).put("requested",target)
                 .put("percent",100*actual/target).put("count",ids.size());
-            if(100*actual<target*threshold()){shortDay=true;d.put("reason","A distribuição validada ficou abaixo do objetivo temporal.");}
+            if(100*actual<target*threshold()){shortDay=true;int deficit=(target*threshold()+99)/100-actual;
+                var used=new HashSet<>(ids);
+                long remaining=pool.keySet().stream().filter(k->!used.contains(k)).count();
+                var reasons=new ArrayList<String>();
+                if(remaining==0) reasons.add("sem outras opções elegíveis");
+                if(ctx.recovery()==Recovery.REDUCED) reasons.add("recuperação reduzida");
+                var bounds=policy.limits(ctx,registry.require(ctx.protocolId()));
+                var blocked=new TreeSet<String>();
+                int redundant=0;
+                for(var entry:pool.values()){
+                    if(used.contains(entry.id())) continue;
+                    if(ids.stream().anyMatch(other->WeeklyPrescriptionPlanner.redundant(entry,pool.get(other)))) {redundant++;continue;}
+                    for(var muscle:entry.metadata().primaryMuscles()){
+                        var v=result.muscleVolume().get(muscle);
+                        if(v==null) continue;
+                        var work=v.byPurpose().getOrDefault(Purpose.WORK,new Counts(0,0));
+                        if(work.direct()>=bounds.directSets() || work.direct()+work.indirect()>=bounds.totalSets())
+                            blocked.add(muscle.name());
+                    }
+                }
+                if(redundant>0) reasons.add(redundant+" variantes repetem o padrão e o músculo principal");
+                if(!blocked.isEmpty()) reasons.add("limite semanal atingido em "+String.join(", ",blocked));
+                if(reasons.isEmpty()) reasons.add("a distribuição selecionada não atingiu a meta. Sem impedimento clínico demonstrado");
+                d.put("reason","Faltam "+deficit+" s para a meta · "+String.join(" · ",reasons));}
         }
         data.put("distinct",unique.size()).put("repeats",occurrences-unique.size()).set("volume",json.valueToTree(result.muscleVolume()));
         if(ctx.readiness().goal()==Goal.HYPERTROPHY)for(var m:List.of(Muscle.BICEPS,Muscle.TRICEPS,Muscle.CALVES,Muscle.DELTOIDS,Muscle.PECTORALS,Muscle.LATISSIMUS_DORSI,Muscle.QUADRICEPS,Muscle.HAMSTRINGS,Muscle.GLUTEALS)){
             if(pool.values().stream().noneMatch(c->c.metadata().primaryMuscles().contains(m)))
                 gap(data,ctx,"",m.name(),"Sem alternativa elegível de estímulo direto");
         }
+        if(shortDay && data.path("gaps").isEmpty()){
+            var muscleDays=new EnumMap<Muscle,Integer>(Muscle.class);
+            for(var c:pool.values())for(var m:c.metadata().primaryMuscles())
+                muscleDays.merge(m,1,Integer::sum);
+            muscleDays.forEach((m,count)->{
+                if(count==1 && result.muscleVolume().containsKey(m))
+                    gap(data,ctx,"",m.name(),"Apenas uma opção direta elegível. Avaliar variantes para melhorar a distribuição.");
+            });
+        }
         String note=shortDay?" Algumas sessões ficam abaixo de "+threshold()+"% do tempo disponível. Mantiveram-se a dose individual e os intervalos de recuperação.":"";
-        if(shortDay && !data.path("gaps").isEmpty())note+=" O catálogo não cobre todos os grupos com trabalho direto.";
+        if(shortDay && !data.path("gaps").isEmpty())note+=" Consultar as alternativas na monitorização.";
         data.put("reason",note.strip());record(id,data,"GENERATED");return note;
     }
     @Transactional(readOnly=true)
@@ -89,7 +122,7 @@ public class CatalogInsights {
         var gaps=events.gaps(envName);if(gaps.isEmpty())return data;
         var active=new HashMap<Long,String>();exercises.findAll().stream().filter(e->!e.isArchived()).forEach(e->active.put(e.getId(),e.getName()));
         var all=metadata.findAll();
-        var pending=proposals.latestForCoverage();
+        var pending=proposals.latestDecisions().stream().filter(p->p.getRejectedAt()==null).toList();
         for(var gap:gaps){
             ObjectNode g;
             try{g=(ObjectNode)json.readTree(gap.getSample());}catch(Exception ex){throw new IllegalStateException("Invalid aggregate");}

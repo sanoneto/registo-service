@@ -50,7 +50,8 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
-        return path.startsWith("/actuator") ||
+        return isUnder(path, "/api/v1/contabilista") || isUnder(path, "/internal/faturas/email") ||
+                path.startsWith("/actuator") ||
                 path.startsWith("/swagger-ui") ||
                 path.startsWith("/v3/api-docs");
     }
@@ -60,10 +61,12 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
 
-        if (requiresVerifiedIdentity(request)) {
+        boolean companyRoute = isUnder(org.springframework.web.util.UrlPathHelper.defaultInstance.getPathWithinApplication(request), "/api/v1/empresas");
+        if (companyRoute || requiresVerifiedIdentity(request)) {
             final org.springframework.security.core.Authentication authentication;
             try {
-                authentication = trainingIdentity.authenticate(request.getHeader("Authorization"));
+                String bearer = request.getHeader("Authorization");
+                authentication = companyRoute ? trainingIdentity.authenticateCompanyMember(bearer) : trainingIdentity.authenticate(bearer);
             } catch (org.springframework.dao.DataAccessException unavailable) {
                 io.micrometer.core.instrument.Metrics.counter("training.session.validation", "outcome", "unavailable").increment();
                 SecurityContextHolder.clearContext();

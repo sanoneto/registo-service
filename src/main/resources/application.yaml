@@ -81,7 +81,7 @@ logging:
   level:
     com.aneto.registo_horas_service: ${APP_LOG_LEVEL:INFO}
     org.hibernate.orm.jdbc.bind: 'OFF'
-    org.hibernate.SQL: DEBUG
+    org.hibernate.SQL: WARN
     org.springframework.security.web.ObservationFilterChainDecorator: ERROR
     org.springframework.security.web.FilterChainProxy: ERROR
     com.aneto.registo_horas_service.security.GatewayAuthFilter: ERROR
@@ -93,10 +93,10 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus,env,beans
+        include: health,info,metrics,prometheus
   endpoint:
     health:
-      show-details: always
+      show-details: never
   health:
     mail:
       enabled: false
@@ -167,3 +167,22 @@ app:
     FROM registos.registos_horas rh
     WHERE :username IS NULL OR :username = 'all' OR rh.username = :username 
     GROUP BY mes_e_ano ORDER BY mes_e_ano DESC"
+
+faturas:
+  envios:
+    worker-enabled: ${FATURAS_ENVIOS_WORKER_ENABLED:false}
+    url-portal: ${FATURAS_URL_PORTAL:}
+    chave-tokens: ${FATURAS_CHAVE_TOKENS:}
+    chave-interna: ${FATURAS_EMAIL_CHAVE_INTERNA:}
+  exportacoes:
+    enabled: ${FATURAS_EXPORTACOES_ENABLED:false}
+  r2:
+    enabled: ${FATURAS_R2_ENABLED:false}
+    account-id: ${FATURAS_R2_ACCOUNT_ID:}
+    bucket: ${FATURAS_R2_BUCKET:}
+    access-key: ${FATURAS_R2_ACCESS_KEY:}
+    secret-key: ${FATURAS_R2_SECRET_KEY:}
+    url-segundos: ${FATURAS_R2_URL_SEGUNDOS:120}
+  limites:
+    executavel-ocr: ${FATURAS_LIMITES_EXECUTAVEL_OCR:tesseract}
+    idioma-ocr: ${FATURAS_LIMITES_IDIOMA_OCR:por}
