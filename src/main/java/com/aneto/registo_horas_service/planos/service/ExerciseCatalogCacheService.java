@@ -23,7 +23,7 @@ public class ExerciseCatalogCacheService {
     @Cacheable(value = CACHE_NAME)
     public Map<String, CachedExercise> loadExerciseMap() {
         log.info("Carregando dicionário de exercícios da BD (cache miss)...");
-        return repository.findAll().stream()
+        return repository.findAll().stream().filter(e -> !e.isArchived())
                 .collect(Collectors.toMap(
                         e -> e.getName().trim().toUpperCase(),
                         e -> new CachedExercise(

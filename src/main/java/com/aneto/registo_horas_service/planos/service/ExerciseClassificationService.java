@@ -268,7 +268,7 @@ public class ExerciseClassificationService {
         });
         if (invalidTypedValue) throw new IllegalArgumentException("Os metadados contêm valores incompatíveis com o catálogo.");
         for (String field : METADATA_FIELDS) {
-            if (field.equals("references") || field.equals("eligibilityExtensions")) continue;
+            if (field.equals("references") || field.equals("eligibilityExtensions") && item.metadata().eligibilityExtensions().isEmpty()) continue;
             var value = shape.path(field);
             if ((value.isMissingNode() || value.isNull()) && !item.uncertainFields().contains(field)) {
                 throw new IllegalArgumentException("Indique como incerto cada campo sem classificação.");

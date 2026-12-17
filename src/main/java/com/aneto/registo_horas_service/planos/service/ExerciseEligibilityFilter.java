@@ -33,11 +33,11 @@ public class ExerciseEligibilityFilter {
     public Map<Long, Candidate> eligible(Context context, ProtocolRegistry.Rule rule) {
         var rows = catalogue.findAllByStateOrderByExerciseId(State.VERIFIED).stream()
                 .filter(row -> allowedIds == null || allowedIds.contains(row.getExerciseId()))
-                .filter(row -> row.getMetadata() != null && (!TrainingQuality.core(row.getExerciseId(), row.getMetadata()) || row.getRevision() == 1))
+                .filter(row -> row.getMetadata() != null && (!TrainingQuality.legacyControl(row.getExerciseId(), row.getMetadata()) || row.getRevision() == 1))
                 .filter(row -> row.getState() == State.VERIFIED && row.getMetadata() != null && isEligible(row.getExerciseId(), row.getMetadata(), context, rule))
                 .toList();
         var names = exercises.findAllById(rows.stream().map(row -> row.getExerciseId()).toList()).stream()
-                .collect(Collectors.toMap(Exercises::getId, Exercises::getName));
+                .filter(e -> !e.isArchived()).collect(Collectors.toMap(Exercises::getId, Exercises::getName));
         var result = new LinkedHashMap<Long, Candidate>();
         rows.forEach(row -> {
             var name = names.get(row.getExerciseId());
@@ -99,7 +99,7 @@ public class ExerciseEligibilityFilter {
     private boolean isEligible(long exerciseId, ExerciseMetadata data, Context context, ProtocolRegistry.Rule rule) {
         if (!technicalReadiness(exerciseId, context) || context.readiness().screening() != OptPhasePolicy.Screening.CLEARED
                 || !data.functionalCapacity().contains(context.readiness().capacity())
-                || !(TrainingQuality.core(exerciseId, data)
+                || !(TrainingQuality.legacyControl(exerciseId, data)
                     ? data.experience().contains(context.experience()) && data.difficulty().ordinal() <= context.experience().ordinal()
                     : allowed(exerciseId, data, rule.phase(), context.experience()))
                 || Boolean.FALSE.equals(context.latestTolerated().get(exerciseId)) || data.primaryMuscles().isEmpty() || data.patterns().isEmpty()) return false;

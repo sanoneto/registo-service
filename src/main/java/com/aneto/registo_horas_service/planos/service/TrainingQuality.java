@@ -45,6 +45,17 @@ public final class TrainingQuality {
 
     // Restrict transfer to the reviewed variants. Never use these as an OPT strength/stability pair.
     static boolean core(long id, ExerciseMetadata m) {
+        if (legacyControl(id,m)) return true;
+        // New verified variants use their own approved phase/level, never a cross-phase waiver.
+        return !m.patterns().isEmpty() && Set.of(Pattern.ANTI_EXTENSION,Pattern.ANTI_ROTATION,
+                Pattern.ANTI_LATERAL_FLEXION).containsAll(m.patterns())
+                && !m.primaryMuscles().isEmpty()
+                && Set.of(Muscle.ABDOMINALS,Muscle.OBLIQUES).containsAll(m.primaryMuscles())
+                && m.impact()==Level.LOW && m.contractions().contains(Contraction.ISOMETRIC)
+                && Set.of(Laterality.ALTERNATING,Laterality.ASYMMETRIC,Laterality.UNILATERAL).contains(m.laterality());
+    }
+
+    static boolean legacyControl(long id, ExerciseMetadata m) {
         if (!m.optPhases().equals(Set.of(OptPhase.STABILIZATION_ENDURANCE))) return false;
         return ((id == 65 || id == 71) && m.patterns().contains(Pattern.ANTI_EXTENSION))
                 || (id == 86 && m.patterns().contains(Pattern.ANTI_LATERAL_FLEXION))
@@ -99,7 +110,7 @@ public final class TrainingQuality {
                 || rule.phase() == OptPhase.MAXIMAL_STRENGTH || rule.phase() == OptPhase.POWER;
         boolean hold = PrescriptionValidator.isIsometric(c);
         var dose = new OptPhasePolicy.ExerciseDose(c.id(), c.revision(), Role.CONTROL, light ? 1 : 2,
-                hold ? 1 : light ? 4 : 6, c.id() == 196 ? Tempo.CONTROLLED_202 : Tempo.CONTROLLED_421, null, false);
+                hold ? 1 : light ? 4 : 6, c.metadata().laterality()==Laterality.ASYMMETRIC ? Tempo.CONTROLLED_202 : Tempo.CONTROLLED_421, null, false);
         return new Block(Purpose.CORE, List.of(new Item(dose, hold ? (light ? 10 : 20) : 0)), 0, 45);
     }
 
@@ -109,7 +120,7 @@ public final class TrainingQuality {
         var used = new HashSet<Long>();
         for (var session : sessions) {
             if (session.blocks().size() >= 30) continue;
-            var options = catalogue.values().stream().filter(c -> core(c.id(),c.metadata()) && c.revision()==1)
+            var options = catalogue.values().stream().filter(c -> core(c.id(),c.metadata()))
                     .filter(c -> !Boolean.FALSE.equals(ctx.latestTolerated().get(c.id())))
                     .sorted(Comparator.comparing((Candidate c) -> used.contains(c.id()))
                             .thenComparing(c -> ctx.highEffortIds().contains(c.id()))

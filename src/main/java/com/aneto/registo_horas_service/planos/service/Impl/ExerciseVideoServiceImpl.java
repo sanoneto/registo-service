@@ -104,7 +104,7 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
     public List<ExerciseCatalogItemDTO> getExerciseCatalog() {
         var catalogue = exercises.findAll();
         var statuses = videoReviews.statuses(catalogue);
-        return catalogue.stream().map(exercise -> catalogItem(exercise, statuses.get(exercise.getId())))
+        return catalogue.stream().filter(e -> !e.isArchived()).map(exercise -> catalogItem(exercise, statuses.get(exercise.getId())))
                 .sorted(Comparator.comparing(ExerciseCatalogItemDTO::category)
                         .thenComparing(ExerciseCatalogItemDTO::name))
                 .toList();

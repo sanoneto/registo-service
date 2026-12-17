@@ -36,6 +36,12 @@ public class PrescriptionGeneration {
 
     @org.springframework.beans.factory.annotation.Value("${training.prescription.commercial:false}")
     private boolean commercial;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private CatalogInsights insights;
+    private ResponseStatusException insufficient(String id, Context context, String reason){
+        if(insights!=null)insights.failure(id,context,reason,orchestrator.currentCandidates(context));
+        return refused(reason);
+    }
     private final TrainingExecutionAuthorization authorization;
     private final ClinicalEligibilityService clinical;
     private final TrainingHistoryService history;
@@ -182,7 +188,7 @@ public class PrescriptionGeneration {
         var issues = phasePolicy.preparationIssues(rule, screened.readiness());
         if (!issues.isEmpty()) throw refused("REVIEW_REQUIRED: " + String.join(", ", issues));
         if (orchestrator.currentCandidates(screened).size() < rule.sequence().size())
-            throw refused("INSUFFICIENT_ELIGIBLE_EXERCISES");
+            throw insufficient(planId,screened,"INSUFFICIENT_ELIGIBLE_EXERCISES");
         return records.upsert(owner, existing == null ? creationProfile(request) : request, key, planId, week(existing), false,
                 EstadoPedido.A_PROCESSAR, null, specialist(actor));
     }
@@ -203,7 +209,10 @@ public class PrescriptionGeneration {
         var sessions = request.privateRecipient() ? List.<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session>of() : creationHistory(owner, current, actor, now);
         var evaluation = progression.evaluateAuthorizedHistory(null, context, now, sessions);
         var generated = evaluation.preview().prescription();
-        if (generated.plan() == null) throw refused(generated.status() + ": " + String.join(", ", generated.issues()));
+        if (generated.plan() == null) {
+            if(insights!=null)insights.failure(planId,evaluation.context(),generated.issues().isEmpty()?generated.status():generated.issues().getFirst(),orchestrator.currentCandidates(evaluation.context()));
+            throw refused(generated.status() + ": " + String.join(", ", generated.issues()));
+        }
 
         var ids = generated.plan().sessions().stream().flatMap(session -> session.blocks().stream())
                 .flatMap(block -> block.items().stream()).map(item -> item.dose().exerciseId())
@@ -237,6 +246,7 @@ public class PrescriptionGeneration {
         var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
         if (v1Only && !quality.gaps().isEmpty()) throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
         if (!quality.gaps().isEmpty()) response.setSummary(response.getSummary() + " · Cobertura incompleta: " + String.join(", ", quality.gaps()));
+        if(insights!=null)response.setSummary(response.getSummary()+insights.generated(planId,evaluation.context(),result,orchestrator.currentCandidates(evaluation.context())));
         var createProfile = creationProfile(request);
         storage.save(key, response);
         records.upsert(owner, current == null ? createProfile : request, key, planId, week(current),

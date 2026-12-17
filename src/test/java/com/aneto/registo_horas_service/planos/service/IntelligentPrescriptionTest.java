@@ -466,6 +466,25 @@ class IntelligentPrescriptionTest {
                 .id(row.getExerciseId()).name("SYNTHETIC-" + row.getExerciseId()).build()).toList());
     }
 
+    @Test void liveCatalogRefreshesWithoutRestart() {
+        var ctx=general(45,3);
+        fixtures(generalFixtures());
+        assertFalse(engine.currentCandidates(ctx).containsKey(900001L));
+        var dynamic=new ArrayList<>(generalFixtures());
+        dynamic.set(0,row(900001, Pattern.SQUAT, Muscle.QUADRICEPS, Level.LOW, Set.of(), Laterality.BILATERAL));
+        fixtures(dynamic);
+        var plan=engine.generate(ctx);
+        assertNotNull(plan.plan());
+        assertTrue(plan.selection().stream().anyMatch(x->x.exerciseId()==900001L));
+        var inventory=exercises.findAllById(List.of(900001L));
+        var item=inventory.stream().filter(e->e.getId()==900001L).findFirst().orElseThrow();
+        item.setArchived(true);
+        assertFalse(engine.currentCandidates(ctx).containsKey(900001L));
+        item.setArchived(false);
+        assertTrue(engine.currentCandidates(ctx).containsKey(900001L));
+        dynamic.getFirst().setState(State.PENDING_REVIEW);
+        assertFalse(engine.currentCandidates(ctx).containsKey(900001L));
+    }
     private static List<ExerciseCatalogMetadata> generalFixtures() {
         return List.of(
                 row(1001, Pattern.SQUAT, Muscle.QUADRICEPS, Level.LOW, Set.of(), Laterality.BILATERAL),

@@ -15,6 +15,9 @@ public interface ExerciseClassificationProposalRepository extends JpaRepository<
     @Query("select distinct p.exerciseId from ExerciseClassificationProposal p")
     List<Long> classifiedIds();
 
+    @Query("select p from ExerciseClassificationProposal p where p.id in (select max(q.id) from ExerciseClassificationProposal q where q.rejectedAt is null group by q.exerciseId)")
+    List<ExerciseClassificationProposal> latestForCoverage();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from ExerciseClassificationProposal p where p.id = :id")
     Optional<ExerciseClassificationProposal> lockById(Long id);

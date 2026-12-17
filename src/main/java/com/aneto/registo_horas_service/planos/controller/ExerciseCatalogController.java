@@ -109,7 +109,7 @@ public class ExerciseCatalogController {
             Collections.shuffle(subMatches);
             for (Exercises ex : subMatches) {
                 if (picked.size() >= targetCount) break;
-                if (!Objects.equals(ex.getId(), excludeId)) picked.putIfAbsent(ex.getId(), ex);
+                if (!ex.isArchived() && !Objects.equals(ex.getId(), excludeId)) picked.putIfAbsent(ex.getId(), ex);
             }
         }
 
@@ -125,7 +125,7 @@ public class ExerciseCatalogController {
             Collections.shuffle(catMatches);
             for (Exercises ex : catMatches) {
                 if (picked.size() >= targetCount) break;
-                if (!Objects.equals(ex.getId(), excludeId)) picked.putIfAbsent(ex.getId(), ex);
+                if (!ex.isArchived() && !Objects.equals(ex.getId(), excludeId)) picked.putIfAbsent(ex.getId(), ex);
             }
         }
 

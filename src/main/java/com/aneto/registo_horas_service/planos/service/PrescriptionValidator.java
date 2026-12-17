@@ -58,7 +58,7 @@ public class PrescriptionValidator {
                         issues.add("INVALID_ISOMETRIC_DURATION:" + dose.exerciseId());
                     }
                     if (block.purpose() == Purpose.CORE) {
-                        if (coreSeen || candidate.revision() != 1 || !TrainingQuality.core(candidate.id(), candidate.metadata())
+                        if (coreSeen || (TrainingQuality.legacyControl(candidate.id(),candidate.metadata()) ? candidate.revision()!=1 : !ExerciseEligibilityFilter.allowed(candidate.id(),candidate.metadata(),rule.phase(),context.experience())) || !TrainingQuality.core(candidate.id(), candidate.metadata())
                                 || !block.equals(TrainingQuality.accessory(candidate, context, rule))) issues.add("INVALID_CORE_DOSE");
                         coreSeen = true;
                     } else if (TrainingQuality.core(candidate.id(), candidate.metadata()) || !ExerciseEligibilityFilter.allowed(candidate.id(), candidate.metadata(), rule.phase(), context.experience())) {
