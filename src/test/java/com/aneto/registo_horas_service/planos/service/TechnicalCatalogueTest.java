@@ -31,6 +31,18 @@ class TechnicalCatalogueTest {
         row.setState(ExerciseCatalogMetadata.State.REJECTED);
         assertTrue(technical.displayEquipment(List.of(exercise),List.of(row)).isEmpty());
     }
+    @Test void optionalMatDoesNotBecomeRequiredOrApplyToUnknownVariants(){
+        var type=com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.class;
+        var meta=mock(type,org.mockito.Mockito.CALLS_REAL_METHODS);
+        when(meta.equipment()).thenReturn(Set.of());
+        when(meta.alternativeEquipment()).thenReturn(Set.of());
+        when(meta.references()).thenReturn(Set.of("https://www.acefitness.org/resources/everyone/exercise-library/14/bird-dog/"));
+        when(meta.laterality()).thenReturn(Laterality.ALTERNATING);
+        when(meta.patterns()).thenReturn(Set.of(Pattern.ANTI_EXTENSION,Pattern.ANTI_ROTATION));
+        assertEquals("Peso corporal · Colchão opcional",meta.equipmentForDisplay(71));
+        assertEquals("",meta.equipmentForDisplay(86));
+        assertTrue(meta.equipment().isEmpty());
+    }
     @Test void videoIndependentAndVersionPinned(){
         var v=technical.resolve(exercise,row,proposal);
         assertNotNull(v);

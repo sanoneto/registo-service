@@ -525,8 +525,7 @@ public class PrescriptionGeneration {
                     items.add(TrainingExercise.builder().order(items.size() + 1).exerciseId(exercise.getId())
                             .name(exercise.getName()).videoUrl(exercise.getVideoUrl())
                             .equipment(eligibleEquipment.containsKey(dose.exerciseId())
-                                ? eligibleEquipment.get(dose.exerciseId()).metadata().equipment().stream()
-                                    .map(Enum::name).sorted().collect(Collectors.joining(", ")) : null)
+                                ? eligibleEquipment.get(dose.exerciseId()).metadata().equipmentForDisplay(dose.exerciseId()) : null)
                             .sets(Integer.toString(dose.sets())).reps(Integer.toString(dose.reps()))
                             .tempo(item.holdSeconds() > 0 ? item.holdSeconds() + "s" : tempo)
                             .rpe(block.purpose() == Purpose.WORK && item.holdSeconds() == 0 && dose.percent1rm() != null

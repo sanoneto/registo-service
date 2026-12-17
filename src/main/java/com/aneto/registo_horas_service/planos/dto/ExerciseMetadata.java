@@ -72,6 +72,22 @@ public record ExerciseMetadata(
         ROTATION, ANTI_ROTATION, TRUNK_FLEXION, ANTI_EXTENSION, LATERAL_FLEXION, ANTI_LATERAL_FLEXION,
         CARRY, LOCOMOTION, BALANCE, MOBILITY, ISOLATION }
     public enum Plane { SAGITTAL, FRONTAL, TRANSVERSE }
+    /** Display metadata only. An optional mat must never become an eligibility requirement. */
+    public String equipmentForDisplay(long exerciseId) {
+        if (equipment() == null) return null;
+        if (!equipment().isEmpty()) return equipment().stream().map(Enum::name).sorted()
+                .collect(java.util.stream.Collectors.joining(", "));
+        if (alternativeEquipment() == null || !alternativeEquipment().isEmpty() || references() == null) return "";
+        boolean birdDog = exerciseId == 71 && laterality() == Laterality.ALTERNATING
+                && Set.of(Pattern.ANTI_EXTENSION, Pattern.ANTI_ROTATION).equals(patterns())
+                && references().contains("https://www.acefitness.org/resources/everyone/exercise-library/14/bird-dog/");
+        boolean sidePlank = exerciseId == 86 && laterality() == Laterality.UNILATERAL
+                && Set.of(Pattern.ANTI_LATERAL_FLEXION).equals(patterns())
+                && Set.of(Contraction.ISOMETRIC).equals(contractions())
+                && references().contains("https://www.acefitness.org/resources/everyone/exercise-library/101/side-plank-with-straight-leg/");
+        return birdDog || sidePlank ? "Peso corporal · Colchão opcional" : "";
+    }
+
     public enum Equipment { BARBELL, DUMBBELL, KETTLEBELL, CABLE, MACHINE, BENCH, RACK, PULL_UP_BAR,
         RESISTANCE_BAND, MAT, STEP, STABILITY_BALL, MEDICINE_BALL, SUSPENSION_TRAINER, BIKE, TREADMILL, ROWER }
     public enum Level { LOW, MODERATE, HIGH }

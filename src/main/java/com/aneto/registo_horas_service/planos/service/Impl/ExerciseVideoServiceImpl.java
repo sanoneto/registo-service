@@ -113,7 +113,7 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
         var equipment = classifications.findAllByStateOrderByExerciseId(ExerciseCatalogMetadata.State.VERIFIED)
                 .stream().filter(row -> row.getMetadata()!=null && row.getMetadata().equipment()!=null)
                 .collect(Collectors.toMap(ExerciseCatalogMetadata::getExerciseId,
-                        row -> row.getMetadata().equipment().stream().map(Enum::name).sorted().collect(Collectors.joining(", "))));
+                        row -> row.getMetadata().equipmentForDisplay(row.getExerciseId())));
         if(technical!=null) technical.displayEquipment(catalogue,classifications.findAll()).forEach(equipment::putIfAbsent);
         return catalogue.stream().filter(e -> !e.isArchived()).map(exercise ->
                 catalogItem(exercise, statuses.get(exercise.getId()), equipment.get(exercise.getId())))
