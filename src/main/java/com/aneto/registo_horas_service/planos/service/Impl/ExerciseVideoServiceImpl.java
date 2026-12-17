@@ -37,6 +37,9 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
     private final ExerciseCatalogMetadataRepository classifications;
     private final ExerciseVideoReviewService videoReviews;
 
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.aneto.registo_horas_service.planos.service.TechnicalCatalogue technical;
+
     @Qualifier("r2Presigner")
     private final S3Presigner r2Presigner;
 
@@ -111,6 +114,7 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
                 .stream().filter(row -> row.getMetadata()!=null && row.getMetadata().equipment()!=null)
                 .collect(Collectors.toMap(ExerciseCatalogMetadata::getExerciseId,
                         row -> row.getMetadata().equipment().stream().map(Enum::name).sorted().collect(Collectors.joining(", "))));
+        if(technical!=null) technical.displayEquipment(catalogue,classifications.findAll()).forEach(equipment::putIfAbsent);
         return catalogue.stream().filter(e -> !e.isArchived()).map(exercise ->
                 catalogItem(exercise, statuses.get(exercise.getId()), equipment.get(exercise.getId())))
                 .sorted(Comparator.comparing(ExerciseCatalogItemDTO::category)

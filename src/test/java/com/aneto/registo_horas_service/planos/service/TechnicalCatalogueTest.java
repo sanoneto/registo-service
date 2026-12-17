@@ -23,6 +23,14 @@ class TechnicalCatalogueTest {
         m.putArray("primaryMuscles").add("BICEPS");
         m.putArray("equipment").add("DUMBBELL");
     }
+    @Test void equipmentForOldCardsRespectsEvidenceWithoutApproval(){
+        when(proposals.latestDecisions()).thenReturn(List.of(
+            new ExerciseClassificationProposal(null,exercise.getId(),"test",null,"test",null,proposal)));
+        assertEquals(Map.of(exercise.getId(),"DUMBBELL"),technical.displayEquipment(List.of(exercise),List.of(row)));
+        assertEquals(ExerciseCatalogMetadata.State.PENDING_REVIEW,row.getState());
+        row.setState(ExerciseCatalogMetadata.State.REJECTED);
+        assertTrue(technical.displayEquipment(List.of(exercise),List.of(row)).isEmpty());
+    }
     @Test void videoIndependentAndVersionPinned(){
         var v=technical.resolve(exercise,row,proposal);
         assertNotNull(v);

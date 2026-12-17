@@ -17,7 +17,7 @@ import org.springframework.context.annotation.Profile;
 @Component
 @Profile("dev & !prod & !production")
 @RequiredArgsConstructor
-class TechnicalCatalogue {
+public class TechnicalCatalogue {
     private final ExerciseClassificationProposalRepository proposals;
     private final ExerciseRepository exercises;
     private final jakarta.validation.Validator validator;
@@ -28,6 +28,20 @@ class TechnicalCatalogue {
     Map<Long,JsonNode> latest() {
         return proposals.latestDecisions().stream().filter(p -> p.getRejectedAt()==null)
                 .collect(Collectors.toMap(ExerciseClassificationProposal::getExerciseId, ExerciseClassificationProposal::getProposal));
+    }
+
+    // Display only. Never grant eligibility or change a stored plan or its review.
+    public Map<Long,String> displayEquipment(List<Exercises> catalogue, List<ExerciseCatalogMetadata> rows) {
+        var proposalsById=latest();
+        var byId=rows.stream().collect(Collectors.toMap(ExerciseCatalogMetadata::getExerciseId,r->r));
+        var result=new HashMap<Long,String>();
+        for(var exercise:catalogue){
+            var id=exercise.getId();
+            var candidate=resolve(exercise,byId.get(id),proposalsById.get(id));
+            if(candidate==null || candidate.metadata().equipment().isEmpty())continue;
+            result.put(id,candidate.metadata().equipment().stream().map(Enum::name).sorted().collect(Collectors.joining(", ")));
+        }
+        return result;
     }
 
     static boolean permits(Context c, ProtocolRegistry.Rule rule) {
