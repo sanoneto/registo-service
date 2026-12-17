@@ -413,6 +413,10 @@ class IntelligentPrescriptionTest {
         var result = engine.generate(input);
         assertNotNull(result.plan(), result.status()+result.issues());
         assertEquals(2, result.plan().sessions().size());
+        assertTrue(validator.validateGenerated(input,result.plan(),rule,engine.currentCandidates(input)).isEmpty());
+        assertEquals(result.plan().sessions().stream().flatMap(day->day.blocks().stream())
+                        .flatMap(block->block.items().stream()).map(item->item.dose().exerciseId()).toList(),
+                result.selection().stream().map(Selection::exerciseId).toList());
         assertNotNull(engine.validateManual(input,result.plan()).plan());
         // Exercise the real recommendation path too. Only identity and storage are test doubles.
         var auth = mock(TrainingExecutionAuthorization.class);
@@ -484,6 +488,14 @@ class IntelligentPrescriptionTest {
         assertTrue(engine.currentCandidates(ctx).containsKey(900001L));
         dynamic.getFirst().setState(State.PENDING_REVIEW);
         assertFalse(engine.currentCandidates(ctx).containsKey(900001L));
+    }
+    @Test
+    void classifyAccessoriesByMuscleInsteadOfDefaultingToLegs() {
+        assertEquals('R',WeekComposition.family(row(0,Pattern.ISOLATION,Muscle.BICEPS,Level.LOW,Set.of(),Laterality.BILATERAL).getMetadata()));
+        assertEquals('P',WeekComposition.family(row(7,Pattern.ISOLATION,Muscle.TRICEPS,Level.LOW,Set.of(),Laterality.BILATERAL).getMetadata()));
+        assertEquals("Full Body",WeekComposition.label(Set.of('P','R','L')));
+        assertEquals("Upper",WeekComposition.label(Set.of('P','R')));
+        assertEquals("Misto",WeekComposition.label(Set.of('L','R')));
     }
     private static List<ExerciseCatalogMetadata> generalFixtures() {
         return List.of(

@@ -22,6 +22,16 @@ public class PrescriptionValidator {
     private final SessionDurationCalculator duration;
     private final MuscleVolumeCalculator volume;
 
+    List<String> validateGenerated(Context context, Plan plan, Rule rule, Map<Long,Candidate> catalogue) {
+        var issues=validate(context,plan,rule,catalogue);
+        if(!issues.isEmpty())return issues;
+        var layout=new WeekComposition(context,rule,catalogue,this,duration,95);
+        for(var day:plan.sessions()){
+            if(!layout.ordered(day))return List.of("SESSION_SEQUENCE_INVALID");
+        }
+        return List.of();
+    }
+
     List<String> validate(Context context, Plan plan, Rule rule, Map<Long, Candidate> catalogue) {
         var issues = new LinkedHashSet<>(optPolicy.preparationIssues(rule, context.readiness()));
         if (!rule.version().equals(plan.protocolVersion()) || !policy.acceptsVersion(plan.policyVersion(), plan.sessions().size())) {

@@ -27,6 +27,20 @@ public class WeeklyPrescriptionPlanner {
     void setTargetPercent(int percent){targetPercent=Math.clamp(percent,1,100);}
 
     Draft plan(Context context, Rule rule, Map<Long, Candidate> catalogue) {
+        Draft draft=selectWeek(context,rule,catalogue);
+        if(draft.plan()==null)return draft;
+        var layout=new WeekComposition(context,rule,catalogue,validator,duration,targetPercent);
+        var plan=layout.optimize(draft.plan());
+        var selections=new ArrayList<Selection>();
+        for(var day:plan.sessions())for(var block:day.blocks())for(var item:block.items()){
+            draft.selection().stream().filter(entry->entry.exerciseId()==item.dose().exerciseId()).findFirst()
+                    .ifPresent(entry->selections.add(new Selection(day.day(),entry.exerciseId(),entry.catalogRevision(),
+                            entry.name(),entry.score(),entry.factors())));
+        }
+        return new Draft(plan,List.copyOf(selections),draft.issues());
+    }
+
+    private Draft selectWeek(Context context, Rule rule, Map<Long,Candidate> catalogue) {
         Draft draft = balancedPlan(context, rule, catalogue);
         // Compare a second allocation grouping overlapping inferred variants. Same individual
         // exclusions, dose, weekly limits and recovery checks in both searches.
@@ -438,9 +452,7 @@ public class WeeklyPrescriptionPlanner {
 
     private static char family(Block b, Map<Long,Candidate> catalogue) {
         var m = catalogue.get(b.items().getFirst().dose().exerciseId()).metadata();
-        if (TrainingQuality.press(m.patterns())) return 'P';
-        if (m.patterns().contains(Pattern.VERTICAL_PULL)||m.patterns().contains(Pattern.HORIZONTAL_PULL)) return 'R';
-        return 'L';
+        return WeekComposition.family(m);
     }
 
     private boolean place(List<Block> blocks,int i,List<Session> week,String pattern,

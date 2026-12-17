@@ -28,7 +28,7 @@ public class PrescriptionOrchestrator {
         var catalogue = eligibility.eligible(context, rule);
         var draft = planner.plan(context, rule, catalogue);
         if (draft.plan() == null) return failure("INSUFFICIENT_ELIGIBILITY", draft.issues());
-        var issues = validator.validate(context, draft.plan(), rule, catalogue);
+        var issues = validator.validateGenerated(context, draft.plan(), rule, catalogue);
         if (!issues.isEmpty()) return failure("VALIDATION_REJECTED", issues);
         return result(context, draft.plan(), catalogue, draft.selection());
     }

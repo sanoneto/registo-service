@@ -502,12 +502,19 @@ public class PrescriptionGeneration {
         var catalogue = exercises.findAllById(ids).stream().collect(Collectors.toMap(Exercises::getId, row -> row));
         return result.plan().sessions().stream().map(session -> {
             List<TrainingExercise> items = new ArrayList<>();
+            var families=new java.util.HashSet<Character>();
+            var muscles=new java.util.LinkedHashSet<String>();
             for (var block : session.blocks()) {
                 for (int i = 0; i < block.items().size(); i++) {
                     var item = block.items().get(i);
                     var dose = item.dose();
                     var exercise = catalogue.get(dose.exerciseId());
                     if (exercise == null) throw refused("EXERCISE_REMOVED");
+                    var candidate=eligibleEquipment.get(dose.exerciseId());
+                    if(candidate==null || candidate.revision()!=dose.catalogRevision())throw refused("CATALOG_REVISION_CHANGED");
+                    var metadata=candidate.metadata();
+                    if(block.purpose()==Purpose.WORK)families.add(WeekComposition.family(metadata));
+                    metadata.primaryMuscles().stream().map(Enum::name).sorted().forEach(muscles::add);
                     String tempo = switch (dose.tempo()) {
                         case CONTROLLED_421 -> "4-2-1";
                         case CONTROLLED_202 -> "2-0-2";
@@ -532,7 +539,8 @@ public class PrescriptionGeneration {
                 }
             }
             String day = Character.toString('A' + result.plan().sessions().indexOf(session));
-            return TrainingDay.builder().day(day).exercises(items).build();
+            return TrainingDay.builder().day(day).focus(WeekComposition.label(families))
+                    .primaryMuscles(List.copyOf(muscles)).exercises(items).build();
         }).toList();
     }
 
