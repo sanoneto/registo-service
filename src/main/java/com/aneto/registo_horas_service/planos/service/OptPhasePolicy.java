@@ -81,6 +81,10 @@ public class OptPhasePolicy {
 
     @Transactional(readOnly = true)
     public Result assess(Assessment assessment) {
+        return assess(assessment,null);
+    }
+
+    Result assess(Assessment assessment, Map<Long,ExerciseEligibilityFilter.Candidate> eligible) {
         var rule = registry.require(assessment.protocolId());
         var issues = new ArrayList<>(preparationIssues(rule, assessment.readiness()));
         if (!issues.isEmpty()) return result(rule, issues);
@@ -89,10 +93,11 @@ public class OptPhasePolicy {
         var ids = new HashSet<Long>();
         assessment.sessions().forEach(session -> session.blocks().forEach(block ->
                 block.exercises().forEach(exercise -> ids.add(exercise.exerciseId()))));
-        var verified = new HashMap<Long, ExerciseCatalogMetadata>();
+        var verified = new HashMap<Long, ExerciseEligibilityFilter.Candidate>();
+        if(eligible!=null) verified.putAll(eligible); else
         catalogue.findAllById(ids).forEach(item -> {
             if (item.getState() == ExerciseCatalogMetadata.State.VERIFIED && item.getMetadata() != null) {
-                verified.put(item.getExerciseId(), item);
+                verified.put(item.getExerciseId(), new ExerciseEligibilityFilter.Candidate(item.getExerciseId(),item.getRevision(),"",item.getMetadata()));
             }
         });
         for (int day = 0; day < assessment.sessions().size(); day++) {
@@ -105,7 +110,7 @@ public class OptPhasePolicy {
         return result(rule, issues);
     }
 
-    private void validateBlock(Rule rule, Block block, Assessment assessment, Map<Long, ExerciseCatalogMetadata> verified,
+    private void validateBlock(Rule rule, Block block, Assessment assessment, Map<Long, ExerciseEligibilityFilter.Candidate> verified,
                                String location, List<String> issues) {
         var exercises = block.exercises();
         if (exercises.size() != rule.sequence().size()) {
@@ -121,11 +126,11 @@ public class OptPhasePolicy {
             var expected = rule.sequence().get(index);
             if (!matchesDose(expected, prescription)) issues.add(location + "DOSE_OR_ROLE_OUTSIDE_BOUNDS");
             var item = verified.get(prescription.exerciseId());
-            if (item == null || item.getRevision() != prescription.catalogRevision()) {
+            if (item == null || item.revision() != prescription.catalogRevision()) {
                 issues.add(location + "CATALOG_REVISION_NOT_VERIFIED");
                 continue;
             }
-            var data = item.getMetadata();
+            var data = item.metadata();
             if (!ExerciseEligibilityFilter.roleAllowed(prescription.exerciseId(), rule.phase(), prescription.role()))
                 issues.add(location + "STRENGTH_ONLY_VARIANT");
             if ((!data.eligibilityExtensions().isEmpty() || prescription.exerciseId() == 49 && rule.phase() == OptPhase.POWER)

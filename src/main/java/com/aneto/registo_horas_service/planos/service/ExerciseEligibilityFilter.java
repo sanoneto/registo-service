@@ -23,6 +23,8 @@ public class ExerciseEligibilityFilter {
     private final ExerciseRepository exercises;
 
     // Restrict selection in a DEV database shared with synthetic regression fixtures.
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    TechnicalCatalogue technical;
     private Set<Long> allowedIds;
 
     @org.springframework.beans.factory.annotation.Value("${training.prescription.catalog-ids:}")
@@ -31,6 +33,7 @@ public class ExerciseEligibilityFilter {
         allowedIds = Arrays.stream(ids.split(",", -1)).map(Long::valueOf).collect(Collectors.toUnmodifiableSet());
     }
     public Map<Long, Candidate> eligible(Context context, ProtocolRegistry.Rule rule) {
+        if(technical!=null) return dynamic(context,rule);
         var rows = catalogue.findAllByStateOrderByExerciseId(State.VERIFIED).stream()
                 .filter(row -> allowedIds == null || allowedIds.contains(row.getExerciseId()))
                 .filter(row -> row.getMetadata() != null && (!TrainingQuality.legacyControl(row.getExerciseId(), row.getMetadata()) || row.getRevision() == 1))
@@ -45,6 +48,30 @@ public class ExerciseEligibilityFilter {
                     new Candidate(row.getExerciseId(), row.getRevision(), name, row.getMetadata()));
         });
         return Collections.unmodifiableMap(result);
+    }
+
+    private Map<Long,Candidate> dynamic(Context context,ProtocolRegistry.Rule rule) {
+        var index=catalogue.findAll().stream().collect(Collectors.toMap(r -> r.getExerciseId(),r -> r));
+        boolean infer=TechnicalCatalogue.permits(context,rule);
+        var proposals=infer ? technical.latest() : Map.<Long,com.fasterxml.jackson.databind.JsonNode>of();
+        var pool=new TreeMap<Long,Candidate>();
+        for(var e:exercises.findAll()) {
+            var id=e.getId();
+            var row=index.get(id);
+            if(e.isArchived() || row==null || (allowedIds!=null && !allowedIds.contains(id))) continue;
+            Candidate candidate;
+            if(row.getState()==State.VERIFIED && row.getMetadata()!=null) {
+                if(TrainingQuality.legacyControl(id,row.getMetadata()) && row.getRevision()!=1) continue;
+                candidate=new Candidate(id,row.getRevision(),e.getName(),row.getMetadata());
+            } else {
+                if(!infer || context.highEffortIds().contains(id)) continue;
+                candidate=technical.resolve(e,row,proposals.get(id));
+                if(candidate==null || !candidate.metadata().goals().contains(context.readiness().goal())
+                        || TrainingQuality.legacyControl(id,candidate.metadata())) continue;
+            }
+            if(isEligible(id,candidate.metadata(),context,rule)) pool.put(id,candidate);
+        }
+        return Collections.unmodifiableMap(pool);
     }
 
     public static Optional<String> powerObservationIssue(String protocol, Set<ProtocolRegistry.Preparation> preparation,

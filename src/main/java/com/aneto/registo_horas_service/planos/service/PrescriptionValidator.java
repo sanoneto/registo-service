@@ -96,7 +96,7 @@ public class PrescriptionValidator {
                         block.restBetweenExercisesSeconds(), block.restAfterRoundSeconds())).toList())).toList();
         if (optSessions.stream().anyMatch(session -> session.blocks().isEmpty())) issues.add("SESSION_WITHOUT_WORK_BLOCK");
         else issues.addAll(optPolicy.assess(new OptPhasePolicy.Assessment(context.protocolId(), context.readiness(),
-                context.equipment(), context.declaredConditions(), optSessions, context.experience())).issues());
+                context.equipment(), context.declaredConditions(), optSessions, context.experience()), catalogue).issues());
         return List.copyOf(issues);
     }
 

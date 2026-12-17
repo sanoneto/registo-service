@@ -35,13 +35,14 @@ public class ExerciseRanker {
         Boolean history = context.latestTolerated().get(exercise.id());
         boolean bilateral = data.laterality() == Laterality.BILATERAL;
         boolean preferred = context.preferredIds().contains(exercise.id());
+        boolean inferred=TechnicalCatalogue.inferred(exercise.revision());
         var factors = List.of(
-                factor(0, "OBJECTIVE", fitsGoal ? 1 : 0, fitsGoal ? "VERIFIED_GOAL_MATCH" : "NO_VERIFIED_GOAL_MATCH"),
-                factor(1, "OPT_PHASE", 1, "VERIFIED_PHASE_AND_REQUIRED_CONTEXT"),
+                factor(0, "OBJECTIVE", fitsGoal ? 1 : 0, inferred ? "TECHNICAL_GOAL_MATCH" : fitsGoal ? "VERIFIED_GOAL_MATCH" : "NO_VERIFIED_GOAL_MATCH"),
+                factor(1, "OPT_PHASE", 1, inferred ? "TECHNICAL_PHASE_REQUIRES_PLAN_REVIEW" : "VERIFIED_PHASE_AND_REQUIRED_CONTEXT"),
                 factor(2, "BIOMECHANICAL_BALANCE", coversRequested ? 1 : (newPatterns > 0 ? 0.5 : 0) + muscleBalance * 0.5,
                         coversRequested ? "ADDS_REQUIRED_PATTERN" : newPatterns > 0 ? "ADDS_PATTERN" : "PATTERN_ALREADY_PRESENT"),
                 factor(3, "TECHNIQUE_AND_CAPACITY", 1 - data.motorControlDemand().ordinal() * 0.25,
-                        "VERIFIED_MOTOR_CONTROL_AND_CAPACITY"),
+                        inferred ? "INFERRED_DEMAND_SCREENED_CONTEXT" : "VERIFIED_MOTOR_CONTROL_AND_CAPACITY"),
                 factor(4, "HISTORY", Boolean.TRUE.equals(history) ? 1 : 0,
                         history == null ? "HISTORY_UNAVAILABLE" : history ? "OBSERVED_TOLERANCE" : "NO_RECENT_TOLERANCE"),
                 factor(5, "TIME_EFFICIENCY", bilateral ? 1 : 0.5, bilateral ? "ONE_EXECUTION_PER_REP" : "PER_SIDE_EXECUTION"),

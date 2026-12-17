@@ -34,6 +34,8 @@ public class TrainingHistoryService {
     private static final Pattern REPS = Pattern.compile("^([0-9]{1,3})(?:\\s*[-–]\\s*([0-9]{1,3}))?$");
     private static final Pattern KG = Pattern.compile("(?i)^([0-9]{1,4}(?:[.,][0-9]{1,3})?)\\s*kg$");
 
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    TechnicalCatalogue technical;
     private final TrainingExecutionAuthorization authorization;
     private final ExerciseCatalogMetadataRepository catalogue;
     private final TrainingSessionObservationRepository observations;
@@ -182,7 +184,8 @@ public class TrainingHistoryService {
         for (var item : incoming) {
             var exercise = prescribed.get(item.exerciseId());
             var entry = catalogRows.get(item.exerciseId());
-            if (exercise == null || entry == null || entry.getState() != State.VERIFIED || entry.getMetadata() == null
+            var inferred = prescription==null || technical==null ? null : technical.current(entry,item.exerciseRevision());
+            if (exercise == null || entry == null || (inferred==null && (entry.getState() != State.VERIFIED || entry.getMetadata() == null))
                     || (prescription == null ? entry.getRevision() != item.exerciseRevision()
                         : !Objects.equals(pinned.get(item.exerciseId()), item.exerciseRevision()))) {
                 throw conflict("Exercício ou revisão não corresponde à prescrição e catálogo actuais.");
@@ -192,7 +195,7 @@ public class TrainingHistoryService {
                 throw new IllegalArgumentException("Série repetida ou fora da prescrição.");
             }
             records.add(new SetRecord(item, bound(exercise.getReps(), false), bound(exercise.getReps(), true),
-                    kilograms(exercise.getCargaSugerida()), bound(exercise.getSets(), false), entry.getMetadata().primaryMuscles()));
+                    kilograms(exercise.getCargaSugerida()), bound(exercise.getSets(), false), (inferred==null ? entry.getMetadata() : inferred.metadata()).primaryMuscles()));
         }
         return List.copyOf(records);
     }

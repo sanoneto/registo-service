@@ -15,6 +15,8 @@ class PrescriptionCatalogueGuard {
     private final ExerciseCatalogMetadataRepository catalogue;
     private final CatalogueRevisionCompatibility compatibility;
 
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    TechnicalCatalogue technical;
     void requireCurrent(Result prescription) {
         if (prescription == null) return;
         var doses = prescription.plan().sessions().stream().flatMap(session -> session.blocks().stream())
@@ -23,7 +25,9 @@ class PrescriptionCatalogueGuard {
                 .stream().collect(Collectors.toMap(ExerciseCatalogMetadata::getExerciseId, row -> row));
         if (doses.isEmpty() || doses.stream().anyMatch(dose ->
                 (dose.exerciseId() == 49 && dose.role() == ProtocolRegistry.Role.POWER)
-                        || !compatibility.accepts(revisions.get(dose.exerciseId()), dose.catalogRevision()))) {
+                        || !(TechnicalCatalogue.inferred(dose.catalogRevision())
+                            ? technical!=null && technical.current(revisions.get(dose.exerciseId()),dose.catalogRevision())!=null
+                            : compatibility.accepts(revisions.get(dose.exerciseId()), dose.catalogRevision())))) {
             throw new AccessDeniedException("A revisão do catálogo mudou. A prescrição requer nova validação.");
         }
     }

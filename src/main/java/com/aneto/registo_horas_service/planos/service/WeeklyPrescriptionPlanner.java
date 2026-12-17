@@ -242,14 +242,18 @@ public class WeeklyPrescriptionPlanner {
 
     // Tie-break equally useful prescriptions by daily shortfall after preparation and ramp-up.
     private long shortfall(Context ctx,Draft draft,Map<Long,Candidate> catalogue,Map<DayOfWeek,Integer> available) {
+        return shortfall(ctx,draft.plan().sessions(),catalogue,available);
+    }
+
+    private long shortfall(Context ctx,List<Session> week,Map<Long,Candidate> catalogue,Map<DayOfWeek,Integer> available) {
         long loss=0;
-        for(var day:draft.plan().sessions()){
+        for(var day:week){
             int raw=duration.calculate(day,catalogue).totalSeconds();
             int target=available.get(day.day())*60;
             int ramp=SessionDurationCalculator.approach(ctx,day,catalogue,raw).stream()
                     .mapToInt(SessionDurationCalculator.Ramp::seconds).sum();
             int total=raw+ramp+Math.min(7,Math.max(0,(target-raw-ramp)/60))*60;
-            long deficit=Math.max(0,targetPercent-total*100/target);
+            long deficit=Math.max(0,targetPercent*10L-total*1000L/target);
             loss+=deficit*deficit;
         }
         return loss;
@@ -289,6 +293,7 @@ public class WeeklyPrescriptionPlanner {
         int target = 0;
         Draft best = null;
         int bestCost = Integer.MAX_VALUE;
+        long bestLoss=Long.MAX_VALUE;
         for (var days : choices) {
             int n = days.size();
             if (n <= 4 || (best!=null && n<target)) break;
@@ -325,11 +330,14 @@ public class WeeklyPrescriptionPlanner {
                         week.set(y,second);
                     }
                 }
-                reduceOverlap(week,catalogue,available,limits);
+                reduceOverlap(week,catalogue,available,limits,context);
                 var fixed = week.stream().map(s -> new Session(s.day(), List.copyOf(s.blocks()))).toList();
                 var plan = new Plan(rule.version(),policy.version,fixed);
                 int cost = splitCost(fixed,catalogue);
-                if (cost>=bestCost || !validator.validate(context,plan,rule,catalogue).isEmpty()) continue;
+                if (cost>bestCost) continue;
+                long loss=shortfall(context,fixed,catalogue,available);
+                if ((cost==bestCost && loss>=bestLoss) || !validator.validate(context,plan,rule,catalogue).isEmpty()) continue;
+                bestLoss=loss;
                 var remaining = new ArrayList<>(base.selection());
                 var moved = new ArrayList<Selection>();
                 for (var session : fixed) for (var block : session.blocks()) {
@@ -348,7 +356,8 @@ public class WeeklyPrescriptionPlanner {
     // Do not fill spare minutes. Only move an existing block if it reduces the
     // overall cost and preserves at least two direct exposures when already present.
     private void reduceOverlap(List<Session> week,Map<Long,Candidate> catalogue,
-                               Map<DayOfWeek,Integer> available,Limits limits) {
+                               Map<DayOfWeek,Integer> available,Limits limits, Context ctx) {
+        long loss=shortfall(ctx,week,catalogue,available);
         var baseline=volume.calculate(week,catalogue);
         int score=splitCost(week,catalogue);
         for(int pass=0;pass<3;pass++) {
@@ -372,11 +381,14 @@ public class WeeklyPrescriptionPlanner {
                         trial.set(i,new Session(source.day(),left));
                         trial.set(j,new Session(dest.day(),right));
                         int next=splitCost(trial,catalogue);
-                        if(next>=score || duration.calculate(trial.get(j),catalogue).totalSeconds()>available.get(dest.day())*60
+                        if(next>score || duration.calculate(trial.get(j),catalogue).totalSeconds()>available.get(dest.day())*60
                                 || !validator.volumeIssues(trial,catalogue,limits).isEmpty()) continue;
+                        long trialLoss=shortfall(ctx,trial,catalogue,available);
+                        if(next==score && trialLoss>=loss) continue;
                         var counts=volume.calculate(trial,catalogue);
                         if(baseline.entrySet().stream().anyMatch(e->counts.get(e.getKey()).workDays()<Math.min(2,e.getValue().workDays()))) continue;
                         score=next;
+                        loss=trialLoss;
                         best=trial;
                     }
                 }

@@ -117,24 +117,28 @@ public class TrainingProgressionService {
         return new Evaluation(context, new Preview(recoveryDecision, transition, generated, List.copyOf(recommendations.values()), false));
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    TechnicalCatalogue technical;
     private Context incorporateHistory(Context request, List<TrainingHistory.Session> sessions, RecoveryPolicy.Assessment assessment) {
         var highEffort = new java.util.HashSet<Long>();
         var tolerance = new TreeMap<Long, Boolean>();
         var latest = latestExerciseRecords(sessions);
         catalogue.findAllById(latest.keySet()).forEach(row -> {
             var observed = latest.get(row.getExerciseId()).observation();
-            if (row.getRevision() == observed.exerciseRevision()) {
+            boolean same=row.getRevision()==observed.exerciseRevision()
+                    || (technical!=null && technical.current(row,observed.exerciseRevision())!=null);
+            if (same) {
                 // Inspect every set of the latest exposure, including effort at the end of the session.
                 sessions.stream().map(session -> session.details().sets().stream().map(SetRecord::observation)
                         .filter(set -> set.exerciseId().longValue() == row.getExerciseId()).toList())
                         .filter(sets -> !sets.isEmpty()).findFirst()
-                        .filter(sets -> sets.stream().anyMatch(set -> set.exerciseRevision().longValue() == row.getRevision()
+                        .filter(sets -> sets.stream().anyMatch(set -> set.exerciseRevision().longValue() == observed.exerciseRevision()
                                 && ((set.rpe() != null && set.rpe() >= 8) || (set.rir() != null && set.rir() <= 2))))
                         .ifPresent(sets -> highEffort.add(row.getExerciseId()));
             }
-            if (row.getRevision() == observed.exerciseRevision() && observed.technique() == Technique.DEGRADED) {
+            if ((same || TechnicalCatalogue.inferred(observed.exerciseRevision())) && observed.technique() == Technique.DEGRADED) {
                 tolerance.put(row.getExerciseId(), false);
-            } else if (row.getRevision() == observed.exerciseRevision() && observed.tolerated() != null) {
+            } else if ((same || Boolean.FALSE.equals(observed.tolerated())) && observed.tolerated() != null) {
                 tolerance.put(row.getExerciseId(), observed.tolerated());
             }
         });
