@@ -15,7 +15,7 @@ class TrainingHistoryActivationTest {
         var runner = new ApplicationContextRunner().withUserConfiguration(TrainingHistoryController.class)
                 .withBean(TrainingHistoryService.class, () -> mock(TrainingHistoryService.class))
                 .withBean(TrainingProgressionService.class, () -> mock(TrainingProgressionService.class))
-                .withBean(TrainingExecutionAuthorization.class, () -> mock(TrainingExecutionAuthorization.class));
+                .withInitializer(ctx -> ctx.getBeanFactory().registerSingleton("trainingExecutionAuthorization", mock(TrainingExecutionAuthorization.class)));
         runner.withPropertyValues("spring.profiles.active=dev").run(ctx ->
                 assertTrue(ctx.getBeansOfType(TrainingHistoryController.class).isEmpty()));
         runner.withPropertyValues("spring.profiles.active=test,production", "training.progression.preview=true").run(ctx ->

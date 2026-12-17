@@ -28,7 +28,7 @@ class AiPersonalizationControllerTest {
     void onlyRegistersPreviewWithExplicitFlagInDevelopmentOrTests() {
         var runner = new ApplicationContextRunner().withUserConfiguration(AiPersonalizationController.class)
                 .withBean(ControlledAiPersonalizationService.class, () -> mock(ControlledAiPersonalizationService.class))
-                .withBean(TrainingExecutionAuthorization.class, () -> mock(TrainingExecutionAuthorization.class))
+                .withInitializer(ctx -> ctx.getBeanFactory().registerSingleton("trainingExecutionAuthorization", mock(TrainingExecutionAuthorization.class)))
                 .withBean(TrainingHistoryService.class, () -> mock(TrainingHistoryService.class))
                 .withBean(TrainingProgressionService.class, () -> mock(TrainingProgressionService.class));
         runner.withPropertyValues("spring.profiles.active=test").run(ctx ->

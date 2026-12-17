@@ -23,6 +23,8 @@ class ProfileSafetyTest {
         assertThrows(IllegalArgumentException.class, () -> validation.validate(profile));
         profile.setDurationPerSession("30 min");
         profile.setFrequencyPerWeek(7);
+        assertDoesNotThrow(() -> validation.validate(profile));
+        profile.setFrequencyPerWeek(8);
         assertThrows(IllegalArgumentException.class, () -> validation.validate(profile));
         profile.setFrequencyPerWeek(2);
         profile.setWeightKg(Double.POSITIVE_INFINITY);
