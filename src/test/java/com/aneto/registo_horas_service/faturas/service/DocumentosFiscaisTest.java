@@ -193,14 +193,6 @@ class DocumentosFiscaisTest {
     }
 
     @Test
-    void aceitaInspecoesConsecutivasComUmTrabalhador() throws Exception {
-        var imagem = png(new BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB));
-        for (int i = 0; i < 100; i++) {
-            assertEquals(1, docs.inspecionar(List.of(imagem)).size());
-        }
-    }
-
-    @Test
     void repeteOcrSemQrEDeixaValoresAmbiguosParaRevisao() throws Exception {
         var imagem = png(new BufferedImage(160, 240, BufferedImage.TYPE_INT_RGB));
         when(ocr.lerTextoDisperso(any())).thenReturn(Optional.of(

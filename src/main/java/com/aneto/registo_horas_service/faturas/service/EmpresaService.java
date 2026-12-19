@@ -8,6 +8,7 @@ import com.aneto.registo_horas_service.faturas.repository.AuditoriaMembroReposit
 import com.aneto.registo_horas_service.faturas.repository.EmpresaRepository;
 import com.aneto.registo_horas_service.faturas.repository.MembroEmpresaRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
@@ -26,11 +27,13 @@ public class EmpresaService {
     private final EmpresaRepository empresas;
     private final MembroEmpresaRepository membros;
     private final AuditoriaMembroRepository auditoria;
+    @Value("${faturas.subscricoes.enabled:false}")
+    private boolean exigirSubscricao;
 
     public List<EmpresaResponse> listarEmpresas(UUID ator) {
         exigirIdentidade(ator);
         return membros.findByUserPublicIdAndAtivoTrueOrderByEmpresaDenominacaoAscEmpresaIdAsc(ator)
-                .stream().map(EmpresaService::empresaResponse).toList();
+                .stream().map(this::empresaResponse).toList();
     }
 
     public EmpresaResponse consultarEmpresa(UUID empresaId, UUID ator) {
@@ -84,10 +87,14 @@ public class EmpresaService {
 
     private MembroEmpresa exigirPermissao(UUID empresaId, UUID ator, PermissaoEmpresa permissao) {
         exigirIdentidade(ator);
-        return membros.findByEmpresaIdAndUserPublicId(empresaId, ator)
+        var membro = membros.findByEmpresaIdAndUserPublicId(empresaId, ator)
                 .filter(MembroEmpresa::isAtivo)
-                .filter(membro -> membro.getPapel().permissoes().contains(permissao))
+                .filter(vinculo -> vinculo.getPapel().permissoes().contains(permissao))
                 .orElseThrow(EmpresaService::acessoNegado);
+        if (permissao != GERIR_MEMBROS && exigeSubscricao(empresaId)) {
+            throw new AccessDeniedException("A empresa precisa de uma subscrição fiscal ativa.");
+        }
+        return membro;
     }
 
     private Empresa bloquearGestaoDeMembros(UUID empresaId, UUID ator) {
@@ -121,10 +128,15 @@ public class EmpresaService {
         return new AccessDeniedException("Acesso à empresa recusado.");
     }
 
-    private static EmpresaResponse empresaResponse(MembroEmpresa membro) {
+    private EmpresaResponse empresaResponse(MembroEmpresa membro) {
         Empresa empresa = membro.getEmpresa();
         PapelEmpresa papel = membro.getPapel();
-        return new EmpresaResponse(empresa.getId(), empresa.getDenominacao(), empresa.getNif(), papel, papel.permissoes());
+        return new EmpresaResponse(empresa.getId(), empresa.getDenominacao(), empresa.getNif(), papel, papel.permissoes(),
+                exigeSubscricao(empresa.getId()));
+    }
+
+    private boolean exigeSubscricao(UUID empresaId) {
+        return exigirSubscricao && !empresas.temAcessoFiscal(empresaId);
     }
 
     private static MembroEmpresaResponse membroResponse(MembroEmpresa membro) {

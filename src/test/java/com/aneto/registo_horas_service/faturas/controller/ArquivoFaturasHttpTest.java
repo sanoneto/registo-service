@@ -10,6 +10,7 @@ import com.aneto.registo_horas_service.faturas.service.DocumentosFiscais;
 import com.aneto.registo_horas_service.security.GatewayAuthFilter;
 import com.aneto.registo_horas_service.security.SecurityConfig;
 import com.aneto.registo_horas_service.security.TrainingBearerIdentity;
+import com.aneto.registo_horas_service.security.TrainingSessionLookup;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.*;
@@ -36,15 +38,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ContextConfiguration(classes = {ArquivoFaturasController.class, LeituraFiscalController.class, ArquivoFaturasExceptionHandler.class, GlobalExceptionHandler.class,
         SecurityConfig.class, GatewayAuthFilter.class, TrainingBearerIdentity.class})
 class ArquivoFaturasHttpTest {
-    @org.springframework.boot.test.mock.mockito.MockBean
-    private com.aneto.registo_horas_service.security.TrainingSessionLookup sessions;
-
-    @org.junit.jupiter.api.BeforeEach
-    void activeSession() {
-        org.mockito.Mockito.when(sessions.resolve(org.mockito.ArgumentMatchers.anyString()))
-                .thenReturn(java.util.Optional.of(new com.aneto.registo_horas_service.security.TrainingSessionLookup.Session(ator, "fixture", "ADMIN")));
-    }
-
     static final String KEY = "chave-fixture-arquivo-faturas-http-nao-usar";
     private final UUID ator = UUID.randomUUID();
     private final UUID empresa = UUID.randomUUID();
@@ -53,6 +46,7 @@ class ArquivoFaturasHttpTest {
     @Autowired MockMvc mvc;
     @MockBean ArquivoFaturasService arquivo;
     @MockBean DocumentosFiscais leitura;
+    @MockBean TrainingSessionLookup sessions;
 
     @Test
     void extraiSemEmpresaNemArquivoMasSoComJwtValido() throws Exception {
@@ -111,8 +105,10 @@ class ArquivoFaturasHttpTest {
     }
 
     private String bearer() {
-        return "Bearer " + Jwts.builder().setSubject("fixture").claim("userPublicId", ator.toString())
+        String jwt = Jwts.builder().setSubject("fixture").claim("userPublicId", ator.toString())
                 .claim("roles", List.of("ADMIN")).setExpiration(Date.from(Instant.now().plusSeconds(120)))
                 .signWith(Keys.hmacShaKeyFor(KEY.getBytes(StandardCharsets.UTF_8))).compact();
+        when(sessions.resolve(jwt)).thenReturn(Optional.of(new TrainingSessionLookup.Session(ator, "fixture", "ADMIN")));
+        return "Bearer " + jwt;
     }
 }

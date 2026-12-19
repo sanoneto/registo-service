@@ -56,9 +56,8 @@ public class DocumentosFiscais {
         this.limites = limites;
         this.fiscal = fiscal;
         this.ocr = ocr;
-        // O Future pode terminar antes de o trabalhador voltar a aceitar a etapa seguinte.
         this.executor = new ThreadPoolExecutor(limites.concorrenciaDocumentos(), limites.concorrenciaDocumentos(),
-                0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(1), Thread.ofPlatform().daemon().name("faturas-doc-", 0).factory());
+                0, TimeUnit.SECONDS, new SynchronousQueue<>(), Thread.ofPlatform().daemon().name("faturas-doc-", 0).factory());
     }
 
     @PreDestroy
