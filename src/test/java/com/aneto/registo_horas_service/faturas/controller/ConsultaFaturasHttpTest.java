@@ -32,6 +32,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         ArquivoFaturasExceptionHandler.class, GlobalExceptionHandler.class, SecurityConfig.class,
         GatewayAuthFilter.class, TrainingBearerIdentity.class})
 class ConsultaFaturasHttpTest {
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private com.aneto.registo_horas_service.security.TrainingSessionLookup sessions;
+
+    @org.junit.jupiter.api.BeforeEach
+    void activeSession() {
+        org.mockito.Mockito.when(sessions.resolve(org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(java.util.Optional.of(new com.aneto.registo_horas_service.security.TrainingSessionLookup.Session(ator, "fixture", "ADMIN")));
+    }
+
     static final String KEY = "chave-fixture-consulta-faturas-http-nao-usar";
     private final UUID ator = UUID.randomUUID();
     private final UUID empresa = UUID.randomUUID();
@@ -40,7 +49,6 @@ class ConsultaFaturasHttpTest {
     @MockBean ConsultaFaturasService consulta;
     @MockBean ArquivoFaturasService arquivo;
     @MockBean ExportacoesService exportacoes;
-    @MockBean TrainingSessionLookup sessions;
 
     @Test
     void abreConsultaComPeriodoValidoEPaginacaoComIdentidadeDoToken() throws Exception {
@@ -81,10 +89,8 @@ class ConsultaFaturasHttpTest {
     }
 
     private String bearer() {
-        String jwt = Jwts.builder().setSubject("fixture").claim("userPublicId", ator.toString())
+        return "Bearer " + Jwts.builder().setSubject("fixture").claim("userPublicId", ator.toString())
                 .claim("roles", List.of("ADMIN")).setExpiration(Date.from(Instant.now().plusSeconds(120)))
                 .signWith(Keys.hmacShaKeyFor(KEY.getBytes(StandardCharsets.UTF_8))).compact();
-        when(sessions.resolve(jwt)).thenReturn(Optional.of(new TrainingSessionLookup.Session(ator, "fixture", "ADMIN")));
-        return "Bearer " + jwt;
     }
 }

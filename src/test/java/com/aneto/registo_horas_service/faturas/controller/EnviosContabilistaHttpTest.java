@@ -25,6 +25,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         EmailContabilistaInternoController.class, EnviosExceptionHandler.class, SecurityConfig.class,
         GatewayAuthFilter.class, TrainingBearerIdentity.class, ProvasContabilista.class, EnviosContabilistaHttpTest.Config.class})
 class EnviosContabilistaHttpTest {
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private com.aneto.registo_horas_service.security.TrainingSessionLookup sessions;
+
+    @org.junit.jupiter.api.BeforeEach
+    void activeSession() {
+        org.mockito.Mockito.when(sessions.resolve(org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(java.util.Optional.of(new com.aneto.registo_horas_service.security.TrainingSessionLookup.Session(utilizador, "fixture", "ADMIN")));
+    }
+
     static final String JWT = "jwt-de-teste-sem-acesso-real-fase-quatro";
     static final String INTERNO = "chave-interna-de-teste-sem-acesso-real";
     private final UUID utilizador = UUID.randomUUID();
@@ -34,7 +43,6 @@ class EnviosContabilistaHttpTest {
     @MockitoBean EnvioContabilistaService envios;
     @MockitoBean OutboxContabilistaService outbox;
     @MockitoBean AcessoContabilistaService acesso;
-    @MockitoBean TrainingSessionLookup sessions;
 
     @Test
     void chamadaDiretaDoBackofficeExigeJwtEUsaIdentidadeVerificada() throws Exception {
@@ -44,7 +52,6 @@ class EnviosContabilistaHttpTest {
         String bearer = Jwts.builder().setSubject("fixture").claim("userPublicId", utilizador.toString())
                 .claim("roles", List.of("ADMIN")).setExpiration(Date.from(Instant.now().plusSeconds(120)))
                 .signWith(Keys.hmacShaKeyFor(JWT.getBytes(StandardCharsets.UTF_8))).compact();
-        when(sessions.resolve(bearer)).thenReturn(Optional.of(new TrainingSessionLookup.Session(utilizador, "fixture", "ADMIN")));
         when(envios.historico(empresa, utilizador, 1)).thenReturn(List.of());
         mvc.perform(get(path).param("pagina", "1").header("Authorization", "Bearer " + bearer)
                 .header("X-User-Id", UUID.randomUUID())).andExpect(status().isOk())
