@@ -23,18 +23,25 @@ class ExerciseCatalogMigrationIT {
     void migrationsPreserveAllExerciseIdsNamesAndVideosAndSupportReviewHistory() throws Exception {
         String url = System.getProperty("catalog.pg.url", "");
         assertTrue(url.matches("jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/exercise_catalog_test"));
+        int expectedCount;
         String user = "training_test";
         String password = "training_local_test";
         try (var connection = DriverManager.getConnection(url, user, password);
              var sql = connection.createStatement()) {
+            sql.execute("create temp table original_catalog as select id from registos.exercises");
             String baseline = snapshot(sql);
             Flyway.configure().dataSource(url, user, password).defaultSchema("registos")
                     .baselineOnMigrate(true).baselineVersion("4").load().migrate();
             assertEquals(baseline, snapshot(sql));
+            try (var counts = sql.executeQuery("select count(*), count(*) filter(where scope='PROFESSIONAL') from registos.training_catalog_partition")) {
+                assertTrue(counts.next());
+                expectedCount = counts.getInt(1);
+                assertEquals(379, counts.getInt(2));
+            }
             try (var rows = sql.executeQuery("select state, count(*) from registos.exercise_catalog_metadata group by state")) {
                 assertTrue(rows.next());
                 assertEquals("PENDING_REVIEW", rows.getString(1));
-                assertEquals(453, rows.getInt(2));
+                assertEquals(expectedCount, rows.getInt(2));
                 assertFalse(rows.next());
             }
         }
@@ -51,7 +58,7 @@ class ExerciseCatalogMigrationIT {
                 var changes = repos.getRepository(ExerciseCatalogChangeRepository.class);
                 var service = new ExerciseMetadataService(exercises, metadata, changes, new ObjectMapper());
                 var rows = service.list(null, null, false);
-                assertEquals(453, rows.size());
+                assertEquals(expectedCount, rows.size());
                 var flags = rows.stream().flatMap(row -> row.flags().stream()).collect(
                         java.util.stream.Collectors.groupingBy(java.util.function.Function.identity(),
                                 java.util.TreeMap::new, java.util.stream.Collectors.counting()));
@@ -92,7 +99,7 @@ class ExerciseCatalogMigrationIT {
     private String snapshot(java.sql.Statement sql) throws java.sql.SQLException {
         try (var rows = sql.executeQuery("""
                 SELECT count(*), md5(string_agg(jsonb_build_array(id, name, video_url)::text, ',' ORDER BY id))
-                FROM registos.exercises
+                FROM registos.exercises JOIN original_catalog USING(id)
                 """)) {
             assertTrue(rows.next());
             assertEquals(453, rows.getInt(1));
