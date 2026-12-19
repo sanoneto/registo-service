@@ -24,6 +24,10 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class TrainingPlanResponse implements Serializable {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
+    private boolean legacyReadOnly;
+
     private Boolean isExistingPlan;
 
     @JsonAlias("clinicalSummary")
@@ -40,6 +44,14 @@ public class TrainingPlanResponse implements Serializable {
 
     @JsonProperty("primaryObjective")
     private String primaryObjective;
+
+    private ClinicalReview clinicalReview;
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private com.aneto.registo_horas_service.planos.dto.Prescription.Result deterministicPrescription;
+    private Boolean reviewRequiredForEdits;
+
+    public record ClinicalReview(String reviewer, java.time.Instant reviewedAt, String policyVersion) {}
 
     @JsonProperty("validationStatus")
     private String validationStatus;

@@ -4,6 +4,7 @@ import com.aneto.registo_horas_service.planos.dto.PatologiaInferida;
 import com.aneto.registo_horas_service.planos.dto.TrainingDay;
 import com.aneto.registo_horas_service.planos.dto.TrainingExercise;
 import com.aneto.registo_horas_service.planos.dto.ClinicalDay;
+import com.aneto.registo_horas_service.planos.enums.TrainingProtocol;
 import com.aneto.registo_horas_service.planos.service.ExerciseVideoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,8 +12,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.*;
 import java.util.stream.Collectors;
-
-import static com.aneto.registo_horas_service.planos.modelos.TrainingUtils.normalizeExerciseName;
+import java.util.regex.Pattern;
 
 @Component
 @Slf4j
@@ -20,6 +20,8 @@ import static com.aneto.registo_horas_service.planos.modelos.TrainingUtils.norma
 public class TrainingValidator {
 
     private final ExerciseVideoService exerciseVideoService;
+    private static final Pattern RPE = Pattern.compile(
+            "(?i)^(?:RPE\\s*)?(\\d{1,2}(?:[.,]\\d+)?)(?:\\s*[-–]\\s*(\\d{1,2}(?:[.,]\\d+)?))?(?:\\s*\\([^)]*\\))?$");
 
     private static final List<String> EXERCICIOS_PROIBIDOS_LOMBAR = List.of(
             "Agachamento Livre", "Levantamento Terra", "Good Morning", "Good Morning com Barra Z",
@@ -35,6 +37,46 @@ public class TrainingValidator {
             return "MOBILIDADE";
         }
         return trimmed;
+    }
+
+    public void validateForPublication(List<TrainingDay> days,
+                                       com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest profile,
+                                       boolean deload, boolean professionallyReviewed, Map<String, List<String>> catalog) {
+        if (days == null || days.isEmpty()) throw new IllegalArgumentException("O plano não contém sessões.");
+        int expectedDays = profile.getFrequencyPerWeek() == null ? days.size() : profile.getFrequencyPerWeek();
+        validarDias(days, expectedDays, professionallyReviewed, TrainingUtils.isFocoGluteo(profile.getObjective()),
+                profile.getPathology(), null);
+        double maxEffort = professionallyReviewed ? 10 : TrainingProtocol.fromId(profile.getProtocol())
+                .resolveTargetRpe("sedentary".equalsIgnoreCase(profile.getExerciseHistory()), deload, false).maxRpe();
+        Set<String> catalogNames = TrainingUtils.flattenDictionary(catalog);
+        for (TrainingDay day : days) {
+            for (TrainingExercise exercise : day.getExercises()) {
+                if (exercise == null || exercise.getName() == null) {
+                    throw new IllegalArgumentException("Escolha um exercício válido do catálogo.");
+                }
+                var item = resolveCatalogIdentity(exercise);
+                if (item.isEmpty() && !catalogNames.contains(exercise.getName())) {
+                    throw new IllegalArgumentException("Escolha um exercício válido do catálogo.");
+                }
+                item.ifPresent(canonical -> exercise.setName(canonical.name()));
+                validateEffort(exercise.getRpe(), maxEffort, professionallyReviewed);
+                exercise.setMuscleGroup(item.map(com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO::category)
+                        .orElseGet(() -> TrainingUtils.encontrarCategoria(exercise.getName(), catalog)));
+                exercise.setVideoUrl(item.map(com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO::videoUrl)
+                        .orElseGet(() -> exerciseVideoService.getVideoUrl(exercise.getName())));
+            }
+        }
+    }
+
+    private void validateEffort(String rpe, double maximum, boolean professionallyReviewed) {
+        if (professionallyReviewed && (rpe == null || rpe.isBlank())) return;
+        var effort = RPE.matcher(rpe == null ? "" : rpe.strip());
+        if (!effort.matches()) throw new IllegalArgumentException("Informe um RPE numérico válido para cada exercício.");
+        double lower = Double.parseDouble(effort.group(1).replace(',', '.'));
+        double upper = effort.group(2) == null ? lower : Double.parseDouble(effort.group(2).replace(',', '.'));
+        if (lower < 1 || upper < lower || upper > maximum) {
+            throw new IllegalArgumentException("O RPE excede a intensidade autorizada para o perfil e o protocolo.");
+        }
     }
 
     public void validarPlanoGerado(List<TrainingDay> plan, List<ClinicalDay> clinicalPlan,
@@ -59,11 +101,11 @@ public class TrainingValidator {
 
         Set<String> nomes = new HashSet<>();
         for (TrainingDay dia : dias) {
-            if (dia.getDay() == null || dia.getDay().isBlank() ||
+            if (dia == null || dia.getDay() == null || dia.getDay().isBlank() ||
                     !nomes.add(dia.getDay().strip().toLowerCase(Locale.ROOT))) {
                 throw new IllegalArgumentException("Cada dia deve ter um nome distinto.");
             }
-            if (dia.getExercises().isEmpty()) {
+            if (dia.getExercises() == null || dia.getExercises().isEmpty()) {
                 throw new IllegalArgumentException("O dia " + dia.getDay() + " deve conter exercícios.");
             }
         }
@@ -91,9 +133,9 @@ public class TrainingValidator {
         for (TrainingDay day : plan) {
             if (day.getExercises() == null) continue;
             for (TrainingExercise ex : day.getExercises()) {
-                if (ex.getName() == null) continue;
+                if (ex == null || ex.getName() == null) continue;
                 for (String proibido : EXERCICIOS_PROIBIDOS_LOMBAR) {
-                    if (ex.getName().equalsIgnoreCase(proibido)) {
+                    if (ex.getName().strip().equalsIgnoreCase(proibido)) {
                         log.error("[BLOQUEIO DE SEGURANÇA] Exercício proibido detetado: '{}' no dia '{}'", ex.getName(), day.getDay());
                         throw new IllegalArgumentException(
                                 "VIOLAÇÃO CRÍTICA DE SEGURANÇA MÉDICA: O exercício '" + ex.getName() +
@@ -110,14 +152,18 @@ public class TrainingValidator {
             throw new IllegalArgumentException("Exercício recebido do modelo de IA não contém nome válido.");
         }
 
-        String correctedName = normalizeExerciseName(ex.getName(), validNames);
+        var canonical = resolveCatalogIdentity(ex);
+        String correctedName = canonical
+                .map(com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO::name)
+                .orElseGet(() -> ex.getName().strip());
 
-        if (!validNames.contains(correctedName)) {
+        if (canonical.isEmpty() && !validNames.contains(correctedName)) {
             log.error("[ALERTA DE INVENTÁRIO] Nome fora do dicionário oficial: '{}' (original: '{}')", correctedName, ex.getName());
             throw new RuntimeException("Exercício fora do inventário: \"" + ex.getName() + "\". Substitui por um nome do dicionário.");
         }
 
-        String finalUrl = exerciseVideoService.getVideoUrl(correctedName);
+        String finalUrl = canonical.map(com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO::videoUrl)
+                .orElseGet(() -> exerciseVideoService.getVideoUrl(correctedName));
         String normalizedGroup = normalizeMuscleGroup(ex.getMuscleGroup());
 
         return ex.toBuilder()
@@ -126,6 +172,18 @@ public class TrainingValidator {
                 .videoUrl(finalUrl)
                 .date(java.time.LocalDate.now().toString())
                 .build();
+    }
+
+    private Optional<com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO> resolveCatalogIdentity(TrainingExercise exercise) {
+        if (exercise.getExerciseId() != null) {
+            var match = exerciseVideoService.getCatalogItem(exercise.getExerciseId())
+                    .filter(item -> item.name().strip().equals(exercise.getName().strip()));
+            if (match.isEmpty()) throw new IllegalArgumentException("O ID não corresponde ao exercício do catálogo.");
+            return match;
+        }
+        var match = exerciseVideoService.getCatalogItem(exercise.getName());
+        match.ifPresent(item -> exercise.setExerciseId(item.id()));
+        return match;
     }
 
     private void validarSequenciaDias(List<TrainingDay> plan, boolean aplicaFocoGluteoExtremo,

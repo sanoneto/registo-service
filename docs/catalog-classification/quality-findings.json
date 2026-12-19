@@ -1,0 +1,1163 @@
+[
+  {
+    "id": 0,
+    "name": "Flexões Inclinado",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      },
+      {
+        "code": "RELATION_TARGET_UNASSESSED",
+        "severity": "REVIEW",
+        "field": "relations",
+        "targetExerciseId": 41,
+        "detail": "O ID de destino existe mas não tem perfil comparável nesta amostra."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      },
+      {
+        "code": "RELATION_TARGET_UNASSESSED",
+        "severity": "REVIEW",
+        "field": "relations",
+        "targetExerciseId": 41,
+        "detail": "O ID de destino existe mas não tem perfil comparável nesta amostra."
+      }
+    ]
+  },
+  {
+    "id": 1,
+    "name": "Cadeira Flexora",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "name": "Stiff com Halteres",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "name": "Suitcase Carry",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 18,
+    "name": "Skater Jumps",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 24,
+    "name": "Kettlebell Snatch",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 31,
+    "name": "Bird Dog com Rotação ",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 37,
+    "name": "Bench Press Halters",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 44,
+    "name": "Remada Curvada",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 48,
+    "name": "Pull-ups",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 49,
+    "name": "Agachamento Livre",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      },
+      {
+        "code": "PROGRESSION_CONTEXT_UNCONFIRMED",
+        "severity": "REVIEW",
+        "field": "relations",
+        "targetExerciseId": 79,
+        "detail": "A direção da relação exige confirmação do padrão, da dificuldade e da variante."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      },
+      {
+        "code": "PROGRESSION_CONTEXT_UNCONFIRMED",
+        "severity": "REVIEW",
+        "field": "relations",
+        "targetExerciseId": 79,
+        "detail": "A direção da relação exige confirmação do padrão, da dificuldade e da variante."
+      }
+    ]
+  },
+  {
+    "id": 55,
+    "name": "Lunge / Afundo",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      },
+      {
+        "code": "RELATION_TARGET_UNASSESSED",
+        "severity": "REVIEW",
+        "field": "relations",
+        "targetExerciseId": 95,
+        "detail": "O ID de destino existe mas não tem perfil comparável nesta amostra."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 57,
+    "name": "Desenvolvimento com Halteres",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 58,
+    "name": "Elevação Lateral",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 61,
+    "name": "CURL / Bicep com Barra Directa",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 65,
+    "name": "Dead Bug",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 66,
+    "name": "Cat Cow",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 79,
+    "name": "Agachamento Goblet",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      },
+      {
+        "code": "PROGRESSION_CONTEXT_UNCONFIRMED",
+        "severity": "REVIEW",
+        "field": "relations",
+        "targetExerciseId": 49,
+        "detail": "A direção da relação exige confirmação do padrão, da dificuldade e da variante."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      },
+      {
+        "code": "PROGRESSION_CONTEXT_UNCONFIRMED",
+        "severity": "REVIEW",
+        "field": "relations",
+        "targetExerciseId": 49,
+        "detail": "A direção da relação exige confirmação do padrão, da dificuldade e da variante."
+      }
+    ]
+  },
+  {
+    "id": 85,
+    "name": "Equilíbrio Unipodal",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "CONDITIONAL_RESTRICTION_NEEDS_DIRECT_EVIDENCE",
+        "severity": "REVIEW",
+        "field": "restrictions",
+        "targetExerciseId": null,
+        "detail": "As fontes gerais não demonstram uma contraindicação por condição. Exigir fonte e excerto específicos."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  },
+  {
+    "id": 120,
+    "name": "Bird Dog com Rotação",
+    "before": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "OPT_CONTEXT_REQUIRED",
+        "severity": "REVIEW",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "A etiqueta depende de variante, carga, velocidade, estabilidade, volume e capacidade funcional."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ],
+    "after": [
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "optPhases",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "REVIEW_FIELD_INCOMPLETE",
+        "severity": "MISSING",
+        "field": "functionalCapacity",
+        "targetExerciseId": null,
+        "detail": "Não foi fornecida uma classificação para este campo. Confirmar a aplicabilidade."
+      },
+      {
+        "code": "GENERAL_SOURCE_SCOPE_ONLY",
+        "severity": "REVIEW",
+        "field": "references",
+        "targetExerciseId": null,
+        "detail": "O catálogo de fontes é identificável, mas não contém um excerto que valide esta ficha ou o seu vídeo."
+      }
+    ]
+  }
+]

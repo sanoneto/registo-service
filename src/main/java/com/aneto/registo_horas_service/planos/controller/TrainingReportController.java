@@ -5,6 +5,7 @@ import com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse;
 import com.aneto.registo_horas_service.planos.service.MedicalReportExtractionService;
 import com.aneto.registo_horas_service.planos.service.PdfService;
 import com.aneto.registo_horas_service.planos.service.TrainingPlanService;
+import com.aneto.registo_horas_service.planos.service.TrainingExecutionAuthorization;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ContentDisposition;
@@ -29,20 +30,23 @@ public class TrainingReportController {
     private final MedicalReportExtractionService medicalReportExtractionServiceImpl;
     private final MedicalReportExtractionService reportReportVisbodyServiceImpl;
     private final PdfService pdfService;
+    private final TrainingExecutionAuthorization accessPolicy;
 
     @GetMapping("/plan/{planId}/pdf")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<byte[]> downloadClinicalPdf(
             @PathVariable String planId,
-            @RequestHeader(value = X_USER_ID, required = false) String username) {
+            @RequestHeader(value = X_USER_ID, required = false) String username,
+            org.springframework.security.core.Authentication authentication) {
 
+        accessPolicy.requirePlanAccess(planId, authentication);
         TrainingPlanResponse plan = null;
         PlanoStatusResponse status = trainingPlanService.getStatusDoPlano(planId);
 
         if (status != null && status.getPlano() != null) {
             plan = status.getPlano();
-        } else if (username != null && !username.isBlank()) {
-            plan = trainingPlanService.getOrGeneratePlan(null, username, planId);
+        } else {
+            plan = trainingPlanService.getOrGeneratePlan(null, accessPolicy.requireIdentity(authentication), planId);
         }
 
         if (plan == null) {

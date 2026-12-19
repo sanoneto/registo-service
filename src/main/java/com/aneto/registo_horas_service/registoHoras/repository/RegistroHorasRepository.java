@@ -17,11 +17,12 @@ public interface RegistroHorasRepository extends JpaRepository<RegistosHoras, Lo
 
     @Query(value = "SELECT ROUND(CAST(SUM(r.horas_trabalhadas) AS NUMERIC), 1) " +
             "FROM registos.registos_horas r " +
-            "WHERE 1=1 " +
+             "WHERE (:owner = 'all' OR r.username = :owner) " +
             // Ajuste o placeholder do parâmetro para :projectName se você estiver usando @Param
             "AND (:projectName IS NULL OR :projectName = 'all' OR r.project_name = :projectName)",
             nativeQuery = true)
     Optional<Double> findSumHorasTrabalhadasByProjectName(
+            @Param("owner") String owner,
             @Param("projectName") String projectName
     );
 

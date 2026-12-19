@@ -1,0 +1,497 @@
+[
+  {
+    "profile": "Hipertrofia",
+    "context": {
+      "protocolId": "nasm_hipertrofia",
+      "readiness": {
+        "screening": "CLEARED",
+        "goal": "HYPERTROPHY",
+        "observedPreparation": [
+          "FOUNDATIONAL_CONTROL",
+          "STABILITY_UNDER_LOAD",
+          "REPEATED_TOLERANCE",
+          "HEAVY_LOAD_TECHNIQUE",
+          "FAST_FORCE_CONTROL"
+        ],
+        "capacity": "INDEPENDENT",
+        "recentSessions": [
+          {
+            "techniqueMaintained": true,
+            "effortTolerated": true,
+            "recovered": true
+          },
+          {
+            "techniqueMaintained": true,
+            "effortTolerated": true,
+            "recovered": true
+          }
+        ]
+      },
+      "experience": "HIGH",
+      "recovery": "NORMAL",
+      "equipment": [
+        "BARBELL",
+        "DUMBBELL",
+        "KETTLEBELL",
+        "CABLE",
+        "MACHINE",
+        "BENCH",
+        "RACK",
+        "PULL_UP_BAR",
+        "RESISTANCE_BAND",
+        "MAT",
+        "STEP",
+        "STABILITY_BALL",
+        "MEDICINE_BALL",
+        "SUSPENSION_TRAINER",
+        "BIKE",
+        "TREADMILL",
+        "ROWER"
+      ],
+      "declaredConditions": [],
+      "availability": [
+        {
+          "day": "MONDAY",
+          "minutes": 60
+        },
+        {
+          "day": "THURSDAY",
+          "minutes": 60
+        },
+        {
+          "day": "TUESDAY",
+          "minutes": 60
+        }
+      ],
+      "requiredPatterns": [
+        "SQUAT",
+        "HINGE",
+        "HORIZONTAL_PUSH",
+        "HORIZONTAL_PULL",
+        "VERTICAL_PUSH",
+        "VERTICAL_PULL"
+      ],
+      "preferredIds": [],
+      "latestTolerated": {},
+      "observedPowerVariants": [],
+      "preferredFrequency": 3
+    }
+  },
+  {
+    "profile": "Principiante",
+    "context": {
+      "protocolId": "nasm_estabilizacao",
+      "readiness": {
+        "screening": "CLEARED",
+        "goal": "GENERAL_FITNESS",
+        "observedPreparation": [
+          "FOUNDATIONAL_CONTROL"
+        ],
+        "capacity": "INDEPENDENT",
+        "recentSessions": []
+      },
+      "experience": "LOW",
+      "recovery": "NORMAL",
+      "equipment": [
+        "BARBELL",
+        "DUMBBELL",
+        "KETTLEBELL",
+        "CABLE",
+        "MACHINE",
+        "BENCH",
+        "RACK",
+        "PULL_UP_BAR",
+        "RESISTANCE_BAND",
+        "MAT",
+        "STEP",
+        "STABILITY_BALL",
+        "MEDICINE_BALL",
+        "SUSPENSION_TRAINER",
+        "BIKE",
+        "TREADMILL",
+        "ROWER"
+      ],
+      "declaredConditions": [],
+      "availability": [
+        {
+          "day": "MONDAY",
+          "minutes": 60
+        },
+        {
+          "day": "THURSDAY",
+          "minutes": 60
+        },
+        {
+          "day": "TUESDAY",
+          "minutes": 60
+        }
+      ],
+      "requiredPatterns": [
+        "SQUAT",
+        "HINGE",
+        "HORIZONTAL_PUSH",
+        "HORIZONTAL_PULL",
+        "VERTICAL_PUSH",
+        "VERTICAL_PULL"
+      ],
+      "preferredIds": [],
+      "latestTolerated": {},
+      "observedPowerVariants": [],
+      "preferredFrequency": 3
+    }
+  },
+  {
+    "profile": "Perda de gordura",
+    "context": {
+      "protocolId": "nasm_resistencia_forca",
+      "readiness": {
+        "screening": "CLEARED",
+        "goal": "GENERAL_FITNESS",
+        "observedPreparation": [
+          "FOUNDATIONAL_CONTROL",
+          "STABILITY_UNDER_LOAD"
+        ],
+        "capacity": "INDEPENDENT",
+        "recentSessions": [
+          {
+            "techniqueMaintained": true,
+            "effortTolerated": true,
+            "recovered": true
+          },
+          {
+            "techniqueMaintained": true,
+            "effortTolerated": true,
+            "recovered": true
+          }
+        ]
+      },
+      "experience": "MODERATE",
+      "recovery": "NORMAL",
+      "equipment": [
+        "BARBELL",
+        "DUMBBELL",
+        "KETTLEBELL",
+        "CABLE",
+        "MACHINE",
+        "BENCH",
+        "RACK",
+        "PULL_UP_BAR",
+        "RESISTANCE_BAND",
+        "MAT",
+        "STEP",
+        "STABILITY_BALL",
+        "MEDICINE_BALL",
+        "SUSPENSION_TRAINER",
+        "BIKE",
+        "TREADMILL",
+        "ROWER"
+      ],
+      "declaredConditions": [],
+      "availability": [
+        {
+          "day": "MONDAY",
+          "minutes": 60
+        },
+        {
+          "day": "THURSDAY",
+          "minutes": 60
+        },
+        {
+          "day": "TUESDAY",
+          "minutes": 60
+        }
+      ],
+      "requiredPatterns": [
+        "SQUAT",
+        "HINGE",
+        "HORIZONTAL_PUSH",
+        "HORIZONTAL_PULL",
+        "VERTICAL_PUSH",
+        "VERTICAL_PULL"
+      ],
+      "preferredIds": [],
+      "latestTolerated": {},
+      "observedPowerVariants": [],
+      "preferredFrequency": 3
+    }
+  },
+  {
+    "profile": "Força máxima",
+    "context": {
+      "protocolId": "nasm_forca_maxima",
+      "readiness": {
+        "screening": "CLEARED",
+        "goal": "STRENGTH",
+        "observedPreparation": [
+          "FOUNDATIONAL_CONTROL",
+          "STABILITY_UNDER_LOAD",
+          "REPEATED_TOLERANCE",
+          "HEAVY_LOAD_TECHNIQUE",
+          "FAST_FORCE_CONTROL"
+        ],
+        "capacity": "INDEPENDENT",
+        "recentSessions": [
+          {
+            "techniqueMaintained": true,
+            "effortTolerated": true,
+            "recovered": true
+          },
+          {
+            "techniqueMaintained": true,
+            "effortTolerated": true,
+            "recovered": true
+          }
+        ]
+      },
+      "experience": "HIGH",
+      "recovery": "NORMAL",
+      "equipment": [
+        "BARBELL",
+        "DUMBBELL",
+        "KETTLEBELL",
+        "CABLE",
+        "MACHINE",
+        "BENCH",
+        "RACK",
+        "PULL_UP_BAR",
+        "RESISTANCE_BAND",
+        "MAT",
+        "STEP",
+        "STABILITY_BALL",
+        "MEDICINE_BALL",
+        "SUSPENSION_TRAINER",
+        "BIKE",
+        "TREADMILL",
+        "ROWER"
+      ],
+      "declaredConditions": [],
+      "availability": [
+        {
+          "day": "MONDAY",
+          "minutes": 60
+        },
+        {
+          "day": "THURSDAY",
+          "minutes": 60
+        },
+        {
+          "day": "TUESDAY",
+          "minutes": 60
+        }
+      ],
+      "requiredPatterns": [
+        "SQUAT",
+        "HINGE",
+        "HORIZONTAL_PUSH",
+        "HORIZONTAL_PULL",
+        "VERTICAL_PUSH",
+        "VERTICAL_PULL"
+      ],
+      "preferredIds": [],
+      "latestTolerated": {},
+      "observedPowerVariants": [],
+      "preferredFrequency": 3
+    }
+  },
+  {
+    "profile": "Potência",
+    "context": {
+      "protocolId": "nasm_potencia",
+      "readiness": {
+        "screening": "CLEARED",
+        "goal": "POWER",
+        "observedPreparation": [
+          "FOUNDATIONAL_CONTROL",
+          "STABILITY_UNDER_LOAD",
+          "REPEATED_TOLERANCE",
+          "HEAVY_LOAD_TECHNIQUE",
+          "FAST_FORCE_CONTROL"
+        ],
+        "capacity": "INDEPENDENT",
+        "recentSessions": [
+          {
+            "techniqueMaintained": true,
+            "effortTolerated": true,
+            "recovered": true
+          },
+          {
+            "techniqueMaintained": true,
+            "effortTolerated": true,
+            "recovered": true
+          }
+        ]
+      },
+      "experience": "HIGH",
+      "recovery": "NORMAL",
+      "equipment": [
+        "BARBELL",
+        "DUMBBELL",
+        "KETTLEBELL",
+        "CABLE",
+        "MACHINE",
+        "BENCH",
+        "RACK",
+        "PULL_UP_BAR",
+        "RESISTANCE_BAND",
+        "MAT",
+        "STEP",
+        "STABILITY_BALL",
+        "MEDICINE_BALL",
+        "SUSPENSION_TRAINER",
+        "BIKE",
+        "TREADMILL",
+        "ROWER"
+      ],
+      "declaredConditions": [],
+      "availability": [
+        {
+          "day": "MONDAY",
+          "minutes": 60
+        },
+        {
+          "day": "THURSDAY",
+          "minutes": 60
+        },
+        {
+          "day": "TUESDAY",
+          "minutes": 60
+        }
+      ],
+      "requiredPatterns": [
+        "SQUAT",
+        "HINGE",
+        "HORIZONTAL_PUSH",
+        "HORIZONTAL_PULL",
+        "VERTICAL_PUSH",
+        "VERTICAL_PULL"
+      ],
+      "preferredIds": [],
+      "latestTolerated": {},
+      "observedPowerVariants": [],
+      "preferredFrequency": 3
+    }
+  },
+  {
+    "profile": "Casa",
+    "context": {
+      "protocolId": "nasm_estabilizacao",
+      "readiness": {
+        "screening": "CLEARED",
+        "goal": "GENERAL_FITNESS",
+        "observedPreparation": [
+          "FOUNDATIONAL_CONTROL"
+        ],
+        "capacity": "INDEPENDENT",
+        "recentSessions": []
+      },
+      "experience": "MODERATE",
+      "recovery": "NORMAL",
+      "equipment": [],
+      "declaredConditions": [],
+      "availability": [
+        {
+          "day": "MONDAY",
+          "minutes": 60
+        },
+        {
+          "day": "THURSDAY",
+          "minutes": 60
+        },
+        {
+          "day": "TUESDAY",
+          "minutes": 60
+        }
+      ],
+      "requiredPatterns": [
+        "SQUAT",
+        "HINGE",
+        "HORIZONTAL_PUSH",
+        "HORIZONTAL_PULL",
+        "VERTICAL_PUSH",
+        "VERTICAL_PULL"
+      ],
+      "preferredIds": [],
+      "latestTolerated": {},
+      "observedPowerVariants": [],
+      "preferredFrequency": 3
+    }
+  },
+  {
+    "profile": "Sénior",
+    "context": {
+      "protocolId": "nasm_hipertrofia",
+      "readiness": {
+        "screening": "CLEARED",
+        "goal": "HYPERTROPHY",
+        "observedPreparation": [
+          "FOUNDATIONAL_CONTROL",
+          "STABILITY_UNDER_LOAD",
+          "REPEATED_TOLERANCE",
+          "HEAVY_LOAD_TECHNIQUE",
+          "FAST_FORCE_CONTROL"
+        ],
+        "capacity": "INDEPENDENT",
+        "recentSessions": [
+          {
+            "techniqueMaintained": true,
+            "effortTolerated": true,
+            "recovered": true
+          },
+          {
+            "techniqueMaintained": true,
+            "effortTolerated": true,
+            "recovered": true
+          }
+        ]
+      },
+      "experience": "HIGH",
+      "recovery": "REDUCED",
+      "equipment": [
+        "BARBELL",
+        "DUMBBELL",
+        "KETTLEBELL",
+        "CABLE",
+        "MACHINE",
+        "BENCH",
+        "RACK",
+        "PULL_UP_BAR",
+        "RESISTANCE_BAND",
+        "MAT",
+        "STEP",
+        "STABILITY_BALL",
+        "MEDICINE_BALL",
+        "SUSPENSION_TRAINER",
+        "BIKE",
+        "TREADMILL",
+        "ROWER"
+      ],
+      "declaredConditions": [],
+      "availability": [
+        {
+          "day": "MONDAY",
+          "minutes": 60
+        },
+        {
+          "day": "THURSDAY",
+          "minutes": 60
+        },
+        {
+          "day": "TUESDAY",
+          "minutes": 60
+        }
+      ],
+      "requiredPatterns": [
+        "SQUAT",
+        "HINGE",
+        "HORIZONTAL_PUSH",
+        "HORIZONTAL_PULL",
+        "VERTICAL_PUSH",
+        "VERTICAL_PULL"
+      ],
+      "preferredIds": [],
+      "latestTolerated": {},
+      "observedPowerVariants": [],
+      "preferredFrequency": 3
+    }
+  }
+]

@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class TrainingExercise {
     private Integer order;
+    private Long exerciseId;
     private String name;
     private String muscleGroup;
     private String equipment;

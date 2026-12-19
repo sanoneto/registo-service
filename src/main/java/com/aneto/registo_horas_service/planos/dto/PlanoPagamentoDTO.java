@@ -19,4 +19,9 @@ public class PlanoPagamentoDTO {
     private String emailSocio;
     private String tipoPack; // Adicionado conforme discutimos
     private List<TreinoDTO> registosTreino; // Mapear também os treinos
+    private SaldoAulas saldoAulas;
+
+    public record SaldoAulas(Integer adquiridas, long utilizadas, Long disponiveis, EstadoPack estado) {}
+
+    public enum EstadoPack { ATIVO, ESGOTADO, ILIMITADO, INDETERMINADO }
 }

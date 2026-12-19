@@ -2,6 +2,7 @@
 package com.aneto.registo_horas_service.registoHoras.service.impl;
 
 
+import com.aneto.registo_horas_service.registoHoras.HoursScope;
 import com.aneto.registo_horas_service.registoHoras.dto.request.RegisterRequest;
 import com.aneto.registo_horas_service.registoHoras.dto.response.MonthlySummary;
 import com.aneto.registo_horas_service.registoHoras.dto.response.PageResponse;
@@ -47,9 +48,6 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
 
     private final EntityManager entityManager;
 
-    // 🔑 Injete a Query do YAML
-    @Value("${app.queries.user-required-vs-total-hours}")
-    private String userRequiredVsTotalHoursQuery;
 
     // 🔑 Injete a Query do YAML
     @Value("${app.queries.monthly-summary}")
@@ -101,10 +99,13 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public RegisterResponse atualizarRegistro(UUID publicId, RegisterRequest request, String username) throws Exception {
         RegistosHoras existing = registroHorasRepository.findByPublicId(publicId)
                 .orElseThrow(() -> new RuntimeException("Registro não encontrado."));
 
+        if (!HoursScope.current().permits(existing.getUserName()))
+            throw new org.springframework.security.access.AccessDeniedException("Sem acesso ao registo");
         String dadosAnteriores = objectMapper.writeValueAsString(existing);
 
         // Atualiza campos
@@ -141,16 +142,18 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
 
     @Override
     public double getTotalHorasPorUsuarioProjrct(String username, String project_name) {
-        Optional<Double> total = registroHorasRepository.findSumHorasTrabalhadasByProjectName(project_name);
+        Optional<Double> total = registroHorasRepository.findSumHorasTrabalhadasByProjectName(username, project_name);
         return total.orElse(0.0);
 
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<PerfilResponse> findTotalHoursAndRequiredHoursByUserName(String username) {
-        Query nativeQuery = entityManager.createNativeQuery(userRequiredVsTotalHoursQuery);
-        nativeQuery.setParameter("username", username);
+    public List<PerfilResponse> findProfile(UUID accountId, String digest) {
+        Query nativeQuery = entityManager.createNativeQuery(
+                "SELECT * FROM registos.read_own_profile(:accountId, :digest)");
+        nativeQuery.setParameter("accountId", accountId);
+        nativeQuery.setParameter("digest", digest);
 
         @SuppressWarnings("unchecked")
         List<Object[]> results = nativeQuery.getResultList();
@@ -165,7 +168,7 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
                     );
 
                     return new PerfilResponse(
-                            row[0] != null ? row[0].toString() : username, // username
+                            row[0].toString(), // username
                             row[1] != null ? row[1].toString() : "Sem Projeto", // project_name
                             row[2] != null ? row[2].toString() : null, // email
                             requiredHours,                             // required_hours

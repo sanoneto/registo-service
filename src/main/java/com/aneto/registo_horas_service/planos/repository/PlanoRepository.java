@@ -4,6 +4,8 @@ import com.aneto.registo_horas_service.planos.enums.EstadoPedido;
 import com.aneto.registo_horas_service.planos.enums.EstadoPlano;
 import com.aneto.registo_horas_service.planos.modelos.Plano;
 import jakarta.transaction.Transactional;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,11 +20,73 @@ import java.util.UUID;
 
 @Repository
 public interface PlanoRepository extends JpaRepository<Plano, UUID> {
+    List<Plano> findByNomeAlunoAndContaAssociadaTrueOrderByDataCreateDesc(String nomeAluno);
+    interface AssignedPractitioner {
+        UUID getPublicId();
+        String getUsername();
+        boolean getInitialAssessmentAvailable();
+    }
+
+    @Query(value = """
+            SELECT u.public_id AS "publicId", u.username AS username,
+                   (NOT EXISTS (SELECT 1 FROM registos.training_session_observation o
+                                WHERE o.subject = CAST(u.public_id AS text))
+                    AND NOT EXISTS (SELECT 1 FROM registos.planos prior
+                                    WHERE prior.nome_aluno = CAST(u.public_id AS text)
+                                      AND prior.estado_pedido IN ('PENDENTE','FINALIZADO','FECHADO')
+                                      AND NOT (
+                                        prior.estado_pedido = 'PENDENTE'
+                                        AND prior.especialista IS NOT DISTINCT FROM :specialist
+                                        AND prior.conta_associada IS TRUE
+                                        AND prior.data_fechado IS NULL
+                                        AND prior.semana_ciclo IS NOT DISTINCT FROM 1
+                                        AND NOT EXISTS (SELECT 1 FROM registos.training_workout_session ws
+                                                        WHERE ws.plan_id = prior.id)
+                                        AND EXISTS (SELECT 1 FROM registos.plano_dados doc
+                                                    WHERE doc.link = prior.link
+                                                      AND doc.dados ->> 'validationStatus' = 'VALIDACAO_TECNICA'
+                                                      AND doc.dados ->> 'reviewRequiredForEdits' = 'true'
+                                                      AND doc.dados #>> '{userProfile,prescriptionIntake,initialAssessment,professionalConfirmation}' = 'true')
+                                      )))
+                      AS "initialAssessmentAvailable"
+            FROM auth.tb_users u
+            LEFT JOIN LATERAL (
+                SELECT p.especialista, p.conta_associada, count(*) OVER (PARTITION BY p.data_update) AS simultaneous
+                FROM registos.planos p
+                WHERE p.nome_aluno = CAST(u.public_id AS text)
+                  AND p.estado_plano='ATIVO' AND p.estado_pedido='FINALIZADO'
+                ORDER BY p.data_update DESC, p.id DESC LIMIT 1
+            ) latest ON true
+            WHERE u.enabled AND u.role IN ('USER','ESTAGIARIO')
+              AND ((latest.simultaneous = 1 AND latest.conta_associada AND latest.especialista = :specialist)
+                OR EXISTS (SELECT 1 FROM registos.training_prescription_assignment a
+                  WHERE a.practitioner_id = u.public_id AND CAST(a.specialist_id AS text) = :specialist
+                    AND a.granted_at <= CURRENT_TIMESTAMP AND a.revoked_at IS NULL))
+            ORDER BY u.username
+            """, nativeQuery = true)
+    List<AssignedPractitioner> assignedPractitioners(@Param("specialist") String specialist);
+
+    interface VerifiedSession {
+        UUID getPublicId();
+        String getUsername();
+        String getRole();
+    }
+
+    @Query(value = """
+            SELECT s.account_id AS "publicId", s.account_name AS username, s.account_role AS role
+            FROM registos.lookup_training_session(:digest) s
+            """, nativeQuery = true)
+    List<VerifiedSession> findVerifiedSession(@Param("digest") String digest);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Plano p WHERE p.id = :id")
+    Optional<Plano> findForUpdate(@Param("id") UUID id);
+
 
     @Query("SELECT p FROM Plano p WHERE (:nome IS NULL OR :nome = '' OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', :nome, '%')))")
     Page<Plano> findByNomeCustom(@Param("nome") String nome, Pageable pageable);
 
-    Optional<Plano> findByNomeAlunoContainingAndEstadoPlanoAndEstadoPedido(
+    Optional<Plano> findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(
             String nomeAluno,
             EstadoPlano estadoPlano,
             EstadoPedido estadoPedido
@@ -107,4 +171,37 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
             @Param("estadoPlano") EstadoPlano estadoPlano,
             Pageable pageable
     );
+    String LEGACY_READ = """
+        EXISTS (SELECT r.planId FROM LegacyPlanRead r
+            WHERE r.planId = p.id AND r.originalLink = p.link AND r.revokedAt IS NULL
+              AND cast(r.readerId as string) = :principal
+              AND ((r.readerKind = 'SPECIALIST' AND :specialist = true AND r.originalName = p.especialista)
+                OR (r.readerKind = 'OWNER' AND p.contaAssociada = true AND r.originalName = p.nomeAluno)))
+        """;
+
+    @Query("SELECT count(p)>0 FROM Plano p WHERE p.id=:id AND " + LEGACY_READ)
+    boolean legacyRead(@Param("id") UUID id, @Param("specialist") boolean specialist,
+                       @Param("principal") String principal);
+
+    @Query("""
+            SELECT p FROM Plano p
+            WHERE ((:admin = true AND (p.alunoTempId IS NULL OR p.alunoTempId NOT LIKE 'private:%'))
+                OR (:specialist = true AND p.especialista = :principal)
+                OR (p.contaAssociada = true AND p.nomeAluno = :principal)
+                OR """ + " " + LEGACY_READ + """
+            )
+            AND (CAST(:nome AS string) IS NULL OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', CAST(:nome AS string), '%')))
+            AND (CAST(:estado AS string) IS NULL OR p.estadoPlano = :estado)
+            AND (CAST(:pedido AS string) IS NULL OR p.estadoPedido = :pedido
+              OR (:pedido = com.aneto.registo_horas_service.planos.enums.EstadoPedido.PENDENTE
+              AND p.estadoPedido = com.aneto.registo_horas_service.planos.enums.EstadoPedido.A_PROCESSAR))
+            """)
+    Page<Plano> visiblePage(@Param("admin") boolean admin, @Param("specialist") boolean specialist,
+                            @Param("principal") String principal, @Param("nome") String nome,
+                            @Param("estado") EstadoPlano estado, @Param("pedido") EstadoPedido pedido, Pageable pageable);
+
+    default Page<Plano> findVisiblePlans(boolean admin, boolean specialist, String principal,
+                                        String nome, EstadoPlano estado, Pageable pageable) {
+        return visiblePage(admin, specialist, principal, nome, estado, null, pageable);
+    }
 }

@@ -24,13 +24,34 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
     private static final String USER_ID_HEADER = "X-User-Id";
     private static final String USER_ROLES_HEADER = "X-User-Roles";
 
+    private final TrainingBearerIdentity trainingIdentity;
+
+    public GatewayAuthFilter(TrainingBearerIdentity trainingIdentity) {
+        this.trainingIdentity = trainingIdentity;
+    }
+
+    private boolean requiresVerifiedIdentity(HttpServletRequest request) {
+        String path = org.springframework.web.util.UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+        return isUnder(path, "/api/registos") || isUnder(path, "/api/auditoria")
+                || isUnder(path, "/api/v1/admin/monitoring") || isUnder(path, "/api/admin/expenses")
+                || isUnder(path, "/api/v1/orcamento") || isUnder(path, "/api/v1/training") || isUnder(path, "/api/v1/planos")
+                || isUnder(path, "/api/planos") || isUnder(path, "/api/admin/exercises")
+                || isUnder(path, "/api/registros-treino") || isUnder(path, "/api/planosPagamento")
+                || (isUnder(path, "/api/precos-pt") && !"GET".equals(request.getMethod()));
+    }
+
+    private boolean isUnder(String path, String prefix) {
+        return path.equals(prefix) || path.startsWith(prefix + "/") || path.startsWith(prefix + ";");
+    }
+
     /**
      * Ignora rotas do Actuator e Documentação para não barrar o Health Check do Coolify.
      */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
-        return path.startsWith("/actuator") ||
+        return isUnder(path, "/api/v1/contabilista") || isUnder(path, "/internal/faturas/email") ||
+                path.startsWith("/actuator") ||
                 path.startsWith("/swagger-ui") ||
                 path.startsWith("/v3/api-docs");
     }
@@ -39,6 +60,30 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
+
+        boolean companyRoute = isUnder(org.springframework.web.util.UrlPathHelper.defaultInstance.getPathWithinApplication(request), "/api/v1/empresas");
+        if (companyRoute || requiresVerifiedIdentity(request)) {
+            final org.springframework.security.core.Authentication authentication;
+            try {
+                String bearer = request.getHeader("Authorization");
+                authentication = companyRoute ? trainingIdentity.authenticateCompanyMember(bearer) : trainingIdentity.authenticate(bearer);
+            } catch (org.springframework.dao.DataAccessException unavailable) {
+                io.micrometer.core.instrument.Metrics.counter("training.session.validation", "outcome", "unavailable").increment();
+                SecurityContextHolder.clearContext();
+                response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                return;
+            }
+            if (authentication == null) {
+                io.micrometer.core.instrument.Metrics.counter("training.session.validation", "outcome", "denied").increment();
+                SecurityContextHolder.clearContext();
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                return;
+            }
+            io.micrometer.core.instrument.Metrics.counter("training.session.validation", "outcome", "accepted").increment();
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+            filterChain.doFilter(request, response);
+            return;
+        }
 
         String userId = request.getHeader(USER_ID_HEADER);
         String rolesString = request.getHeader(USER_ROLES_HEADER);

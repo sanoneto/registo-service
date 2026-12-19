@@ -1,5 +1,6 @@
 package com.aneto.registo_horas_service.planos.service.Impl;
 
+import com.aneto.registo_horas_service.planos.mapper.ExerciseVideoMapper;
 import com.aneto.registo_horas_service.planos.dto.*;
 import com.aneto.registo_horas_service.planos.dto.request.PlanoRequestDTO;
 import com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest;
@@ -13,6 +14,7 @@ import com.aneto.registo_horas_service.planos.mapper.ExerciseHistoryMapper;
 import com.aneto.registo_horas_service.planos.modelos.Training;
 import com.aneto.registo_horas_service.planos.repository.ExerciseHistoryRepository;
 import com.aneto.registo_horas_service.planos.service.PlanoService;
+import com.aneto.registo_horas_service.planos.service.ClinicalEligibilityService;
 import com.aneto.registo_horas_service.planos.service.TrainingPlanService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -24,8 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -34,8 +34,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class TrainingPlanServiceImpl implements TrainingPlanService {
 
-    private static final int DIAS_LIMITE_PARA_REINICIAR_CICLO = 14;
-    private static final int SEMANAS_POR_CICLO = 4; // a última semana do ciclo é de deload
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
 
     private static final String SEM_ESPECIALISTA = "Sem Especialista";
@@ -47,11 +45,23 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     private final ExerciseHistoryMapper exerciseHistoryMapper;
     private final ExerciseHistoryRepository exerciseHistoryRepository;
     private final Training training;
+    private final com.aneto.registo_horas_service.planos.service.ProfileValidationService profileValidation;
+    private final com.aneto.registo_horas_service.planos.service.ClinicalEligibilityService clinicalEligibility;
+    private final com.aneto.registo_horas_service.planos.modelos.TrainingValidator trainingValidator;
+    private final com.aneto.registo_horas_service.planos.service.ExerciseVideoService exerciseCatalog;
 
     // Leitura: S3 primeiro, BD como fallback. Escrita: BD + S3 (ver PlanoStorage)
     private final PlanoStorage planoStorage;
     private final PlanoRegistoHelper planoRegistoHelper;
     private final TrainingGenerationAsyncService trainingGenerationAsyncService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private Optional<com.aneto.registo_horas_service.planos.service.PrescriptionGeneration> prescriptionGeneration = Optional.empty();
+
+    @Value("${training.prescription.v1-only:false}")
+    private boolean v1Only;
+    @Value("${training.prescription.commercial:false}")
+    private boolean commercial;
 
     // Só serve para formar o prefixo do "link" do plano. Com valor por omissão,
     // a configuração do S3 pode ser removida sem partir o arranque.
@@ -72,12 +82,21 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         String key = buscarChaveDoPlano(planId, username, request);
 
         // 1. Modo consulta (pedido sem dados suficientes): leitura direta, S3 com fallback para a BD
-        if (isPerfilIncompleto(request)) {
+        if (request == null) {
             Optional<TrainingPlanResponse> loaded = loadFromS3(key);
             if (loaded.isEmpty()) {
                 log.warn("[getOrGeneratePlan] Plano não encontrado (S3 nem BD) para a chave '{}'.", key);
             }
             return loaded.orElse(null);
+        }
+
+        if ((commercial || v1Only || request != null && request.getPrescriptionIntake() != null) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE");
+        validatePhase(request, username);
+        clinicalEligibility.requireAutomaticEligibility(request, prescriptionGeneration.isPresent());
+
+        if (prescriptionGeneration.isPresent()) {
+            return prescriptionGeneration.get().generate(request, username, key, planId, currentActor(), false);
         }
 
         // 2. Geração síncrona com IA
@@ -95,25 +114,28 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     }
 
     @Override
-    public boolean isPedidoDeGeracaoCompleto(UserProfileRequest request) {
-        return !isPerfilIncompleto(request);
-    }
-
-    @Override
-    public PlanoResponseDTO iniciarGeracaoAssincrona(UserProfileRequest request, String username, String planId) {
-        if (isPerfilIncompleto(request)) {
-            throw new IllegalStateException("Pedido vazio. Utilize a leitura direta do plano.");
-        }
+    public PlanoResponseDTO iniciarGeracaoAssincrona(UserProfileRequest request, String username, String planId, String specialist) {
+        if ((commercial || v1Only || request != null && request.getPrescriptionIntake() != null) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE");
+        validatePhase(request, username);
+        clinicalEligibility.requireAutomaticEligibility(request, prescriptionGeneration.isPresent());
 
         String key = buscarChaveDoPlano(planId, username, request);
+        if (prescriptionGeneration.isPresent()) {
+            var actor = currentActor();
+            var reservation = prescriptionGeneration.get().reserve(request, username, key, planId, actor);
+            trainingGenerationAsyncService.gerarPrescricao(request, username, reservation.getId(),
+                    reservation.getLink(), actor);
+            return reservation;
+        }
         ContextoGeracao ctx = prepararContextoGeracao(request, username);
 
         PlanoResponseDTO planoRegistado = planoRegistoHelper.upsert(username, request, key, planId,
-                ctx.semanaCiclo(), ctx.deload(), EstadoPedido.A_PROCESSAR, null);
+                ctx.semanaCiclo(), ctx.deload(), EstadoPedido.A_PROCESSAR, null, specialist);
 
         trainingGenerationAsyncService.gerarEGuardarPlano(
                 request, username, planoRegistado.getId(), key,
-                ctx.semanaCiclo(), ctx.deload(), ctx.exerciciosParaEvitar());
+                ctx.semanaCiclo(), ctx.deload(), ctx.exerciciosParaEvitar(), specialist);
 
         return planoRegistado;
     }
@@ -130,8 +152,31 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
 
         // O plano pode ser carregado se estiver FINALIZADO ou PENDENTE.
         // loadFromS3 já sincroniza os blocos com a estrutura legada.
-        if (planoDisponivelParaLeitura(plano.getEstadoPedido()) && isLinkValido(plano.getLink())) {
-            loadFromS3(plano.getLink()).ifPresent(builder::plano);
+        if ((planoDisponivelParaLeitura(plano.getEstadoPedido()) || EstadoPedido.FECHADO.name().equals(plano.getEstadoPedido())) && isLinkValido(plano.getLink())) {
+            loadFromS3(plano.getLink()).ifPresent(data -> {
+                // Enrich the response only. Never regenerate or save a historical prescription.
+                if (data.getDeterministicPrescription() == null && data.getPlan() != null) {
+                    var catalogue = exerciseCatalog.getExerciseCatalog();
+                    for (var day : data.getPlan()) {
+                        if (day == null || day.getExercises() == null) continue;
+                        for (var ex : day.getExercises()) {
+                            if (ex == null || ex.getExerciseId() != null || ex.getName() == null
+                                    || ex.getVideoUrl() == null) continue;
+                            String ref = ExerciseVideoMapper.key(ex.getVideoUrl());
+                            if(ref.isEmpty()) continue;
+                            var matches = catalogue.stream()
+                                    .filter(c -> ex.getName().trim().equalsIgnoreCase(c.name()))
+                                    .filter(c -> ref.equals(ExerciseVideoMapper.key(c.videoUrl())))
+                                    .toList();
+                            if (matches.size() == 1 && matches.get(0).videoState() ==
+                                    com.aneto.registo_horas_service.planos.modelos.ExerciseVideoReview.State.CONTENT_VERIFIED) {
+                                ex.setExerciseId(matches.get(0).id());
+                            }
+                        }
+                    }
+                }
+                builder.plano(data);
+            });
         }
 
         return builder.build();
@@ -142,11 +187,11 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
                 ? planoService.findAtivoAndConcluidoByAlunoTempId(request.getAlunoTempId())
                 : planoService.findAtivoAndConcluidoByUsername(username);
 
-        int semanaCiclo = calcularProximaSemanaCiclo(planoAnterior);
+        int semanaCiclo = planoAnterior.map(plan -> Math.max(1, plan.getSemanaCiclo())).orElse(1);
         return new ContextoGeracao(
                 carregarExerciciosParaEvitar(planoAnterior),
                 semanaCiclo,
-                semanaCiclo % SEMANAS_POR_CICLO == 0);
+                false);
     }
 
     private boolean planoDisponivelParaLeitura(String estadoPedido) {
@@ -197,36 +242,135 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     // =========================================================================
 
     @Override
+    @Transactional
     public void updatePlan(TrainingPlanResponse newPlan, String username, String planId) {
-        UserProfileRequest perfil = newPlan.getUserProfile();
-        if (perfil == null) {
-            throw new IllegalArgumentException("O plano a atualizar não contém o perfil do utilizador.");
+        saveValidatedEdit(newPlan, planId, null);
+    }
+
+    @Override
+    public PlanoResponseDTO createReviewedPlan(TrainingPlanResponse plan, String reviewer) {
+        UserProfileRequest profile = plan.getUserProfile();
+        profileValidation.validate(profile);
+        String student = profile.getStudentUsername();
+        if (isBlank(student) && isBlank(profile.getStudentName())) {
+            throw new IllegalArgumentException("Identifique o praticante.");
+        }
+        profile.setAlunoTempId(isBlank(student) ? UUID.randomUUID().toString() : null);
+        String username = isBlank(student) ? reviewer : student;
+        if (plan.getDietPlan() != null) throw new IllegalArgumentException("Utilize o editor nutricional.");
+        validateEditedPrescription(plan, profile, true, false, true);
+        plan.setPrimaryDiagnosis(null);
+        recordReview(plan, profile, reviewer);
+        String key = gerarCaminhoPadrao(username);
+        planoStorage.save(key, plan);
+        return planoRegistoHelper.upsert(username, profile, key, null, 1, false,
+                EstadoPedido.PENDENTE, null, reviewer);
+    }
+
+    @Override
+    @Transactional
+    public void publishReviewedPlan(TrainingPlanResponse plan, String reviewer, String planId) {
+        saveValidatedEdit(plan, planId, reviewer);
+    }
+
+    private void saveValidatedEdit(TrainingPlanResponse plan, String planId, String reviewer) {
+        if (planId == null || planId.isBlank()) throw new IllegalArgumentException("Indique o identificador do plano.");
+        UUID id = UUID.fromString(planId);
+        PlanoResponseDTO existing = planoService.lockPlanForUpdate(id);
+        if (reviewer != null && !reviewer.equals(existing.getEspecialista())) {
+            throw new org.springframework.security.access.AccessDeniedException("O especialista responsável mudou.");
+        }
+        TrainingPlanResponse stored = planoStorage.load(existing.getLink())
+                .orElseThrow(() -> new EntityNotFoundException("Conteúdo do plano não encontrado."));
+        UserProfileRequest profile = stored.getUserProfile();
+        if (profile == null) throw new IllegalArgumentException("O plano não contém um perfil recuperável.");
+        if (reviewer == null) clinicalEligibility.requireAutomaticEligibility(profile);
+
+        boolean clinical = stored.getClinicalPlan() != null && !stored.getClinicalPlan().isEmpty();
+        if (reviewer == null && clinicalEligibility.requiresReviewForExecution(stored)) {
+            throw new com.aneto.registo_horas_service.planos.exception.ClinicalReviewRequiredException(
+                    "A alteração de um plano clínico requer nova revisão profissional.");
         }
 
-        String key = buscarChaveDoPlano(planId, username, null);
-        configurarNovoPlano(newPlan, perfil);
+        if (stored.getDeterministicPrescription() != null) {
+            if (reviewer == null || !java.util.Objects.equals(stored.getPlan(), plan.getPlan())) {
+                throw new IllegalArgumentException("Nesta versão DEV, a revisão da prescrição exige manter a dose original.");
+            }
+            plan = stored;
+            recordReview(plan, profile, reviewer);
+            planoStorage.save(existing.getLink(), plan);
+            planoService.markReviewedRevisionPending(id);
+            return;
+        }
 
-        Optional<PlanoResponseDTO> existente = buscarPlanoPorId(planId);
-        int semanaCiclo = existente.map(PlanoResponseDTO::getSemanaCiclo).orElse(1);
-        boolean deload = existente.map(PlanoResponseDTO::isDeload).orElse(false);
+        plan.setDietPlan(stored.getDietPlan());
+        validateEditedPrescription(plan, profile, clinical, existing.isDeload(), reviewer != null);
+        plan.setPrimaryDiagnosis(stored.getPrimaryDiagnosis());
+        if (reviewer == null) plan.setSafetyDirectives(stored.getSafetyDirectives());
+        recordReview(plan, profile, reviewer);
+        planoStorage.save(existing.getLink(), plan);
+        if (reviewer != null) planoService.markReviewedRevisionPending(id);
+    }
 
-        salvarDadosDoPlano(username, perfil, key, newPlan, planId, true, semanaCiclo, deload);
+    private void validateEditedPrescription(TrainingPlanResponse plan, UserProfileRequest profile, boolean clinical,
+                                            boolean deload, boolean professionallyReviewed) {
+        // The editable classic list is authoritative, including for previously mirrored clinical plans.
+        trainingValidator.validateForPublication(plan.getPlan(), profile,
+                deload, professionallyReviewed,
+                exerciseCatalog.getExerciseDictionary());
+        if (clinical) {
+            plan.setClinicalPlan(plan.getPlan().stream()
+                    .map(day -> new ClinicalDay(day.getDay(), day.getExercises())).toList());
+        } else {
+            plan.setClinicalPlan(List.of());
+        }
+
+    }
+
+    private void recordReview(TrainingPlanResponse plan, UserProfileRequest profile, String reviewer) {
+        plan.setPrimaryObjective(profile.getObjective());
+        plan.setClinicalReview(reviewer == null ? null : new TrainingPlanResponse.ClinicalReview(
+                reviewer, java.time.Instant.now(),
+                com.aneto.registo_horas_service.planos.service.ClinicalEligibilityService.POLICY_VERSION));
+        plan.setValidationStatus(reviewer == null ? "VALIDACAO_TECNICA" : "REVISTO_POR_PROFISSIONAL");
+        plan.setReviewRequiredForEdits(reviewer != null);
+        configurarNovoPlano(plan, profile);
+
     }
 
     @Override
     @Transactional
     public void associarPlanoAConta(String planId, String novoUsername) {
-        PlanoResponseDTO plano = buscarPlanoPorId(planId)
-                .orElseThrow(() -> new EntityNotFoundException("Plano não encontrado: " + planId));
+        if (isBlank(novoUsername)) throw new IllegalArgumentException("Indique a conta do praticante.");
+        PlanoResponseDTO plano = planoService.lockPlanForUpdate(UUID.fromString(planId));
+        if (plano.isContaAssociada()) throw new org.springframework.security.access.AccessDeniedException("Plano já associado.");
+        boolean privateDraft = com.aneto.registo_horas_service.planos.service.TrainingExecutionAuthorization.privateDraft(plano);
+        if (privateDraft) {
+            var stored = planoStorage.load(plano.getLink()).orElseThrow(EntityNotFoundException::new);
+            prescriptionGeneration.orElseThrow().validateAssociation(plano, stored, novoUsername, currentActor());
+            planoStorage.save(plano.getLink(), stored);
+        }
+        boolean reviewInvalidated = privateDraft || planoStorage.load(plano.getLink()).map(content -> {
+            if (content.getUserProfile() == null) return false;
+            boolean hadReview = content.getClinicalReview() != null;
+            content.getUserProfile().setStudentUsername(novoUsername);
+            if (hadReview) {
+                content.setClinicalReview(null);
+                content.setValidationStatus("LEGADO_SEM_REVISAO_REGISTADA");
+                content.setReviewRequiredForEdits(true);
+            }
+            planoStorage.save(plano.getLink(), content);
+            return hadReview;
+        }).orElse(false);
 
         PlanoRequestDTO dto = PlanoRequestDTO.builder()
                 .nomeAluno(novoUsername)
                 .objetivo(plano.getObjetivo())
                 .especialista(plano.getEspecialista())
                 .estadoPlano(EstadoPlano.valueOf(plano.getEstadoPlano()))
-                .estadoPedido(EstadoPedido.fromDescricao(plano.getEstadoPedido()))
+                .estadoPedido(reviewInvalidated ? EstadoPedido.PENDENTE : EstadoPedido.fromDescricao(plano.getEstadoPedido()))
                 .link(plano.getLink())
-                .recommended(plano.getRecommended())
+                .recommended(privateDraft ? novoUsername : plano.getRecommended())
                 .semanaCiclo(plano.getSemanaCiclo())
                 .deload(plano.isDeload())
                 .contaAssociada(true)
@@ -242,7 +386,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
 
     @Override
     @Transactional
-    public void saveProgressLogs(List<TrainingExercise> logs, String username, String planId) {
+    public void saveProgressLogs(List<ExerciseProgressLog> logs, String username, String planId) {
         if (logs == null || logs.isEmpty()) return;
 
         LocalDateTime agora = LocalDateTime.now();
@@ -250,9 +394,9 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
                 .map(item -> ExerciseHistoryEntity.builder()
                         .username(username)
                         .planId(planId)
-                        .exerciseName(item.getName())
+                        .exerciseName(item.getExerciseName())
                         .muscleGroup(item.getMuscleGroup())
-                        .cargaSugerida(item.getCargaSugerida())
+                        .cargaSugerida(isBlank(item.getWeight()) ? item.getCargaAtual() : item.getWeight())
                         .registeredAt(agora)
                         .clientDate(item.getDate())
                         .build())
@@ -277,37 +421,23 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     @Override
     public Optional<TrainingPlanResponse> loadFromS3(String key) {
         Optional<TrainingPlanResponse> response = planoStorage.load(key);
-        response.ifPresent(this::sincronizarBlocosComPlanoClassico);
+        response.ifPresent(plan -> {
+            sincronizarBlocosComPlanoClassico(plan);
+            boolean needsReview = clinicalEligibility.requiresReviewForExecution(plan);
+            plan.setReviewRequiredForEdits(needsReview);
+            if (plan.getClinicalReview() != null && ClinicalEligibilityService.POLICY_VERSION
+                    .equals(plan.getClinicalReview().policyVersion())) {
+                plan.setValidationStatus("REVISTO_POR_PROFISSIONAL");
+            } else if (needsReview) {
+                plan.setValidationStatus("LEGADO_SEM_REVISAO_REGISTADA");
+            }
+        });
         return response;
     }
 
     @Override
     public void saveToS3(String key, TrainingPlanResponse plan) {
         planoStorage.save(key, plan);
-    }
-
-    // =========================================================================
-    // Ciclo de treino
-    // =========================================================================
-
-    private int calcularProximaSemanaCiclo(Optional<PlanoResponseDTO> planoAnterior) {
-        return planoAnterior.map(this::proximaSemana).orElse(1);
-    }
-
-    private int proximaSemana(PlanoResponseDTO anterior) {
-        String dataReferenciaStr = isLinkValido(anterior.getDataUpdate())
-                ? anterior.getDataUpdate()
-                : anterior.getDataCreate();
-
-        if (dataReferenciaStr == null || dataReferenciaStr.isBlank()) return 1;
-
-        try {
-            long dias = ChronoUnit.DAYS.between(LocalDate.parse(dataReferenciaStr), LocalDate.now());
-            return dias > DIAS_LIMITE_PARA_REINICIAR_CICLO ? 1 : anterior.getSemanaCiclo() + 1;
-        } catch (DateTimeParseException e) {
-            log.warn("[proximaSemana] Data de referência inválida '{}'. O ciclo será reiniciado.", dataReferenciaStr);
-            return 1;
-        }
     }
 
     // =========================================================================
@@ -414,16 +544,28 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     private String gerarCaminhoPadrao(String username) {
         String pasta = s3Folder.endsWith("/") ? s3Folder : s3Folder + "/";
         String timestamp = LocalDateTime.now().format(TIMESTAMP_FORMAT);
-        return String.format("%s%s/plan/%s_%s.json", pasta, username, username, timestamp);
+        return String.format("%s%s/plan/%s_%s_%s.json", pasta, username, username, timestamp, UUID.randomUUID());
     }
 
-    /** Perfil insuficiente para gerar um plano => o pedido é só de consulta. */
-    private boolean isPerfilIncompleto(UserProfileRequest request) {
-        return request == null
-                || isBlank(request.getObjective())
-                || request.getWeightKg() == null
-                || request.getHeightCm() == null
-                || request.getAge() == null;
+    private void validatePhase(UserProfileRequest request, String owner) {
+        boolean automatic = request.isAutomaticPhase() || (prescriptionGeneration.isPresent()
+                && request.getPrescriptionIntake() != null && (request.getProtocol() == null || request.getProtocol().isBlank()));
+        String expected = request.getProtocol();
+        profileValidation.validate(request, prescriptionGeneration.isPresent());
+        if (!automatic) return;
+        var engine = prescriptionGeneration.orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE"));
+        var recommendation = engine.recommend(request, owner, currentActor());
+        if (recommendation.recommended() == null) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "REVIEW_REQUIRED");
+        if (expected != null && !expected.isBlank() && !expected.equals(recommendation.recommended()))
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT, "PHASE_RECOMMENDATION_CHANGED");
+        request.setProtocol(recommendation.recommended());
+    }
+
+    private org.springframework.security.core.Authentication currentActor() {
+        return org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
     }
 
     private void configurarNovoPlano(TrainingPlanResponse plan, UserProfileRequest request) {

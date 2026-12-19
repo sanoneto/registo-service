@@ -24,10 +24,26 @@ public class TrainingGenerationAsyncService {
     private final PlanoRegistoHelper planoRegistoHelper;
     // Leitura: S3 primeiro, BD como fallback. Escrita: BD + S3 (ver PlanoStorage)
     private final PlanoStorage planoStorage;
+    private final java.util.Optional<com.aneto.registo_horas_service.planos.service.PrescriptionGeneration> prescriptionGeneration;
+
+    @Async("trainingTaskExecutor")
+    public void gerarPrescricao(UserProfileRequest request, String owner, String planId, String key,
+                               org.springframework.security.core.Authentication actor) {
+        var generation = prescriptionGeneration.orElseThrow();
+        try {
+            generation.generate(request, owner, key, planId, actor, true);
+        } catch (RuntimeException error) {
+            var reason = error instanceof org.springframework.web.server.ResponseStatusException refusal
+                    && refusal.getStatusCode().value() == 422 ? refusal.getReason() : "Falha na geração da prescrição.";
+            String code = reason != null && reason.matches("[A-Z_0-9,: ]{1,180}") ? reason : error.getClass().getSimpleName();
+            log.warn("Prescrição recusada ({})", code);
+            generation.fail(request, owner, key, planId, actor, reason);
+        }
+    }
 
     @Async("trainingTaskExecutor")
     public void gerarEGuardarPlano(UserProfileRequest request, String username, String planId, String key,
-                                   int weekNumber, boolean isDeloadWeek, List<String> exerciciosParaEvitar) {
+                                   int weekNumber, boolean isDeloadWeek, List<String> exerciciosParaEvitar, String specialist) {
         try {
             log.info("[gerarEGuardarPlano] INÍCIO (background) | username='{}' | planId='{}' | semana={}",
                     username, planId, weekNumber);
@@ -45,7 +61,7 @@ public class TrainingGenerationAsyncService {
 
             // 3. Atualiza estado na BD (só depois de o JSON estar gravado)
             planoRegistoHelper.upsert(username, request, key, planId, weekNumber, isDeloadWeek,
-                    EstadoPedido.PENDENTE, null);
+                    EstadoPedido.PENDENTE, null, specialist);
 
             log.info("[gerarEGuardarPlano] CONCLUÍDO com sucesso | username='{}' | planId='{}'", username, planId);
 
@@ -54,7 +70,7 @@ public class TrainingGenerationAsyncService {
                     username, planId, e);
             try {
                 planoRegistoHelper.upsert(username, request, key, planId, weekNumber, isDeloadWeek,
-                        EstadoPedido.ERRO, resumirErro(e));
+                        EstadoPedido.ERRO, resumirErro(e), specialist);
             } catch (Exception erroAoRegistar) {
                 log.error("[gerarEGuardarPlano] Falha ADICIONAL ao tentar registar o estado de erro | username='{}' | planId='{}'",
                         username, planId, erroAoRegistar);

@@ -14,7 +14,6 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -23,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -36,6 +34,28 @@ public class PlanoServiceImpl implements PlanoService {
     private final PlanoMapper mapper;
     private final PlanoNotificacaoService planoNotificacaoService;
     private final EntityManager entityManager;
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public PlanoResponseDTO lockPlanForUpdate(UUID id) {
+        return toEnrichedResponse(lockedPlan(id));
+    }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void markReviewedRevisionPending(UUID id) {
+        lockedPlan(id).setEstadoPedido(EstadoPedido.PENDENTE);
+    }
+
+    private Plano lockedPlan(UUID id) {
+        return repository.findForUpdate(id)
+                .orElseThrow(() -> new NoSuchElementException("Plano não encontrado."));
+    }
+
+    @Override
+    public boolean legacyRead(UUID id, boolean specialist, String principal) {
+        return repository.legacyRead(id, specialist, principal);
+    }
 
     private PlanoResponseDTO toEnrichedResponse(Plano plano) {
         PlanoResponseDTO dto = mapper.toResponse(plano);
@@ -105,73 +125,44 @@ public class PlanoServiceImpl implements PlanoService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<PlanoResponseDTO> listAllOrName(String nomeAluno, String estadoPlanoStr, Pageable pageable, List<String> roles, String usernameLogado) {
-        Page<Plano> entidadePage;
-
-        String nomeFiltro = (nomeAluno != null && !nomeAluno.trim().isEmpty()) ? nomeAluno.trim() : null;
-        boolean temNome = nomeFiltro != null;
-
+    public Page<PlanoResponseDTO> listAllOrName(String nomeAluno, String estadoPlanoStr, Pageable pageable,
+                                              boolean admin, boolean specialist, String principal) {
+        String nomeFiltro = nomeAluno == null || nomeAluno.isBlank() ? null : nomeAluno.trim();
         EstadoPlano estadoPlano = null;
         if (estadoPlanoStr != null && !estadoPlanoStr.isBlank()) {
             try {
-                estadoPlano = EstadoPlano.valueOf(estadoPlanoStr.toUpperCase());
-            } catch (IllegalArgumentException e) {
-                log.warn("[listAllOrName] estadoPlano inválido ('{}') — ignorado.", estadoPlanoStr);
+                estadoPlano = EstadoPlano.valueOf(estadoPlanoStr.toUpperCase(java.util.Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                // Older clients may send a filter value unknown to this backend.
             }
         }
-        boolean temEstado = estadoPlano != null;
+        EstadoPedido pedido = switch (estadoPlanoStr == null ? "" : estadoPlanoStr.toUpperCase(java.util.Locale.ROOT)) {
+            case "FECHADO" -> EstadoPedido.FECHADO;
+            case "PENDENTE" -> EstadoPedido.PENDENTE;
+            case "FINALIZADO" -> EstadoPedido.FINALIZADO;
+            default -> null;
+        };
+        return repository.visiblePage(admin, specialist, principal, nomeFiltro, estadoPlano, pedido, pageable).map(this::toEnrichedResponse);
+    }
 
-        if (roles.contains("ROLE_ADMIN")) {
-            if (temNome && temEstado) {
-                entidadePage = repository.findByNomeAlunoContainingIgnoreCaseAndEstadoPlano(nomeFiltro, estadoPlano, pageable);
-            } else if (temNome) {
-                entidadePage = repository.findByNomeAlunoContainingIgnoreCase(nomeFiltro, pageable);
-            } else if (temEstado) {
-                entidadePage = repository.findByEstadoPlano(estadoPlano, pageable);
-            } else {
-                assert pageable != null;
-                entidadePage = repository.findAll(pageable);
-            }
-        } else if (roles.contains("ROLE_ESPECIALISTA")) {
-            entidadePage = temEstado
-                    ? repository.findForEspecialista(usernameLogado, estadoPlano, nomeFiltro, pageable)
-                    : repository.findForEspecialista(usernameLogado, nomeFiltro, pageable);
-        } else {
-            String logadoTrimmed = (usernameLogado != null && !usernameLogado.isBlank()) ? usernameLogado.trim() : null;
-            boolean logadoEhUuid = logadoTrimmed != null && logadoTrimmed.matches(UUID_REGEX);
+    @Override
+    @Transactional(readOnly = true)
+    public boolean initialAssessmentAvailable(String owner, String specialist) {
+        return repository.assignedPractitioners(specialist).stream().anyMatch(p ->
+                p.getPublicId().toString().equals(owner) && p.getInitialAssessmentAvailable());
+    }
 
-            String alunoTempIdFiltro = logadoEhUuid ? logadoTrimmed : null;
-            String nomeAlunoFiltro = null;
-
-            if (temNome && !nomeFiltro.matches(UUID_REGEX)) {
-                nomeAlunoFiltro = nomeFiltro;
-            } else if (!logadoEhUuid && logadoTrimmed != null) {
-                nomeAlunoFiltro = logadoTrimmed;
-                if (alunoTempIdFiltro == null) {
-                    alunoTempIdFiltro = resolveUserPublicIdByUsername(nomeAlunoFiltro).orElse(null);
-                }
-            }
-
-            if (logadoEhUuid && nomeAlunoFiltro == null) {
-                nomeAlunoFiltro = resolveUsernameByPublicId(alunoTempIdFiltro).orElse(null);
-            }
-
-            entidadePage = repository.findForAluno(nomeAlunoFiltro, alunoTempIdFiltro, estadoPlano, pageable);
-        }
-
-        List<PlanoResponseDTO> dtoList = entidadePage.getContent()
-                .stream()
-                .map(this::toEnrichedResponse)
-                .collect(Collectors.toCollection(ArrayList::new));
-
-        assert pageable != null;
-        return new PageImpl<>(dtoList, pageable, entidadePage.getTotalElements());
+    @Override
+    @Transactional(readOnly = true)
+    public boolean canPrescribeFor(String owner, String specialist) {
+        return repository.assignedPractitioners(specialist).stream()
+                .anyMatch(p -> p.getPublicId().toString().equals(owner));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<PlanoResponseDTO> findAtivoAndConcluidoByUsername(String username) {
-        return repository.findByNomeAlunoContainingAndEstadoPlanoAndEstadoPedido(
+        return repository.findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(
                 username,
                 EstadoPlano.ATIVO,
                 EstadoPedido.FINALIZADO
@@ -186,7 +177,7 @@ public class PlanoServiceImpl implements PlanoService {
         }
         try {
             List<?> rows = entityManager.createNativeQuery(
-                            "SELECT CAST(public_id AS varchar) FROM auth.tb_users WHERE username = :username LIMIT 1"
+                            "SELECT CAST(public_id AS varchar) FROM auth.tb_users WHERE username = :username AND enabled = true LIMIT 1"
                     )
                     .setParameter("username", username.trim())
                     .getResultList();
@@ -201,13 +192,14 @@ public class PlanoServiceImpl implements PlanoService {
         }
     }
 
-    private Optional<String> resolveUsernameByPublicId(String publicId) {
+    @Override
+    public Optional<String> resolveUsernameByPublicId(String publicId) {
         if (publicId == null || publicId.isBlank()) {
             return Optional.empty();
         }
         try {
             List<?> rows = entityManager.createNativeQuery(
-                            "SELECT username FROM auth.tb_users WHERE CAST(public_id AS varchar) = :publicId LIMIT 1"
+                            "SELECT username FROM auth.tb_users WHERE CAST(public_id AS varchar) = :publicId AND enabled = true LIMIT 1"
                     )
                     .setParameter("publicId", publicId.trim())
                     .getResultList();
