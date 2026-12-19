@@ -40,6 +40,7 @@ jobs:
           -- Minimal Auth-owned schema required by V12 and V13 in the disposable CI database.
           CREATE SCHEMA auth;
           CREATE SCHEMA security;
+          CREATE SCHEMA billing;
           CREATE TABLE auth.tb_users (
               id bigserial PRIMARY KEY, public_id uuid, numero_socio varchar(255),
               enabled boolean, username varchar(255), role varchar(255),
