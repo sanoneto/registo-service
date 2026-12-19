@@ -10,6 +10,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 
 @Entity
+@org.hibernate.annotations.Immutable
 @Table(name = "exercise_catalog_change", schema = "registos")
 @Getter
 @NoArgsConstructor
