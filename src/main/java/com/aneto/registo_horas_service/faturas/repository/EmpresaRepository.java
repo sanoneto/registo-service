@@ -18,4 +18,11 @@ public interface EmpresaRepository extends Repository<Empresa, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Empresa e where e.id = :empresaId")
     Optional<Empresa> bloquearPorId(@Param("empresaId") UUID empresaId);
+
+    @Query(value = """
+            SELECT NOT empresa.subscricao_exigida OR EXISTS
+                (SELECT 1 FROM registos.dashboard_billing_entitlements ativo WHERE ativo.empresa_id = empresa.id)
+            FROM registos.faturas_empresa empresa WHERE empresa.id = :empresaId
+            """, nativeQuery = true)
+    boolean temAcessoFiscal(@Param("empresaId") UUID empresaId);
 }

@@ -7,5 +7,8 @@ import java.util.Set;
 import java.util.UUID;
 
 public record EmpresaResponse(UUID id, String denominacao, String nif, PapelEmpresa papel,
-                              Set<PermissaoEmpresa> permissoes) {
+                              Set<PermissaoEmpresa> permissoes, boolean subscricaoNecessaria) {
+    public EmpresaResponse(UUID id, String denominacao, String nif, PapelEmpresa papel, Set<PermissaoEmpresa> permissoes) {
+        this(id, denominacao, nif, papel, permissoes, false);
+    }
 }

@@ -4,9 +4,11 @@ import com.aneto.registo_horas_service.faturas.dto.CriarEmpresaRequest;
 import com.aneto.registo_horas_service.faturas.dto.EmpresaResponse;
 import com.aneto.registo_horas_service.faturas.exception.FaturaPedidoException;
 import com.aneto.registo_horas_service.faturas.modelos.AuditoriaMembro;
+import com.aneto.registo_horas_service.faturas.modelos.AuditoriaAprovisionamento;
 import com.aneto.registo_horas_service.faturas.modelos.Empresa;
 import com.aneto.registo_horas_service.faturas.modelos.MembroEmpresa;
 import com.aneto.registo_horas_service.faturas.repository.AuditoriaMembroRepository;
+import com.aneto.registo_horas_service.faturas.repository.AuditoriaAprovisionamentoRepository;
 import com.aneto.registo_horas_service.faturas.repository.EmpresaRepository;
 import com.aneto.registo_horas_service.faturas.repository.MembroEmpresaRepository;
 import org.hibernate.exception.ConstraintViolationException;
@@ -29,14 +31,17 @@ public class AprovisionamentoEmpresaService {
     private final EmpresaRepository empresas;
     private final MembroEmpresaRepository membros;
     private final AuditoriaMembroRepository auditoria;
+    private final AuditoriaAprovisionamentoRepository autorizacoes;
     private final Set<UUID> contasAutorizadas;
 
     public AprovisionamentoEmpresaService(EmpresaRepository empresas, MembroEmpresaRepository membros,
                                          AuditoriaMembroRepository auditoria,
+                                         AuditoriaAprovisionamentoRepository autorizacoes,
                                          @Value("${faturas.provisionamento.contas:}") String contas) {
         this.empresas = empresas;
         this.membros = membros;
         this.auditoria = auditoria;
+        this.autorizacoes = autorizacoes;
         this.contasAutorizadas = Arrays.stream(contas.split(","))
                 .map(String::strip)
                 .filter(conta -> !conta.isEmpty())
@@ -45,11 +50,39 @@ public class AprovisionamentoEmpresaService {
     }
 
     public boolean permitido(UUID ator) {
-        return ator != null && contasAutorizadas.contains(ator);
+        return ator != null && autorizacoes.findFirstByUtilizadorIdOrderByIdDesc(ator)
+                .map(AuditoriaAprovisionamento::isPermitido)
+                .orElseGet(() -> contasAutorizadas.contains(ator));
+    }
+
+    public boolean consultarAutorizacao(UUID conta) {
+        exigirConta(conta);
+        return permitido(conta);
+    }
+
+    @Transactional
+    public boolean alterarAutorizacao(UUID ator, UUID conta, boolean permitir) {
+        exigirConta(conta);
+        autorizacoes.bloquearConta(conta);
+        boolean anterior = permitido(conta);
+        if (anterior != permitir) {
+            autorizacoes.save(new AuditoriaAprovisionamento(conta, ator, anterior, permitir));
+        }
+        return permitir;
+    }
+
+    private void exigirConta(UUID conta) {
+        if (!autorizacoes.existeConta(conta)) {
+            throw new FaturaPedidoException(HttpStatus.NOT_FOUND, "CONTA_INEXISTENTE", "Conta ProAct inexistente.");
+        }
     }
 
     @Transactional
     public EmpresaResponse criar(UUID ator, CriarEmpresaRequest pedido) {
+        if (ator == null) {
+            throw new AccessDeniedException("A conta não está autorizada a criar empresas.");
+        }
+        autorizacoes.bloquearConta(ator);
         if (!permitido(ator)) {
             throw new AccessDeniedException("A conta não está autorizada a criar empresas.");
         }
