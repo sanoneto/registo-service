@@ -116,6 +116,19 @@ public class ExerciseMetadataService {
         return new Eligibility(equipmentAvailable, restrictions);
     }
 
+    // One explicit decision on an immutable proposal. Keep revision 1 for the original stability variants.
+    @Transactional
+    Entry confirmEvidence(long id, ExerciseMetadata data, String note, String actor) {
+        var exercise = requireExercise(id);
+        var row = requireRevision(id, 0);
+        if (exercise.isArchived() || row.getState()!=State.PENDING_REVIEW || row.getMetadata()!=null
+                || !row.getRelations().isEmpty() || !complete(data) || data.references().isEmpty())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ficha incompatível com a proposta.");
+        validateProposal(id, data, Set.of());
+        row.setMetadata(data);
+        row.setState(State.VERIFIED);
+        return persist(exercise, row, actor, "VERIFIED", note, null);
+    }
     private Entry persist(Exercises exercise, ExerciseCatalogMetadata current, String actor, String action, String detail,
                           Long approvedProposalRevision) {
         current.setChangedAt(java.time.Instant.now());
@@ -206,3 +219,4 @@ public class ExerciseMetadataService {
                 .replaceAll("\\p{M}+", "").replaceAll("[^\\p{Alnum}]+", " ").strip();
     }
 }
+

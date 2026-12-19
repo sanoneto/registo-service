@@ -21,9 +21,12 @@ class CommercialPrescriptionConfiguration {
             55L,57L,65L,71L,76L,79L,86L,97L,150L,196L);
 
     CommercialPrescriptionConfiguration(Environment env) {
-        var ids = Arrays.stream(env.getRequiredProperty("training.prescription.catalog-ids").split(",", -1))
+        boolean dynamic = env.getProperty("training.catalog.dynamic", Boolean.class, false);
+        var configured = env.getProperty("training.prescription.catalog-ids", "");
+        if (dynamic && !configured.isBlank()) throw new IllegalStateException("Conflicting catalogue policies");
+        var ids = dynamic ? Set.<Long>of() : Arrays.stream(env.getRequiredProperty("training.prescription.catalog-ids").split(",", -1))
                 .map(Long::valueOf).collect(Collectors.toSet());
-        if (ids.isEmpty() || !RELEASE_IDS.containsAll(ids)
+        if ((!dynamic && ids.isEmpty()) || !RELEASE_IDS.containsAll(ids)
                 || env.getProperty("training.ai-personalization.provider-enabled", Boolean.class, false)
                 || env.getProperty("catalog.classification.provider-enabled", Boolean.class, false))
             throw new IllegalStateException("Unsafe commercial prescription configuration");
@@ -38,3 +41,4 @@ class CommercialPrescriptionConfiguration {
         }
     }
 }
+

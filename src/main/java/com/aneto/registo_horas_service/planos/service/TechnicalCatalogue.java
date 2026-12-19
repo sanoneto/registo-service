@@ -25,9 +25,31 @@ public class TechnicalCatalogue {
 
     static boolean inferred(long revision) { return revision >= TECH; }
 
+    // Proposals only. Never replace a live decision, including a rejection.
+    private Map<Long,JsonNode> imported=Map.of();
+    void loadEvidence() throws java.io.IOException {
+        try(var stream=getClass().getResourceAsStream("/catalog-technical-v1.json")){
+            var index=new HashMap<Long,JsonNode>();
+            for(var item:JSON.readTree(stream)){
+                if(index.put(item.required("id").asLong(),item)!=null)throw new java.io.IOException("Duplicate evidence");
+            }
+            imported=Map.copyOf(index);
+        }
+    }
+
+    private JsonNode evidence(Exercises e,JsonNode live){
+        if(live!=null)return live.isNull()?null:live;
+        var item=imported.get(e.getId());
+        if(item==null || !Objects.equals(e.getName(),item.path("name").asText(null))
+                || !Objects.equals(e.getCategory(),item.path("category").asText(null))
+                || !Objects.equals(e.getSubcategory(),item.path("subcategory").asText(null))
+                || !Objects.equals(e.getClinicalIndications(),item.path("tags").asText(null)))return null;
+        return item.get("proposal");
+    }
+
     Map<Long,JsonNode> latest() {
-        return proposals.latestDecisions().stream().filter(p -> p.getRejectedAt()==null)
-                .collect(Collectors.toMap(ExerciseClassificationProposal::getExerciseId, ExerciseClassificationProposal::getProposal));
+        return proposals.latestDecisions().stream().collect(Collectors.toMap(
+                ExerciseClassificationProposal::getExerciseId,p->p.getRejectedAt()==null?p.getProposal():JSON.nullNode()));
     }
 
     // Display only. Never grant eligibility or change a stored plan or its review.
@@ -57,12 +79,13 @@ public class TechnicalCatalogue {
         var exercise=exercises.findById(row.getExerciseId()).orElse(null);
         if(exercise==null || exercise.isArchived()) return null;
         var p=proposals.findFirstByExerciseIdOrderByIdDesc(row.getExerciseId()).orElse(null);
-        var c=resolve(exercise,row,p==null || p.getRejectedAt()!=null ? null : p.getProposal());
+        var c=resolve(exercise,row,p==null?null:p.getRejectedAt()!=null?JSON.nullNode():p.getProposal());
         return c!=null && c.revision()==version ? c : null;
     }
 
     Candidate resolve(Exercises e,ExerciseCatalogMetadata row,JsonNode proposal) {
         if(row==null || e.isArchived() || !Objects.equals(row.getExerciseId(),e.getId())) return null;
+        proposal=evidence(e,proposal);
         var m=row.getMetadata();
         String evidence;
         if(row.getState()==ExerciseCatalogMetadata.State.PROPOSED && m!=null) {
@@ -188,3 +211,4 @@ public class TechnicalCatalogue {
                 Set.of(),Set.of("INFERRED_FROM_CATALOGUE_TAGS_AND_PROPOSAL"));
     }
 }
+
