@@ -12,8 +12,11 @@ import java.util.Optional;
 
 @Repository
 public interface ExerciseRepository extends JpaRepository<Exercises, Long> {
+    @Query(value="SELECT id FROM registos.exercises WHERE catalog_equipment IS NOT NULL",nativeQuery=true)
+    java.util.Set<Long> professionalIds();
+
     @org.springframework.data.jpa.repository.Modifying(clearAutomatically=true, flushAutomatically=true)
-    @Query("update Exercises e set e.videoUrl=:reference where e.id=:id and e.videoUrl=:previous")
+    @Query("update Exercises e set e.videoUrl=:reference where e.id=:id and (e.videoUrl=:previous or (e.videoUrl is null and :previous is null))")
     int updateVideoReference(@Param("id") long id,@Param("previous") String previous,@Param("reference") String reference);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)

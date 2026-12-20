@@ -55,32 +55,11 @@ public class ProgramacaoTVServiceImpl implements ProgramacaoTVService {
                     .header("Accept-Language", "pt-PT,pt;q=0.9,en-US;q=0.8,en;q=0.7")
                     .header("Referer", "https://www.zerozero.pt/")
                     .header("Upgrade-Insecure-Requests", "1")
-                    .header("Connection", "keep-alive")
                     .timeout(30000)
                     .followRedirects(true)
                     .get();
 
-            Elements linhas = doc.select("table tr");
-
-            for (Element linha : linhas) {
-                String canal = linha.select("td.canal img").attr("alt").toUpperCase();
-                if (canal.isEmpty()) {
-                    canal = linha.select("td.canal").text().toUpperCase();
-                }
-
-                if (isCanalDesejado(canal)) {
-                    String equipas = linha.select("td.jogo").text();
-                    String hora = linha.select("td.hora").text();
-
-                    if (!equipas.isEmpty()) {
-                        JogoTV jogo = new JogoTV();
-                        jogo.setEquipas(equipas.trim());
-                        jogo.setCanal(canal.trim());
-                        jogo.setHora(hora.trim());
-                        listaJogos.add(jogo);
-                    }
-                }
-            }
+            return parseJogos(doc);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.error("Atualização da programação de TV interrompida: {}", e.getMessage());
@@ -90,6 +69,37 @@ public class ProgramacaoTVServiceImpl implements ProgramacaoTVService {
             log.error("Erro inesperado no scraping: {}", e.getMessage());
         }
         return listaJogos;
+    }
+
+    List<JogoTV> parseJogos(Document doc) {
+        List<JogoTV> jogos = new ArrayList<>();
+        for (Element row : doc.select("table tr")) {
+            String equipas = row.select("td.jogo").text();
+            String hora = row.select("td.hora").text();
+            Elements canais = row.select("td.canal");
+            if (equipas.isBlank()) {
+                Element home = row.selectFirst("td.home");
+                Element away = row.selectFirst("td.away");
+                if (home == null || away == null || home.text().isBlank() || away.text().isBlank()) continue;
+                equipas = home.text() + " vs " + away.text();
+                hora = row.children().stream().map(Element::text)
+                        .filter(t -> t.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]")).findFirst().orElse("");
+                canais = row.select("td.away + td");
+            }
+            if (hora.isBlank() || canais.isEmpty()) continue;
+            List<String> nomes = canais.select("img[alt]").eachAttr("alt");
+            if (nomes.isEmpty()) nomes = List.of(canais.text());
+            for (String nome : nomes.stream().map(String::strip).distinct().toList()) {
+                String canal = nome.toUpperCase(java.util.Locale.ROOT);
+                if (!isCanalDesejado(canal)) continue;
+                JogoTV jogo = new JogoTV();
+                jogo.setEquipas(equipas);
+                jogo.setCanal(canal);
+                jogo.setHora(hora);
+                jogos.add(jogo);
+            }
+        }
+        return jogos;
     }
 
     private boolean isCanalDesejado(String canal) {
