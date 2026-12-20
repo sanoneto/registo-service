@@ -1,0 +1,33 @@
+name: Diagnóstico de acesso ao pacote
+on:
+  push:
+    branches: [diagnostic/ghcr-access-92077]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Confirmar acesso sem publicar
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          repo="${GITHUB_REPOSITORY,,}"
+          name="${repo#*/}"
+          curl -sS -H "Authorization: Bearer $GH_TOKEN" -o pkg.json -w 'package=%{http_code}\n' "https://api.github.com/users/sanoneto/packages/container/$name"
+          jq -c '{linked:.repository.full_name,visibility,message}' pkg.json
+          for scope in pull pull,push; do
+            code=$(curl -sS -u "$GITHUB_ACTOR:$GH_TOKEN" -o auth.json -w '%{http_code}' "https://ghcr.io/token?service=ghcr.io&scope=repository:$repo:$scope")
+            echo "scope=$scope status=$code"
+            if [ "$code" = 200 ]; then
+              bearer=$(jq -er .token auth.json)
+              curl -sS -H "Authorization: Bearer $bearer" -o /dev/null -w 'tags=%{http_code}\n' "https://ghcr.io/v2/$repo/tags/list?n=1"
+              curl -sSI -H "Authorization: Bearer $bearer" -o /dev/null -w 'head=%{http_code}\n' "https://ghcr.io/v2/$repo/blobs/sha256:0000000000000000000000000000000000000000000000000000000000000000"
+            else
+              jq -c '.errors[]?|{code,message}' auth.json
+            fi
+          done
+
