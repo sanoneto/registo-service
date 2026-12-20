@@ -237,4 +237,35 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
 
     @Query(value="SELECT access_state FROM billing.training_access WHERE plan_id=:id",nativeQuery=true)
     Optional<String> accessState(@Param("id") UUID id);
+
+    interface AccessNotice {
+        UUID getPlanId();
+        java.time.Instant getExpiry();
+        int getDaysBefore();
+    }
+
+    @Query(value = """
+        SELECT a.plan_id AS "planId", a.valid_until AS expiry,
+          CASE WHEN a.access_state='EXPIRED' THEN 0
+            ELSE cast(a.valid_until AT TIME ZONE 'Europe/Lisbon' AS date)
+               - cast(current_timestamp AT TIME ZONE 'Europe/Lisbon' AS date) END AS "daysBefore"
+        FROM billing.training_access a
+        WHERE (a.access_state='EXPIRED' AND a.valid_until > current_timestamp - interval '26 hours')
+           OR (a.access_state='ACTIVE' AND cast(a.valid_until AT TIME ZONE 'Europe/Lisbon' AS date)
+              - cast(current_timestamp AT TIME ZONE 'Europe/Lisbon' AS date) IN (1,5))
+        """,nativeQuery=true)
+    List<AccessNotice> dueAccessNotices();
+
+    @Modifying
+    @Query(value = """
+        INSERT INTO registos.training_access_notice(plan_id, valid_until, days_before)
+        SELECT plan_id, valid_until, :days FROM billing.training_access
+        WHERE plan_id=:id AND valid_until=:expiry
+          AND access_state=CASE WHEN :days=0 THEN 'EXPIRED' ELSE 'ACTIVE' END
+        ON CONFLICT DO NOTHING
+        """,nativeQuery=true)
+    int claimNotice(@Param("id") UUID id, @Param("expiry") java.time.Instant expiry, @Param("days") int days);
+
+    @Query(value="SELECT username FROM auth.tb_users WHERE public_id=:id",nativeQuery=true)
+    Optional<String> notificationUsername(@Param("id") UUID id);
 }
