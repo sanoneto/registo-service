@@ -204,4 +204,37 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
                                         String nome, EstadoPlano estado, Pageable pageable) {
         return visiblePage(admin, specialist, principal, nome, estado, null, pageable);
     }
+    interface DashboardRow {
+        UUID getId();
+        String getCoach();
+        String getProgram();
+        String getFrequency();
+        String getDuration();
+        String getSource();
+        String getPayment();
+        String getAccess();
+        String getUntilDate();
+        String getRenewal();
+    }
+
+    // One projection per already-authorised page, never transfer clinical data or invoice identifiers.
+    @Query(value = """
+        SELECT p.id,u.username AS coach,d.dados->'userProfile'->>'protocol' AS program,
+          d.dados->'userProfile'->>'frequencyPerWeek' AS frequency,
+          d.dados->'userProfile'->>'durationPerSession' AS duration,
+          a.source,a.payment,a.access_state AS access,
+          to_char(a.valid_until AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "untilDate",to_char(a.renew_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS renewal
+        FROM registos.planos p
+        LEFT JOIN registos.plano_dados d ON d.link=p.link
+        LEFT JOIN auth.tb_users u ON cast(u.public_id AS text)=lower(p.especialista)
+        LEFT JOIN billing.training_access a ON a.plan_id=p.id
+        WHERE p.id IN (:ids)
+        """, nativeQuery=true)
+    List<DashboardRow> dashboardRows(@Param("ids") List<UUID> ids);
+
+    @Query(value="SELECT plan_id FROM billing.training_access",nativeQuery=true)
+    java.util.Set<UUID> linkedPlans();
+
+    @Query(value="SELECT access_state FROM billing.training_access WHERE plan_id=:id",nativeQuery=true)
+    Optional<String> accessState(@Param("id") UUID id);
 }

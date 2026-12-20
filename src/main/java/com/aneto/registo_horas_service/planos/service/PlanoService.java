@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface PlanoService {
+    boolean commercialAccessBlocked(String planId);
     PlanoResponseDTO createPlano(PlanoRequestDTO request);
 
     boolean legacyRead(UUID id, boolean specialist, String principal);

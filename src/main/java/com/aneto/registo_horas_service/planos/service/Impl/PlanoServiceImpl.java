@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -34,6 +35,13 @@ public class PlanoServiceImpl implements PlanoService {
     private final PlanoMapper mapper;
     private final PlanoNotificacaoService planoNotificacaoService;
     private final EntityManager entityManager;
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean commercialAccessBlocked(String planId) {
+        return repository.accessState(UUID.fromString(planId))
+                .map(state -> !"ACTIVE".equals(state)).orElse(false);
+    }
 
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
@@ -80,7 +88,7 @@ public class PlanoServiceImpl implements PlanoService {
         if (plano.getEstadoPlano() == EstadoPlano.ATIVO && plano.getDataInicio() == null) {
             LocalDate hoje = LocalDate.now();
             plano.setDataInicio(hoje);
-            plano.setDataFim(hoje.plusMonths(1));
+            plano.setDataFim(null);
         }
     }
 
@@ -142,7 +150,30 @@ public class PlanoServiceImpl implements PlanoService {
             case "FINALIZADO" -> EstadoPedido.FINALIZADO;
             default -> null;
         };
-        return repository.visiblePage(admin, specialist, principal, nomeFiltro, estadoPlano, pedido, pageable).map(this::toEnrichedResponse);
+        var entidadePage = repository.visiblePage(admin, specialist, principal, nomeFiltro, estadoPlano, pedido, pageable);
+        List<PlanoResponseDTO> dtoList = entidadePage.getContent()
+                .stream()
+                .map(this::toEnrichedResponse)
+                .collect(Collectors.toCollection(ArrayList::new));
+
+        if (!dtoList.isEmpty()) {
+            var rows = repository.dashboardRows(entidadePage.getContent().stream().map(Plano::getId).toList())
+                    .stream().collect(Collectors.toMap(row -> row.getId().toString(), row -> row));
+            for (var dto : dtoList) {
+                var row = rows.get(dto.getId());
+                if (row==null) continue;
+                dto.setNomeEspecialista(row.getCoach());
+                dto.setPrograma(row.getProgram());
+                dto.setFrequencia(row.getFrequency());
+                dto.setDuracaoSessao(row.getDuration());
+                dto.setOrigemAcesso(row.getSource());
+                dto.setPagamento(row.getPayment());
+                dto.setAcesso(row.getAccess());
+                dto.setValidadeComercial(row.getUntilDate());
+                dto.setRenovacao(row.getRenewal());
+            }
+        }
+        return new org.springframework.data.domain.PageImpl<>(dtoList,pageable,entidadePage.getTotalElements());
     }
 
     @Override
@@ -285,20 +316,15 @@ public class PlanoServiceImpl implements PlanoService {
         Plano plano = repository.findById(planId)
                 .orElseThrow(() -> new NoSuchElementException("Plano não encontrado com o ID: " + planId));
 
-        int duracao = Math.max(1, meses);
-        LocalDate baseInicio = (plano.getDataFim() != null && plano.getDataFim().isAfter(LocalDate.now()))
-                ? plano.getDataFim()
-                : LocalDate.now();
-
-        plano.setDataInicio(LocalDate.now());
-        plano.setDataFim(baseInicio.plusMonths(duracao));
+        if (!"ACTIVE".equals(repository.accessState(planId).orElse(null)) || !plano.isFechado())
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "Reativação requer um plano fechado com acesso confirmado pelo Billing.");
         plano.setDataFechado(null);
         plano.setEstadoPlano(EstadoPlano.ATIVO);
         plano.setEstadoPedido(EstadoPedido.FINALIZADO);
 
         Plano salvo = repository.save(plano);
-        log.info("[reativarPlanoAposPagamento] Plano reativado | id={} | aluno='{}' | validoAte={}",
-                salvo.getId(), salvo.getNomeAluno(), salvo.getDataFim());
+        log.info("Plano reaberto sem alterar o ciclo: {}",salvo.getId());
         return toEnrichedResponse(salvo);
     }
 
@@ -311,8 +337,11 @@ public class PlanoServiceImpl implements PlanoService {
         LocalDate hoje = LocalDate.now();
         List<Plano> todos = repository.findAll();
 
+        var linked = todos.isEmpty() ? Set.<UUID>of() : repository.linkedPlans();
         for (Plano plano : todos) {
             if (plano.getDataFim() == null || plano.isFechado()) continue;
+            // Linked plans retain their cycle. Only Billing determines their commercial validity.
+            if (linked.contains(plano.getId())) continue;
 
             if (plano.getDataFim().isBefore(hoje)) {
                 plano.setEstadoPlano(EstadoPlano.INATIVO);
