@@ -27,9 +27,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ExerciseMetadataService {
     public enum ProposalSource { MANUAL, AI }
-    public record Summary(Long id, String name, String category, String subcategory, State state, List<String> flags, boolean professional) {
+    public record Summary(Long id, String name, String category, String subcategory, State state, List<String> flags, boolean professional, String catalogEquipment, boolean muscleBuilding) {
         public Summary(Long id, String name, String category, String subcategory, State state, List<String> flags) {
-            this(id,name,category,subcategory,state,flags,false);
+            this(id,name,category,subcategory,state,flags,false,null,false);
         }
     }
     public record Entry(Long id, String name, String category, String subcategory, String videoReference,
@@ -46,7 +46,8 @@ public class ExerciseMetadataService {
         List<Exercises> inventory = exercises.findAll(Sort.by("name", "id"));
         var byId = metadata.findAll().stream()
                 .collect(Collectors.toMap(ExerciseCatalogMetadata::getExerciseId, Function.identity()));
-        var professional = exercises.professionalIds();
+        var professional = exercises.professionalRows().stream()
+                .collect(Collectors.toMap(row -> row.getId(), row -> row.getEquipment()));
         var names = frequencies(inventory, exercise -> normalized(exercise.getName()));
         var videos = frequencies(inventory, exercise -> Objects.toString(exercise.getVideoUrl(), "").strip());
         String query = normalized(search);
@@ -54,7 +55,10 @@ public class ExerciseMetadataService {
                 .map(exercise -> {
                     var classification = byId.get(exercise.getId());
                     return new Summary(exercise.getId(), exercise.getName(), exercise.getCategory(),
-                            exercise.getSubcategory(), stateOf(classification), flags(exercise, classification, names, videos), professional.contains(exercise.getId()));
+                            exercise.getSubcategory(), stateOf(classification), flags(exercise, classification, names, videos), professional.containsKey(exercise.getId()),
+                            professional.get(exercise.getId()), classification != null && classification.getMetadata() != null
+                            && classification.getMetadata().goals().contains(ExerciseMetadata.Goal.HYPERTROPHY)
+                            && classification.getMetadata().optPhases().contains(ExerciseMetadata.OptPhase.MUSCULAR_DEVELOPMENT));
                 })
                 .filter(row -> state == null || row.state() == state)
                 .filter(row -> !flaggedOnly || !row.flags().isEmpty())
