@@ -11,7 +11,7 @@ import static com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Plane.
 /** Read-only review suggestions. Never a source of prescription eligibility. */
 public final class ReviewRules {
     private ReviewRules() {}
-    static final String VERSION="ProAct Review 1.1";
+    static final String VERSION="ProAct Review 1.2";
     public record Suggestion(String version, String confidence, List<String> doubts,
                              ExerciseMetadata metadata, String instruction, String safety,
                              String regression, String progression) {}
@@ -37,8 +37,90 @@ public final class ReviewRules {
     private static Variant setup(String article, Movement motion, Laterality side, Equipment... gear){
         return new Variant("https://www.strengthlog.com/"+article+"/",motion,side,Set.of(gear));
     }
+    // Source-specific setups supplement the catalogue. Clinical, category, equipment and target checks still apply.
     private static Variant documented(String name){
         return switch(name){
+            case "Decline Barbell Bench Press" -> new Variant("https://www.muscleandstrength.com/exercises/decline-bench-press.html",
+                move(HORIZONTAL_PUSH,TRANSVERSE,PECTORALS,TRICEPS,"Fixe os pés no banco declinado e confirme a altura dos suportes antes de retirar a barra. Controle o percurso até ao peito."),
+                Laterality.BILATERAL,Set.of(Equipment.BARBELL,Equipment.BENCH,Equipment.RACK));
+            case "Larsen Press" -> new Variant("https://barbend.com/larsen-press/",
+                move(HORIZONTAL_PUSH,TRANSVERSE,PECTORALS,TRICEPS,"Com as pernas estendidas sem apoio dos pés, estabilize o tronco no banco. Use proteção na retirada da barra e evite cargas que obriguem a compensar."),
+                Laterality.BILATERAL,Set.of(Equipment.BARBELL,Equipment.BENCH,Equipment.RACK));
+            case "Spoto Press" -> new Variant("https://barbend.com/best-bench-press-accessory-exercises/",
+                move(HORIZONTAL_PUSH,TRANSVERSE,PECTORALS,TRICEPS,"Estabilize a barra sobre o peito, pare ligeiramente acima do tronco sem o tocar e retome o empurrão mantendo a tensão."),
+                Laterality.BILATERAL,Set.of(Equipment.BARBELL,Equipment.BENCH,Equipment.RACK));
+            case "Incline Push-Up" -> new Variant("https://www.strengthlog.com/incline-push-up/",
+                move(HORIZONTAL_PUSH,TRANSVERSE,PECTORALS,TRICEPS,"Apoie as mãos num banco estável e mantenha o corpo alinhado ao aproximar o peito do apoio."),
+                Laterality.BILATERAL,Set.of(Equipment.BENCH));
+            case "Decline Push-Up" -> new Variant("https://www.strengthlog.com/decline-push-up/",
+                move(HORIZONTAL_PUSH,TRANSVERSE,PECTORALS,TRICEPS,"Apoie os pés no banco e as mãos no chão. Controle a descida sem deixar a bacia cair."),
+                Laterality.BILATERAL,Set.of(Equipment.BENCH));
+            case "Decline Dumbbell Fly" -> new Variant("https://www.muscleandstrength.com/exercises/decline-dumbbell-flys.html",
+                move(ISOLATION,TRANSVERSE,PECTORALS,DELTOIDS,"Fixe os pés no banco declinado. Abra os braços em arco sem ultrapassar a amplitude confortável dos ombros."),
+                Laterality.BILATERAL,Set.of(Equipment.DUMBBELL,Equipment.BENCH));
+            case "Straight-Arm Pulldown" -> new Variant("https://www.strengthlog.com/straight-arm-lat-pulldown/",
+                move(ISOLATION,SAGITTAL,LATISSIMUS_DORSI,DELTOIDS,"Na polia alta com barra, conduza os braços até às coxas mantendo os cotovelos quase estendidos e o tronco estável."),
+                Laterality.BILATERAL,Set.of(Equipment.CABLE));
+            case "Seal Row" -> new Variant("https://www.strengthlog.com/seal-row/",
+                move(HORIZONTAL_PULL,SAGITTAL,LATISSIMUS_DORSI,TRAPEZIUS,"Use um banco elevado próprio para remada. Mantenha o peito apoiado e puxe a barra de baixo do banco sem levantar o tronco."),
+                Laterality.BILATERAL,Set.of(Equipment.BARBELL,Equipment.BENCH));
+            case "Z Press" -> new Variant("https://www.strengthlog.com/z-press/",
+                move(VERTICAL_PUSH,FRONTAL,DELTOIDS,TRICEPS,"Sentado no chão, pernas estendidas e costas sem apoio, empurre a barra acima da cabeça sem perder a posição do tronco."),
+                Laterality.BILATERAL,Set.of(Equipment.BARBELL));
+            case "Seated Lateral Raise" -> new Variant("https://www.muscleandstrength.com/exercises/seated-dumbbell-lateral-raise.html",
+                move(ISOLATION,FRONTAL,DELTOIDS,null,"Sentado com os pés apoiados, eleve os halteres lateralmente com ligeira flexão dos cotovelos e sem balanço."),
+                Laterality.BILATERAL,Set.of(Equipment.DUMBBELL,Equipment.BENCH));
+            case "Rope Hammer Curl" -> new Variant("https://www.muscleandstrength.com/exercises/rope-cable-curl.html",
+                move(ISOLATION,SAGITTAL,BICEPS,FOREARMS,"Use a corda na polia baixa, palmas frente a frente. Fleta os cotovelos sem deslocar os braços para a frente."),
+                Laterality.BILATERAL,Set.of(Equipment.CABLE));
+            case "Overhead Cable Triceps Extension" -> new Variant("https://www.strengthlog.com/overhead-cable-triceps-extension/",
+                move(ISOLATION,SAGITTAL,TRICEPS,null,"Prenda a corda na polia baixa. De costas para a polia, mantenha os braços elevados e estenda os cotovelos sem arquear a lombar."),
+                Laterality.BILATERAL,Set.of(Equipment.CABLE));
+            case "Cable Triceps Kickback" -> new Variant("https://www.muscleandstrength.com/exercises/cable-tricep-kickback.html",
+                move(ISOLATION,SAGITTAL,TRICEPS,null,"Use uma pega individual na polia baixa. Incline o tronco com controlo e estenda o cotovelo sem mover o braço."),
+                Laterality.UNILATERAL,Set.of(Equipment.CABLE));
+            case "Dumbbell Triceps Kickback" -> new Variant("https://www.muscleandstrength.com/exercises/tricep-kickback.html",
+                move(ISOLATION,SAGITTAL,TRICEPS,null,"Apoie a mão e o joelho no banco. Com o braço junto ao tronco, estenda apenas o cotovelo do lado oposto."),
+                Laterality.UNILATERAL,Set.of(Equipment.DUMBBELL,Equipment.BENCH));
+            case "Paused Deadlift" -> new Variant("https://www.strengthlog.com/pause-deadlift/",
+                move(HINGE,SAGITTAL,GLUTEALS,HAMSTRINGS,"Inicie a elevação com a barra junto ao corpo. Faça uma pausa controlada após a saída do chão antes de completar a extensão."),
+                Laterality.BILATERAL,Set.of(Equipment.BARBELL));
+            case "Dumbbell Bulgarian Split Squat" -> new Variant("https://www.muscleandstrength.com/exercises/one-leg-dumbbell-squat-aka-bulgarian-squat.html",
+                move(LUNGE,SAGITTAL,QUADRICEPS,GLUTEALS,"Apoie o pé posterior num banco estável e mantenha os halteres ao lado do corpo. Controle a descida pelo joelho da frente."),
+                Laterality.UNILATERAL,Set.of(Equipment.DUMBBELL,Equipment.BENCH));
+            case "Dumbbell Split Squat" -> new Variant("https://barbend.com/split-squat/",
+                move(LUNGE,SAGITTAL,QUADRICEPS,GLUTEALS,"Com ambos os pés fixos no chão em passada e halteres ao lado do corpo, dobre os joelhos e suba sem mudar os apoios."),
+                Laterality.UNILATERAL,Set.of(Equipment.DUMBBELL));
+            case "Smith Machine Squat" -> new Variant("https://www.muscleandstrength.com/exercises/smith-machine-squat.html",
+                move(SQUAT,SAGITTAL,QUADRICEPS,GLUTEALS,"Regule os batentes da barra guiada. Confirme a trajetória com pouca carga e mantenha os pés apoiados ao descer e subir."),
+                Laterality.BILATERAL,Set.of(Equipment.MACHINE));
+            case "Barbell Glute Bridge" -> new Variant("https://www.muscleandstrength.com/exercises/barbell-glute-bridge",
+                move(ISOLATION,SAGITTAL,GLUTEALS,HAMSTRINGS,"De costas no chão com a barra protegida sobre a bacia, eleve a anca mantendo a parte superior das costas no solo."),
+                Laterality.BILATERAL,Set.of(Equipment.BARBELL));
+            case "Side-Lying Hip Abduction" -> new Variant("https://www.acefitness.org/resources/everyone/exercise-library/38/side-lying-hip-abduction/",
+                move(ISOLATION,FRONTAL,GLUTEALS,null,"Deitado de lado, eleve a perna superior sem rodar a bacia nem inclinar o tronco."),
+                Laterality.UNILATERAL,Set.of());
+            case "Side-Lying Hip Adduction" -> new Variant("https://www.acefitness.org/resources/everyone/exercise-library/39/side-lying-hip-adduction/",
+                move(ISOLATION,FRONTAL,ADDUCTORS,null,"Deitado de lado, apoie o pé da perna superior à frente e eleve a perna inferior mantendo a bacia estável."),
+                Laterality.UNILATERAL,Set.of());
+            case "Banded Lateral Walk" -> new Variant("https://www.muscleandstrength.com/exercises/lateral-band-walk",
+                move(LOCOMOTION,FRONTAL,GLUTEALS,null,"Com o elástico em tensão, dê passos laterais curtos mantendo a bacia nivelada e os joelhos alinhados com os pés."),
+                Laterality.ALTERNATING,Set.of(Equipment.RESISTANCE_BAND));
+            case "Swiss Ball Plank" -> new Variant("https://www.muscleandstrength.com/exercises/swiss-ball-hover.html",
+                move(ANTI_EXTENSION,SAGITTAL,ABDOMINALS,OBLIQUES,"Apoie os antebraços na bola suíça e os pés no solo. Mantenha o corpo alinhado sem deixar a bola deslizar."),
+                Laterality.BILATERAL,Set.of(Equipment.STABILITY_BALL));
+            case "Lying Leg Raise" -> new Variant("https://www.strengthlog.com/lying-leg-raise/",
+                move(ANTI_EXTENSION,SAGITTAL,ABDOMINALS,HIP_FLEXORS,"De costas e com as pernas estendidas, controle a elevação e a descida. Limite a descida antes de perder o controlo lombopélvico."),
+                Laterality.BILATERAL,Set.of());
+            case "Incline Cable Chest Press" -> new Variant("https://www.acefitness.org/resources/everyone/exercise-library/167/seated-incline-cable-press/",
+                move(HORIZONTAL_PUSH,TRANSVERSE,PECTORALS,TRICEPS,"Sente-se com as costas apoiadas no encosto inclinado. Alinhe as pegas e pressione sem perder o apoio."),
+                Laterality.BILATERAL,Set.of(Equipment.CABLE,Equipment.BENCH));
+            case "Incline Dumbbell Fly" -> new Variant("https://barbend.com/dumbbell-flye-variations/",
+                move(ISOLATION,TRANSVERSE,PECTORALS,DELTOIDS,"Apoie as costas no banco inclinado e mantenha os cotovelos ligeiramente fletidos enquanto abre os braços em arco."),
+                Laterality.BILATERAL,Set.of(Equipment.DUMBBELL,Equipment.BENCH));
+            case "Overhead Dumbbell Triceps Extension" -> new Variant("https://www.muscleandstrength.com/exercises/two-arm-standing-dumbbell-extension.html",
+                move(ISOLATION,SAGITTAL,TRICEPS,null,"Em pé, segure um haltere com as duas mãos acima da cabeça. Controle a flexão dos cotovelos sem arquear a lombar."),
+                Laterality.BILATERAL,Set.of(Equipment.DUMBBELL));
             case "Incline Barbell Bench Press" -> setup("incline-bench-press",
                 move(HORIZONTAL_PUSH,TRANSVERSE,PECTORALS,TRICEPS,"No banco inclinado, estabilize as omoplatas e conduza a barra até ao peito sem ressalto."),
                 Laterality.BILATERAL,Equipment.BARBELL,Equipment.BENCH,Equipment.RACK);
@@ -290,7 +372,7 @@ public final class ReviewRules {
         var prior=TARGET.get(e.getSubcategory());
         if(prior!=null&&prior!=m.main)doubts.add("O alvo do catálogo difere do padrão inferido.");
         if(ExerciseMetadataService.legacyCategoryConflicts(e.getCategory(),Set.of(m.pattern)))doubts.add("Categoria incompatível com o padrão no motor.");
-        var level=advanced?Level.HIGH:gear.contains(Equipment.MACHINE)
+        var level=advanced||n.matches("Larsen Press|Spoto Press|Z Press|Paused Deadlift")?Level.HIGH:gear.contains(Equipment.MACHINE)
             ||Set.of("Bodyweight Squat","Knee Push-Up","Glute Bridge","Bird Dog","Dead Bug").contains(n)?Level.LOW:Level.MODERATE;
         boolean stability=category.equals("CORE")||hold;
         boolean plyo=n.matches("Clapping Push-Up|Jump Squat|Jumping Lunge|Broad Jump|Pogo Jump|Skater Jump|Lateral Bound and Stick");
@@ -325,11 +407,11 @@ public final class ReviewRules {
         var confidence=doubts.isEmpty()?"MODERATE":"LOW";
         refs.add(VERSION+" · "+confidence+" · "+n);
         var meta=new ExerciseMetadata(Set.of(m.main),m.secondary==null?Set.of():Set.of(m.secondary),
-            Set.of(m.pattern),Set.of(m.plane),gear,Set.of(),level,one||advanced||variant!=null&&variant.side()==Laterality.UNILATERAL?Level.HIGH:level,level,
+            Set.of(m.pattern),Set.of(m.plane),gear,Set.of(),level,one||advanced||n.equals("Swiss Ball Plank")||variant!=null&&variant.side()==Laterality.UNILATERAL?Level.HIGH:level,level,
             highImpact?Level.HIGH:Level.LOW,variant!=null?variant.side():alternating?Laterality.ALTERNATING:one?Laterality.UNILATERAL:Laterality.BILATERAL,
             hold?Set.of(Contraction.ISOMETRIC):n.equals("Negative Pull-Up")?Set.of(Contraction.ECCENTRIC):
             Set.of(Contraction.CONCENTRIC,Contraction.ECCENTRIC),m.isolated?Articulation.SINGLE_JOINT:Articulation.MULTI_JOINT,
-            opt,goals,strength?Set.of(Level.HIGH):Set.of(level),Set.of(advanced?Capacity.NEEDS_SUPERVISION:Capacity.INDEPENDENT),Set.of(),refs);
+            opt,goals,strength?Set.of(Level.HIGH):Set.of(level),Set.of(advanced||level==Level.HIGH?Capacity.NEEDS_SUPERVISION:Capacity.INDEPENDENT),Set.of(),refs);
         return new Suggestion(VERSION,confidence,List.copyOf(doubts),meta,m.cue,
             highImpact?"Verifique a zona de receção e o controlo do impacto. Interrompa se perder estabilidade.":
             "Respire sem bloquear. Interrompa perante dor ou perda de controlo.",
