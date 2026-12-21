@@ -27,9 +27,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ExerciseMetadataService {
     public enum ProposalSource { MANUAL, AI }
-    public record Summary(Long id, String name, String category, String subcategory, State state, List<String> flags, boolean professional, String catalogEquipment, boolean muscleBuilding) {
+    public record Summary(Long id, String name, String category, String subcategory, State state, List<String> flags, boolean professional, String catalogEquipment, boolean muscleBuilding, ReviewRules.Suggestion suggestion) {
         public Summary(Long id, String name, String category, String subcategory, State state, List<String> flags) {
-            this(id,name,category,subcategory,state,flags,false,null,false);
+            this(id,name,category,subcategory,state,flags,false,null,false,null);
         }
     }
     public record Entry(Long id, String name, String category, String subcategory, String videoReference,
@@ -58,7 +58,9 @@ public class ExerciseMetadataService {
                             exercise.getSubcategory(), stateOf(classification), flags(exercise, classification, names, videos), professional.containsKey(exercise.getId()),
                             professional.get(exercise.getId()), classification != null && classification.getMetadata() != null
                             && classification.getMetadata().goals().contains(ExerciseMetadata.Goal.HYPERTROPHY)
-                            && classification.getMetadata().optPhases().contains(ExerciseMetadata.OptPhase.MUSCULAR_DEVELOPMENT));
+                            && classification.getMetadata().optPhases().contains(ExerciseMetadata.OptPhase.MUSCULAR_DEVELOPMENT),
+                            stateOf(classification)==State.PENDING_REVIEW
+                                    ? ReviewRules.suggest(exercise, professional.get(exercise.getId())) : null);
                 })
                 .filter(row -> state == null || row.state() == state)
                 .filter(row -> !flaggedOnly || !row.flags().isEmpty())
