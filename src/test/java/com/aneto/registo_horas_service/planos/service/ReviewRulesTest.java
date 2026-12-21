@@ -47,6 +47,25 @@ class ReviewRulesTest {
             if(Boolean.getBoolean("review.report"))System.out.println("FLAGS379="+flags);
         }
     }
+    @Test void exactVariantResolvesOnlyItsOwnUncertainty(){
+        var e=new Exercises();
+        e.setName("Standing Leg Curl");
+        e.setCategory("PERNAS");
+        e.setSubcategory("Isquiotibiais");
+        var result=ReviewRules.suggest(e,"Máquina");
+        assertTrue(result.doubts().isEmpty());
+        assertEquals("UNILATERAL",result.metadata().laterality().name());
+        assertTrue(result.metadata().references().contains("https://www.strengthlog.com/standing-leg-curl/"));
+        e.setClinicalIndications("Rever");
+        assertFalse(ReviewRules.suggest(e,"Máquina").doubts().isEmpty());
+        e.setClinicalIndications(null);
+        e.setSubcategory("Outro");
+        assertFalse(ReviewRules.suggest(e,"Máquina").doubts().isEmpty());
+        e.setName("Dumbbell Leg Curl");
+        e.setSubcategory("Isquiotibiais");
+        assertFalse(ReviewRules.suggest(e,"Halteres").doubts().isEmpty());
+    }
+
     @Test void noGuessOnUnknownOrArchived(){
         var e=new Exercises();e.setName("Unknown");e.setCategory("PERNAS");
         assertNull(ReviewRules.suggest(e,"Máquina"));

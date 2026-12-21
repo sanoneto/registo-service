@@ -11,7 +11,7 @@ import static com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Plane.
 /** Read-only review suggestions. Never a source of prescription eligibility. */
 public final class ReviewRules {
     private ReviewRules() {}
-    static final String VERSION="ProAct Review 1.0";
+    static final String VERSION="ProAct Review 1.1";
     public record Suggestion(String version, String confidence, List<String> doubts,
                              ExerciseMetadata metadata, String instruction, String safety,
                              String regression, String progression) {}
@@ -32,6 +32,89 @@ public final class ReviewRules {
             QUADRICEPS,HAMSTRINGS,GLUTEALS,ADDUCTORS,CALVES,ABDOMINALS};
         for(int i=0;i<keys.length;i++)TARGET.put(keys[i],values[i]);
     }
+    // Each entry describes one documented setup. A different setup must be reviewed.
+    private record Variant(String article, Movement motion, Laterality side, Set<Equipment> equipment) {}
+    private static Variant setup(String article, Movement motion, Laterality side, Equipment... gear){
+        return new Variant("https://www.strengthlog.com/"+article+"/",motion,side,Set.of(gear));
+    }
+    private static Variant documented(String name){
+        return switch(name){
+            case "Incline Barbell Bench Press" -> setup("incline-bench-press",
+                move(HORIZONTAL_PUSH,TRANSVERSE,PECTORALS,TRICEPS,"No banco inclinado, estabilize as omoplatas e conduza a barra até ao peito sem ressalto."),
+                Laterality.BILATERAL,Equipment.BARBELL,Equipment.BENCH,Equipment.RACK);
+            case "Incline Dumbbell Press","Decline Dumbbell Press" -> {
+                boolean incline=name.startsWith("Incline");
+                yield setup(incline?"dumbbell-incline-press":"dumbbell-decline-chest-press",
+                    move(HORIZONTAL_PUSH,TRANSVERSE,PECTORALS,TRICEPS,(incline?"Apoie as costas no banco inclinado. ":"Fixe os pés no apoio do banco declinado. ")+"Empurre os halteres acima do peito e controle a descida."),
+                    Laterality.BILATERAL,Equipment.DUMBBELL,Equipment.BENCH);
+            }
+            case "Smith Machine Bench Press","Smith Machine Incline Press" -> {
+                boolean incline=name.contains("Incline");
+                yield setup(incline?"smith-machine-incline-bench-press":"smith-machine-bench-press",
+                    move(HORIZONTAL_PUSH,TRANSVERSE,PECTORALS,TRICEPS,"Centre o banco "+(incline?"inclinado":"horizontal")+" sob a barra guiada. Ajuste os batentes antes de iniciar o movimento."),
+                    Laterality.BILATERAL,Equipment.MACHINE,Equipment.BENCH);
+            }
+            case "Dumbbell Lateral Raise","Cable Lateral Raise","Machine Lateral Raise" -> {
+                boolean cable=name.startsWith("Cable"), machine=name.startsWith("Machine");
+                yield setup(cable?"cable-lateral-raise":machine?"machine-lateral-raise":"dumbbell-lateral-raise",
+                    move(ISOLATION,FRONTAL,DELTOIDS,null,cable?"Com a polia baixa do lado oposto, afaste o braço lateralmente sem inclinar o tronco.":
+                        machine?"Ajuste os apoios da máquina e eleve os braços lateralmente sem encolher os ombros.":
+                            "Em pé, eleve os dois halteres lateralmente sem balanço e desça com controlo."),
+                    cable?Laterality.UNILATERAL:Laterality.BILATERAL,cable?Equipment.CABLE:machine?Equipment.MACHINE:Equipment.DUMBBELL);
+            }
+            case "Seated Barbell Shoulder Press" -> setup("seated-barbell-overhead-press",
+                move(VERTICAL_PUSH,FRONTAL,DELTOIDS,TRICEPS,"Ajuste o banco com encosto junto ao suporte. Empurre a barra acima da cabeça sem arquear a lombar."),
+                Laterality.BILATERAL,Equipment.BARBELL,Equipment.BENCH,Equipment.RACK);
+            case "Seated Dumbbell Shoulder Press" -> setup("seated-dumbbell-shoulder-press",
+                move(VERTICAL_PUSH,FRONTAL,DELTOIDS,TRICEPS,"Sente-se com as costas apoiadas. Empurre ambos os halteres acima dos ombros e desça sem perder o apoio."),
+                Laterality.BILATERAL,Equipment.DUMBBELL,Equipment.BENCH);
+            case "Dumbbell Shoulder Press" -> setup("dumbbell-shoulder-press",
+                move(VERTICAL_PUSH,FRONTAL,DELTOIDS,TRICEPS,"Na variante em pé, estabilize o tronco e empurre ambos os halteres acima da cabeça."),
+                Laterality.BILATERAL,Equipment.DUMBBELL);
+            case "Hammer Curl","Incline Dumbbell Curl" -> {
+                boolean hammer=name.startsWith("Hammer");
+                yield setup(hammer?"hammer-curl":"incline-dumbbell-curl",
+                    move(ISOLATION,SAGITTAL,BICEPS,FOREARMS,hammer?"Mantenha as palmas viradas uma para a outra e fleta os cotovelos sem balançar.":
+                        "Apoie as costas no banco inclinado. Fleta os cotovelos sem deslocar os braços para a frente."),
+                    Laterality.BILATERAL,hammer?new Equipment[]{Equipment.DUMBBELL}:new Equipment[]{Equipment.DUMBBELL,Equipment.BENCH});
+            }
+            case "Dumbbell Skull Crusher" -> setup("dumbbell-lying-triceps-extension",
+                move(ISOLATION,SAGITTAL,TRICEPS,null,"Deitado no banco, controle a flexão dos cotovelos com os halteres ao lado da cabeça. Estenda sem embalo."),
+                Laterality.BILATERAL,Equipment.DUMBBELL,Equipment.BENCH);
+            case "Barbell Overhead Triceps Extension" -> setup("barbell-standing-triceps-extension",
+                move(ISOLATION,SAGITTAL,TRICEPS,null,"Na variante em pé, mantenha os braços elevados e controle a barra atrás da cabeça sem arquear o tronco."),
+                Laterality.BILATERAL,Equipment.BARBELL);
+            case "Chest-Supported Dumbbell Row" -> setup("chest-supported-dumbbell-row",
+                move(HORIZONTAL_PULL,SAGITTAL,LATISSIMUS_DORSI,TRAPEZIUS,"Apoie o peito num banco inclinado. Puxe os halteres para os lados do tronco sem levantar o peito."),
+                Laterality.BILATERAL,Equipment.DUMBBELL,Equipment.BENCH);
+            case "Leg Extension" -> setup("leg-extension",
+                move(ISOLATION,SAGITTAL,QUADRICEPS,null,"Alinhe os joelhos com o eixo da máquina e ajuste o rolo acima dos tornozelos. Estenda e regresse sem embalo."),
+                Laterality.BILATERAL,Equipment.MACHINE);
+            case "Seated Leg Curl","Lying Leg Curl","Standing Leg Curl" -> {
+                boolean standing=name.startsWith("Standing"), seated=name.startsWith("Seated");
+                yield setup(standing?"standing-leg-curl":seated?"seated-leg-curl":"lying-leg-curl",
+                    move(ISOLATION,SAGITTAL,HAMSTRINGS,null,(standing?"Em pé, use as pegas e trabalhe uma perna de cada vez. ":seated?"Sentado, fixe o apoio nas coxas. ":"De barriga para baixo, mantenha a bacia apoiada. ")+"Alinhe o joelho com o eixo e aproxime o calcanhar da nádega."),
+                    standing?Laterality.UNILATERAL:Laterality.BILATERAL,Equipment.MACHINE);
+            }
+            case "Cable Glute Kickback" -> setup("cable-glute-kickback",
+                move(ISOLATION,SAGITTAL,GLUTEALS,HAMSTRINGS,"Fixe a tornozeleira na polia baixa. Com apoio estável, leve a perna atrás sem rodar a bacia."),
+                Laterality.UNILATERAL,Equipment.CABLE);
+            case "Standing Cable Hip Abduction" -> setup("cable-machine-hip-abduction",
+                move(ISOLATION,FRONTAL,GLUTEALS,null,"Com tornozeleira na polia baixa, afaste lateralmente a perna de trabalho mantendo o tronco vertical."),
+                Laterality.UNILATERAL,Equipment.CABLE);
+            case "Glute Bridge" -> setup("glute-bridge",
+                move(ISOLATION,SAGITTAL,GLUTEALS,QUADRICEPS,"De costas no chão, dobre os joelhos e apoie os pés. Eleve a bacia até alinhar o tronco e as coxas."),
+                Laterality.BILATERAL);
+            case "Barbell Hip Thrust" -> setup("hip-thrust",
+                move(ISOLATION,SAGITTAL,GLUTEALS,ADDUCTORS,"Apoie a parte superior das costas num banco estável. Eleve a barra sobre a bacia por extensão da anca, sem hiperextensão lombar."),
+                Laterality.BILATERAL,Equipment.BARBELL,Equipment.BENCH);
+            case "Donkey Kick" -> setup("donkey-kicks",
+                move(ISOLATION,SAGITTAL,GLUTEALS,HAMSTRINGS,"Em quatro apoios, mantenha o joelho dobrado e eleve a coxa sem rodar a bacia."),
+                Laterality.UNILATERAL);
+            default -> null;
+        };
+    }
+
     private static Movement movement(String category,String n, List<String> doubts){
         return switch(category){
             case "PEITO" -> n.matches(".*(Fly|Crossover).*")
@@ -170,7 +253,8 @@ public final class ReviewRules {
             category=parts[1];
         }
         if(!parts[2].equals(e.getSubcategory()))doubts.add("Subcategoria alterada face ao catálogo de origem.");
-        Movement m=movement(category,n,doubts);
+        Variant variant=documented(n);
+        Movement m=variant==null?movement(category,n,doubts):variant.motion();
         if(m==null)return null;
         boolean mobility=m.pattern==MOBILITY, cardio=category.equals("CARDIO");
         boolean highImpact=n.matches(".*(Jump|Clapping|Pogo|Bound|Running| Run|High Knees|Butt Kicks|Double Under|Burpee|Plank Jack|Seal Jack).*");
@@ -178,11 +262,11 @@ public final class ReviewRules {
         boolean hold=n.matches(".*( Hold|Wall Sit|Isometric Back Extension| Plank|Boat Pose)")||category.equals("ALONGAMENTO");
         boolean one=n.matches(".*(Single-|Lunge|Split Squat|Step-|Side Plank|One-Arm|Concentration|Suitcase|Pistol|Skater Squat|Shrimp|Meadows|Lean.*Raise).*");
         boolean alternating=n.matches(".*(Alternating|Walk|Walking|Climber|Crawl|Cycling|Running| Run|Foot|High Knees|Shoulder Tap|Bird Dog|Dead Bug).*");
-        if(n.matches(".*(Shoulder Tap|Side Plank Leg Raise|Plank Up-Down|Plank Hip Dip|Plank Reach|Shoulder Press|Sit-Up|Standing Leg Swing|Elliptical|Stair Climber|Crab Walk|Glute-Ham|Leg Curl|Hip Dip|Extension|Tuck-Up|Lateral Raise|Donkey|Kickback|Hammer Curl|Decline|Split Squat|Paused|Deficit|Incline|Box Squat).*")&&!n.equals("Machine Shoulder Press"))
+        if(variant==null&&n.matches(".*(Shoulder Tap|Side Plank Leg Raise|Plank Up-Down|Plank Hip Dip|Plank Reach|Shoulder Press|Sit-Up|Standing Leg Swing|Elliptical|Stair Climber|Crab Walk|Glute-Ham|Leg Curl|Hip Dip|Extension|Tuck-Up|Lateral Raise|Donkey|Kickback|Hammer Curl|Decline|Split Squat|Paused|Deficit|Incline|Box Squat).*")&&!n.equals("Machine Shoulder Press"))
             doubts.add("Confirmar apoios e execução da variante.");
         if(advanced)doubts.add("Verificar impacto, controlo e pré-requisitos técnicos.");
         if(e.getClinicalIndications()!=null&&!e.getClinicalIndications().isBlank())doubts.add("Indicações clínicas existentes. Avaliação profissional necessária.");
-        if(n.matches(".*(Incline|Decline|Landmine|Arnold|Push Press|Cross|Staggered|Smith|Cable Fly|T-Bar|EZ-Bar|High Row|Seal Row|Zottman|Z Press|Skull|JM Press|Tate|Self-Resisted|Star|Curtsy|Ball|Pike|Wall|Banded|Chest-Supported|Side-Lying|Prone|Straight-Arm|Pullover|Isometric|Scapular|Assisted|Larsen|Spoto).*"))
+        if(variant==null&&n.matches(".*(Incline|Decline|Landmine|Arnold|Push Press|Cross|Staggered|Smith|Cable Fly|T-Bar|EZ-Bar|High Row|Seal Row|Zottman|Z Press|Skull|JM Press|Tate|Self-Resisted|Star|Curtsy|Ball|Pike|Wall|Banded|Chest-Supported|Side-Lying|Prone|Straight-Arm|Pullover|Isometric|Scapular|Assisted|Larsen|Spoto).*"))
             doubts.add("Confirmar variante, plano de movimento e acessórios.");
         var gear=EnumSet.noneOf(Equipment.class);
         if(GEAR.containsKey(material))gear.add(GEAR.get(material));
@@ -195,6 +279,11 @@ public final class ReviewRules {
         if(n.contains("Step-Up")||n.contains("Step-Down"))gear.add(Equipment.STEP);
         if(n.matches("(High-Bar Back|Low-Bar Back|Front) Squat"))gear.add(Equipment.RACK);
         if(n.contains("Smith")){gear.remove(Equipment.BARBELL);gear.add(Equipment.MACHINE);}
+        if(variant!=null){
+            if(!variant.equipment().containsAll(gear))
+                doubts.add("Acessórios divergentes entre a ficha e a referência técnica.");
+            gear.addAll(variant.equipment());
+        }
         if(n.contains("Dumbbell")&&!gear.contains(Equipment.DUMBBELL)||n.contains("Barbell")&&!gear.contains(Equipment.BARBELL)
             ||n.contains("Cable")&&!gear.contains(Equipment.CABLE)||n.contains("Band")&&!gear.contains(Equipment.RESISTANCE_BAND))
             doubts.add("O equipamento diverge do nome da variante.");
@@ -227,6 +316,7 @@ public final class ReviewRules {
         var refs=new LinkedHashSet<>(List.of(VERSION+" · "+category+" · "+m.pattern+" · "+material,
             "https://www.nasm.org/certified-personal-trainer/the-opt-model",guide,
             "https://www.acefitness.org/resources/everyone/exercise-library/"));
+        if(variant!=null)refs.add(variant.article());
         if(n.equals("Leg Press"))refs.add("https://www.mayoclinic.org/healthy-lifestyle/fitness/multimedia/leg-press/vid-20084684");
         if(n.equals("Machine Chest Press"))refs.add("https://www.mayoclinic.org/healthy-lifestyle/fitness/multimedia/chest-press/vid-20084687");
         if(n.equals("Bird Dog"))refs.add("https://www.acefitness.org/resources/everyone/exercise-library/14/bird-dog/");
@@ -235,8 +325,8 @@ public final class ReviewRules {
         var confidence=doubts.isEmpty()?"MODERATE":"LOW";
         refs.add(VERSION+" · "+confidence+" · "+n);
         var meta=new ExerciseMetadata(Set.of(m.main),m.secondary==null?Set.of():Set.of(m.secondary),
-            Set.of(m.pattern),Set.of(m.plane),gear,Set.of(),level,one||advanced?Level.HIGH:level,level,
-            highImpact?Level.HIGH:Level.LOW,alternating?Laterality.ALTERNATING:one?Laterality.UNILATERAL:Laterality.BILATERAL,
+            Set.of(m.pattern),Set.of(m.plane),gear,Set.of(),level,one||advanced||variant!=null&&variant.side()==Laterality.UNILATERAL?Level.HIGH:level,level,
+            highImpact?Level.HIGH:Level.LOW,variant!=null?variant.side():alternating?Laterality.ALTERNATING:one?Laterality.UNILATERAL:Laterality.BILATERAL,
             hold?Set.of(Contraction.ISOMETRIC):n.equals("Negative Pull-Up")?Set.of(Contraction.ECCENTRIC):
             Set.of(Contraction.CONCENTRIC,Contraction.ECCENTRIC),m.isolated?Articulation.SINGLE_JOINT:Articulation.MULTI_JOINT,
             opt,goals,strength?Set.of(Level.HIGH):Set.of(level),Set.of(advanced?Capacity.NEEDS_SUPERVISION:Capacity.INDEPENDENT),Set.of(),refs);
