@@ -1,0 +1,379 @@
+Barbell Bench Press	PEITO	Peitoral	Barra
+Incline Barbell Bench Press	PEITO	Peitoral	Barra
+Decline Barbell Bench Press	PEITO	Peitoral	Barra
+Barbell Floor Press	PEITO	Peitoral	Barra
+Wide-Grip Bench Press	PEITO	Peitoral	Barra
+Reverse-Grip Bench Press	PEITO	Peitoral	Barra
+Larsen Press	PEITO	Peitoral	Barra
+Spoto Press	PEITO	Peitoral	Barra
+Dumbbell Bench Press	PEITO	Peitoral	Halteres
+Incline Dumbbell Press	PEITO	Peitoral	Halteres
+Decline Dumbbell Press	PEITO	Peitoral	Halteres
+Dumbbell Floor Press	PEITO	Peitoral	Halteres
+Dumbbell Squeeze Press	PEITO	Peitoral	Halteres
+Dumbbell Fly	PEITO	Peitoral	Halteres
+Incline Dumbbell Fly	PEITO	Peitoral	Halteres
+Decline Dumbbell Fly	PEITO	Peitoral	Halteres
+Single-Arm Dumbbell Bench Press	PEITO	Peitoral	Halteres
+Cable Crossover	PEITO	Peitoral	Polia
+Low-to-High Cable Fly	PEITO	Peitoral	Polia
+High-to-Low Cable Fly	PEITO	Peitoral	Polia
+Standing Cable Chest Press	PEITO	Peitoral	Polia
+Single-Arm Cable Fly	PEITO	Peitoral	Polia
+Incline Cable Chest Press	PEITO	Peitoral	Polia
+Machine Chest Press	PEITO	Peitoral	Máquina
+Machine Incline Press	PEITO	Peitoral	Máquina
+Pec Deck Fly	PEITO	Peitoral	Máquina
+Smith Machine Bench Press	PEITO	Peitoral	Máquina
+Smith Machine Incline Press	PEITO	Peitoral	Máquina
+Push-Up	PEITO	Peitoral	Peso corporal
+Incline Push-Up	PEITO	Peitoral	Peso corporal
+Decline Push-Up	PEITO	Peitoral	Peso corporal
+Wide Push-Up	PEITO	Peitoral	Peso corporal
+Archer Push-Up	PEITO	Peitoral	Peso corporal
+Clapping Push-Up	PEITO	Peitoral	Peso corporal
+Staggered Push-Up	PEITO	Peitoral	Peso corporal
+Hand-Release Push-Up	PEITO	Peitoral	Peso corporal
+Knee Push-Up	PEITO	Peitoral	Peso corporal
+Pull-Up	COSTAS	Dorsais	Barra fixa
+Chin-Up	COSTAS	Dorsais	Barra fixa
+Neutral-Grip Pull-Up	COSTAS	Dorsais	Barra fixa
+Wide-Grip Pull-Up	COSTAS	Dorsais	Barra fixa
+Scapular Pull-Up	COSTAS	Dorsais	Barra fixa
+Commando Pull-Up	COSTAS	Dorsais	Barra fixa
+Negative Pull-Up	COSTAS	Dorsais	Barra fixa
+Chest-to-Bar Pull-Up	COSTAS	Dorsais	Barra fixa
+Lat Pulldown	COSTAS	Dorsais	Polia
+Close-Grip Lat Pulldown	COSTAS	Dorsais	Polia
+Reverse-Grip Lat Pulldown	COSTAS	Dorsais	Polia
+Single-Arm Lat Pulldown	COSTAS	Dorsais	Polia
+Straight-Arm Pulldown	COSTAS	Dorsais	Polia
+Seated Cable Row	COSTAS	Dorsais	Polia
+Wide-Grip Cable Row	COSTAS	Dorsais	Polia
+Single-Arm Cable Row	COSTAS	Dorsais	Polia
+Kneeling Cable Pullover	COSTAS	Dorsais	Polia
+Bent-Over Barbell Row	COSTAS	Dorsais	Barra
+Pendlay Row	COSTAS	Dorsais	Barra
+Yates Row	COSTAS	Dorsais	Barra
+T-Bar Row	COSTAS	Dorsais	Barra
+Meadows Row	COSTAS	Dorsais	Barra
+Seal Row	COSTAS	Dorsais	Barra
+Inverted Row	COSTAS	Dorsais	Barra
+Single-Arm Dumbbell Row	COSTAS	Dorsais	Halteres
+Chest-Supported Dumbbell Row	COSTAS	Dorsais	Halteres
+Dumbbell Pullover	COSTAS	Dorsais	Halteres
+Renegade Row	COSTAS	Dorsais	Halteres
+Dumbbell Bent-Over Row	COSTAS	Dorsais	Halteres
+Dumbbell High Row	COSTAS	Dorsais	Halteres
+Assisted Pull-Up	COSTAS	Dorsais	Máquina
+Machine High Row	COSTAS	Dorsais	Máquina
+Machine Low Row	COSTAS	Dorsais	Máquina
+Machine Pullover	COSTAS	Dorsais	Máquina
+Chest-Supported Machine Row	COSTAS	Dorsais	Máquina
+Barbell Shrug	COSTAS	Trapézio	Barra
+Behind-the-Back Barbell Shrug	COSTAS	Trapézio	Barra
+Overhead Barbell Shrug	COSTAS	Trapézio	Barra
+Back Extension	COSTAS	Lombar	Banco
+Reverse Hyperextension	COSTAS	Lombar	Banco
+Isometric Back Extension	COSTAS	Lombar	Banco
+Overhead Barbell Press	OMBROS	Deltoide anterior	Barra
+Push Press	OMBROS	Deltoide anterior	Barra
+Seated Barbell Shoulder Press	OMBROS	Deltoide anterior	Barra
+Z Press	OMBROS	Deltoide anterior	Barra
+Landmine Press	OMBROS	Deltoide anterior	Barra
+Barbell Front Raise	OMBROS	Deltoide anterior	Barra
+Dumbbell Shoulder Press	OMBROS	Deltoide anterior	Halteres
+Arnold Press	OMBROS	Deltoide anterior	Halteres
+Seated Dumbbell Shoulder Press	OMBROS	Deltoide anterior	Halteres
+Dumbbell Front Raise	OMBROS	Deltoide anterior	Halteres
+Alternating Dumbbell Shoulder Press	OMBROS	Deltoide anterior	Halteres
+Half-Kneeling Dumbbell Press	OMBROS	Deltoide anterior	Halteres
+Dumbbell Lateral Raise	OMBROS	Deltoide lateral	Halteres
+Seated Lateral Raise	OMBROS	Deltoide lateral	Halteres
+Leaning Dumbbell Lateral Raise	OMBROS	Deltoide lateral	Halteres
+Dumbbell Upright Row	OMBROS	Deltoide lateral	Halteres
+Side-Lying Lateral Raise	OMBROS	Deltoide lateral	Halteres
+Bent-Over Reverse Fly	OMBROS	Deltoide posterior	Halteres
+Prone Y Raise	OMBROS	Deltoide posterior	Halteres
+Prone T Raise	OMBROS	Deltoide posterior	Halteres
+Rear Delt Row	OMBROS	Deltoide posterior	Halteres
+Face Pull	OMBROS	Deltoide posterior	Polia
+Cable Reverse Fly	OMBROS	Deltoide posterior	Polia
+Single-Arm Rear Delt Fly	OMBROS	Deltoide posterior	Polia
+Cable Lateral Raise	OMBROS	Deltoide lateral	Polia
+Behind-the-Back Cable Lateral Raise	OMBROS	Deltoide lateral	Polia
+Cable Upright Row	OMBROS	Deltoide lateral	Polia
+Pike Push-Up	OMBROS	Deltoide anterior	Peso corporal
+Wall Handstand Push-Up	OMBROS	Deltoide anterior	Peso corporal
+Wall Walk	OMBROS	Deltoide anterior	Peso corporal
+Elevated Pike Push-Up	OMBROS	Deltoide anterior	Peso corporal
+Machine Shoulder Press	OMBROS	Deltoides	Máquina
+Machine Lateral Raise	OMBROS	Deltoides	Máquina
+Reverse Pec Deck	OMBROS	Deltoides	Máquina
+Dumbbell Curl	BRAÇOS	Bíceps	Halteres
+Hammer Curl	BRAÇOS	Bíceps	Halteres
+Concentration Curl	BRAÇOS	Bíceps	Halteres
+Incline Dumbbell Curl	BRAÇOS	Bíceps	Halteres
+Spider Curl	BRAÇOS	Bíceps	Halteres
+Zottman Curl	BRAÇOS	Bíceps	Halteres
+Cross-Body Hammer Curl	BRAÇOS	Bíceps	Halteres
+Dumbbell Preacher Curl	BRAÇOS	Bíceps	Halteres
+Reverse Dumbbell Curl	BRAÇOS	Bíceps	Halteres
+Barbell Curl	BRAÇOS	Bíceps	Barra
+EZ-Bar Curl	BRAÇOS	Bíceps	Barra
+Reverse Barbell Curl	BRAÇOS	Bíceps	Barra
+Barbell Drag Curl	BRAÇOS	Bíceps	Barra
+Barbell Preacher Curl	BRAÇOS	Bíceps	Barra
+Cable Curl	BRAÇOS	Bíceps	Polia
+Rope Hammer Curl	BRAÇOS	Bíceps	Polia
+Bayesian Cable Curl	BRAÇOS	Bíceps	Polia
+High Cable Curl	BRAÇOS	Bíceps	Polia
+Single-Arm Cable Preacher Curl	BRAÇOS	Bíceps	Polia
+Rope Triceps Pushdown	BRAÇOS	Tríceps	Polia
+Straight-Bar Triceps Pushdown	BRAÇOS	Tríceps	Polia
+Reverse-Grip Triceps Pushdown	BRAÇOS	Tríceps	Polia
+Overhead Cable Triceps Extension	BRAÇOS	Tríceps	Polia
+Cable Triceps Kickback	BRAÇOS	Tríceps	Polia
+Cross-Body Cable Triceps Extension	BRAÇOS	Tríceps	Polia
+Dumbbell Triceps Kickback	BRAÇOS	Tríceps	Halteres
+Overhead Dumbbell Triceps Extension	BRAÇOS	Tríceps	Halteres
+Dumbbell Skull Crusher	BRAÇOS	Tríceps	Halteres
+Tate Press	BRAÇOS	Tríceps	Halteres
+Rolling Dumbbell Triceps Extension	BRAÇOS	Tríceps	Halteres
+Close-Grip Bench Press	BRAÇOS	Tríceps	Barra
+EZ-Bar Skull Crusher	BRAÇOS	Tríceps	Barra
+JM Press	BRAÇOS	Tríceps	Barra
+Barbell Overhead Triceps Extension	BRAÇOS	Tríceps	Barra
+Diamond Push-Up	BRAÇOS	Tríceps	Peso corporal
+Bodyweight Triceps Extension	BRAÇOS	Tríceps	Peso corporal
+Sphinx Push-Up	BRAÇOS	Tríceps	Peso corporal
+Dumbbell Wrist Curl	BRAÇOS	Antebraços	Halteres
+Reverse Dumbbell Wrist Curl	BRAÇOS	Antebraços	Halteres
+Dumbbell Forearm Pronation	BRAÇOS	Antebraços	Halteres
+Dumbbell Forearm Supination	BRAÇOS	Antebraços	Halteres
+High-Bar Back Squat	PERNAS	Quadricípite	Barra
+Low-Bar Back Squat	PERNAS	Quadricípite	Barra
+Front Squat	PERNAS	Quadricípite	Barra
+Zercher Squat	PERNAS	Quadricípite	Barra
+Box Squat	PERNAS	Quadricípite	Barra
+Overhead Squat	PERNAS	Quadricípite	Barra
+Barbell Split Squat	PERNAS	Quadricípite	Barra
+Barbell Reverse Lunge	PERNAS	Quadricípite	Barra
+Barbell Walking Lunge	PERNAS	Quadricípite	Barra
+Barbell Step-Up	PERNAS	Quadricípite	Barra
+Landmine Squat	PERNAS	Quadricípite	Barra
+Goblet Squat	PERNAS	Quadricípite	Halteres
+Dumbbell Front Squat	PERNAS	Quadricípite	Halteres
+Dumbbell Bulgarian Split Squat	PERNAS	Quadricípite	Halteres
+Dumbbell Forward Lunge	PERNAS	Quadricípite	Halteres
+Dumbbell Reverse Lunge	PERNAS	Quadricípite	Halteres
+Dumbbell Walking Lunge	PERNAS	Quadricípite	Halteres
+Dumbbell Step-Up	PERNAS	Quadricípite	Halteres
+Dumbbell Split Squat	PERNAS	Quadricípite	Halteres
+Dumbbell Lateral Step-Up	PERNAS	Quadricípite	Halteres
+Leg Press	PERNAS	Quadricípite	Máquina
+Single-Leg Press	PERNAS	Quadricípite	Máquina
+Hack Squat	PERNAS	Quadricípite	Máquina
+Pendulum Squat	PERNAS	Quadricípite	Máquina
+Leg Extension	PERNAS	Quadricípite	Máquina
+Single-Leg Extension	PERNAS	Quadricípite	Máquina
+Smith Machine Squat	PERNAS	Quadricípite	Máquina
+Belt Squat	PERNAS	Quadricípite	Máquina
+Smith Machine Split Squat	PERNAS	Quadricípite	Máquina
+Bodyweight Squat	PERNAS	Quadricípite	Peso corporal
+Jump Squat	PERNAS	Quadricípite	Peso corporal
+Wall Sit	PERNAS	Quadricípite	Peso corporal
+Pistol Squat	PERNAS	Quadricípite	Peso corporal
+Shrimp Squat	PERNAS	Quadricípite	Peso corporal
+Split Squat	PERNAS	Quadricípite	Peso corporal
+Jumping Lunge	PERNAS	Quadricípite	Peso corporal
+Reverse Lunge	PERNAS	Quadricípite	Peso corporal
+Walking Lunge	PERNAS	Quadricípite	Peso corporal
+Forward Lunge	PERNAS	Quadricípite	Peso corporal
+Skater Squat	PERNAS	Quadricípite	Peso corporal
+Reverse Nordic Curl	PERNAS	Quadricípite	Peso corporal
+Step-Down	PERNAS	Quadricípite	Peso corporal
+Romanian Deadlift	PERNAS	Isquiotibiais	Barra
+Stiff-Leg Deadlift	PERNAS	Isquiotibiais	Barra
+Barbell Good Morning	PERNAS	Isquiotibiais	Barra
+Single-Leg Barbell Romanian Deadlift	PERNAS	Isquiotibiais	Barra
+Seated Good Morning	PERNAS	Isquiotibiais	Barra
+Dumbbell Romanian Deadlift	PERNAS	Isquiotibiais	Halteres
+Single-Leg Dumbbell Deadlift	PERNAS	Isquiotibiais	Halteres
+Kickstand Dumbbell Romanian Deadlift	PERNAS	Isquiotibiais	Halteres
+Dumbbell Leg Curl	PERNAS	Isquiotibiais	Halteres
+Seated Leg Curl	PERNAS	Isquiotibiais	Máquina
+Lying Leg Curl	PERNAS	Isquiotibiais	Máquina
+Standing Leg Curl	PERNAS	Isquiotibiais	Máquina
+Glute-Ham Raise	PERNAS	Isquiotibiais	Máquina
+Nordic Hamstring Curl	PERNAS	Isquiotibiais	Peso corporal
+Hamstring Walkout	PERNAS	Isquiotibiais	Peso corporal
+Single-Leg Romanian Deadlift	PERNAS	Isquiotibiais	Peso corporal
+Long-Lever Glute Bridge	PERNAS	Isquiotibiais	Peso corporal
+Conventional Deadlift	PERNAS	Glúteos	Barra
+Sumo Deadlift	PERNAS	Glúteos	Barra
+Barbell Hip Thrust	PERNAS	Glúteos	Barra
+Barbell Glute Bridge	PERNAS	Glúteos	Barra
+Deficit Deadlift	PERNAS	Glúteos	Barra
+Paused Deadlift	PERNAS	Glúteos	Barra
+Barbell Single-Leg Hip Thrust	PERNAS	Glúteos	Barra
+Glute Bridge	PERNAS	Glúteos	Peso corporal
+Single-Leg Glute Bridge	PERNAS	Glúteos	Peso corporal
+Frog Pump	PERNAS	Glúteos	Peso corporal
+Donkey Kick	PERNAS	Glúteos	Peso corporal
+Fire Hydrant	PERNAS	Glúteos	Peso corporal
+Side-Lying Hip Abduction	PERNAS	Glúteos	Peso corporal
+Curtsy Lunge	PERNAS	Glúteos	Peso corporal
+Single-Leg Hip Thrust	PERNAS	Glúteos	Peso corporal
+Hip Airplane	PERNAS	Glúteos	Peso corporal
+Banded Lateral Walk	PERNAS	Glúteos	Elástico
+Monster Walk	PERNAS	Glúteos	Elástico
+Banded Clamshell	PERNAS	Glúteos	Elástico
+Banded Glute Bridge	PERNAS	Glúteos	Elástico
+Banded Squat	PERNAS	Glúteos	Elástico
+Banded Kickback	PERNAS	Glúteos	Elástico
+Cable Pull-Through	PERNAS	Glúteos	Polia
+Cable Glute Kickback	PERNAS	Glúteos	Polia
+Standing Cable Hip Abduction	PERNAS	Glúteos	Polia
+Kettlebell Swing	PERNAS	Glúteos	Kettlebell
+Single-Arm Kettlebell Swing	PERNAS	Glúteos	Kettlebell
+Kettlebell Deadlift	PERNAS	Glúteos	Kettlebell
+Kettlebell Sumo Deadlift	PERNAS	Glúteos	Kettlebell
+Cossack Squat	PERNAS	Adutores	Peso corporal
+Lateral Lunge	PERNAS	Adutores	Peso corporal
+Side-Lying Hip Adduction	PERNAS	Adutores	Peso corporal
+Sumo Squat	PERNAS	Adutores	Peso corporal
+Standing Calf Raise	PERNAS	Gémeos	Máquina
+Seated Calf Raise	PERNAS	Gémeos	Máquina
+Leg Press Calf Raise	PERNAS	Gémeos	Máquina
+Donkey Calf Raise	PERNAS	Gémeos	Máquina
+Single-Leg Calf Raise	PERNAS	Gémeos	Peso corporal
+Bent-Knee Calf Raise	PERNAS	Gémeos	Peso corporal
+Pogo Jump	PERNAS	Gémeos	Peso corporal
+Tiptoe Walk	PERNAS	Gémeos	Peso corporal
+Forearm Plank	CORE	Estabilização	Peso corporal
+High Plank	CORE	Estabilização	Peso corporal
+Side Plank	CORE	Estabilização	Peso corporal
+Reverse Plank	CORE	Estabilização	Peso corporal
+Plank Shoulder Tap	CORE	Estabilização	Peso corporal
+Plank Up-Down	CORE	Estabilização	Peso corporal
+Plank Hip Dip	CORE	Estabilização	Peso corporal
+Plank Jack	CORE	Estabilização	Peso corporal
+Plank Reach	CORE	Estabilização	Peso corporal
+Star Side Plank	CORE	Estabilização	Peso corporal
+Bird Dog	CORE	Estabilização	Peso corporal
+Dead Bug	CORE	Estabilização	Peso corporal
+Hollow Body Hold	CORE	Estabilização	Peso corporal
+Hollow Body Rock	CORE	Estabilização	Peso corporal
+Bear Crawl	CORE	Estabilização	Peso corporal
+Bear Plank	CORE	Estabilização	Peso corporal
+Superman Hold	CORE	Estabilização	Peso corporal
+Side Plank Leg Raise	CORE	Estabilização	Peso corporal
+Mountain Climber	CORE	Estabilização	Peso corporal
+Inchworm	CORE	Estabilização	Peso corporal
+Crunch	CORE	Abdominais	Peso corporal
+Reverse Crunch	CORE	Abdominais	Peso corporal
+Bicycle Crunch	CORE	Abdominais	Peso corporal
+V-Up	CORE	Abdominais	Peso corporal
+Sit-Up	CORE	Abdominais	Peso corporal
+Butterfly Sit-Up	CORE	Abdominais	Peso corporal
+Flutter Kicks	CORE	Abdominais	Peso corporal
+Scissor Kicks	CORE	Abdominais	Peso corporal
+Lying Leg Raise	CORE	Abdominais	Peso corporal
+Toe Touch Crunch	CORE	Abdominais	Peso corporal
+Heel Tap	CORE	Abdominais	Peso corporal
+Jackknife Sit-Up	CORE	Abdominais	Peso corporal
+Tuck-Up	CORE	Abdominais	Peso corporal
+Side Crunch	CORE	Abdominais	Peso corporal
+Dragon Flag	CORE	Abdominais	Peso corporal
+Boat Pose	CORE	Abdominais	Peso corporal
+Cable Wood Chop	CORE	Rotação	Polia
+Low Cable Lift	CORE	Rotação	Polia
+Pallof Press	CORE	Rotação	Polia
+Pallof Press Walkout	CORE	Rotação	Polia
+Cable Russian Twist	CORE	Rotação	Polia
+Hanging Knee Raise	CORE	Abdominais	Barra fixa
+Hanging Leg Raise	CORE	Abdominais	Barra fixa
+Toes-to-Bar	CORE	Abdominais	Barra fixa
+Hanging Windshield Wiper	CORE	Abdominais	Barra fixa
+Hanging Oblique Knee Raise	CORE	Abdominais	Barra fixa
+Turkish Get-Up	CORE	Estabilização	Kettlebell
+Kettlebell Windmill	CORE	Estabilização	Kettlebell
+Kettlebell Suitcase Carry	CORE	Estabilização	Kettlebell
+Kettlebell Front Rack Carry	CORE	Estabilização	Kettlebell
+Kettlebell Overhead Carry	CORE	Estabilização	Kettlebell
+Kettlebell Halo	CORE	Estabilização	Kettlebell
+Stir the Pot	CORE	Estabilização	Bola suíça
+Swiss Ball Rollout	CORE	Estabilização	Bola suíça
+Swiss Ball Pike	CORE	Estabilização	Bola suíça
+Swiss Ball Knee Tuck	CORE	Estabilização	Bola suíça
+Swiss Ball Plank	CORE	Estabilização	Bola suíça
+Jumping Jack	CARDIO	Corpo inteiro	Peso corporal
+Burpee	CARDIO	Corpo inteiro	Peso corporal
+High Knees	CARDIO	Corpo inteiro	Peso corporal
+Butt Kicks	CARDIO	Corpo inteiro	Peso corporal
+Skater Jump	CARDIO	Corpo inteiro	Peso corporal
+Shuttle Run	CARDIO	Corpo inteiro	Peso corporal
+Running in Place	CARDIO	Corpo inteiro	Peso corporal
+Jumping Jack Squat	CARDIO	Corpo inteiro	Peso corporal
+Broad Jump	CARDIO	Corpo inteiro	Peso corporal
+Seal Jack	CARDIO	Corpo inteiro	Peso corporal
+Fast Feet	CARDIO	Corpo inteiro	Peso corporal
+Shadow Boxing	CARDIO	Corpo inteiro	Peso corporal
+Star Jump	CARDIO	Corpo inteiro	Peso corporal
+Lateral Bound and Stick	CARDIO	Corpo inteiro	Peso corporal
+Crab Walk	CARDIO	Corpo inteiro	Peso corporal
+Treadmill Run	CARDIO	Corpo inteiro	Máquina
+Incline Treadmill Walk	CARDIO	Corpo inteiro	Máquina
+Stationary Cycling	CARDIO	Corpo inteiro	Máquina
+Elliptical Training	CARDIO	Corpo inteiro	Máquina
+Rowing Ergometer	CARDIO	Corpo inteiro	Máquina
+Ski Ergometer	CARDIO	Corpo inteiro	Máquina
+Stair Climber	CARDIO	Corpo inteiro	Máquina
+Air Bike Sprint	CARDIO	Corpo inteiro	Máquina
+Jump Rope	CARDIO	Corpo inteiro	Corda
+Double Under	CARDIO	Corpo inteiro	Corda
+Alternating Foot Jump Rope	CARDIO	Corpo inteiro	Corda
+Jump Rope Crossover	CARDIO	Corpo inteiro	Corda
+90/90 Hip Switch	MOBILIDADE	Anca	Peso corporal
+Hip Circle	MOBILIDADE	Anca	Peso corporal
+Adductor Rock Back	MOBILIDADE	Anca	Peso corporal
+Quadruped Hip Circle	MOBILIDADE	Anca	Peso corporal
+Deep Squat Hold	MOBILIDADE	Anca	Peso corporal
+Standing Leg Swing	MOBILIDADE	Anca	Peso corporal
+Lateral Leg Swing	MOBILIDADE	Anca	Peso corporal
+Shin Box Get-Up	MOBILIDADE	Anca	Peso corporal
+Cat-Cow	MOBILIDADE	Coluna	Peso corporal
+Open Book Rotation	MOBILIDADE	Coluna	Peso corporal
+Thread the Needle	MOBILIDADE	Coluna	Peso corporal
+Quadruped Thoracic Rotation	MOBILIDADE	Coluna	Peso corporal
+Seated Thoracic Rotation	MOBILIDADE	Coluna	Peso corporal
+Scorpion Stretch	MOBILIDADE	Coluna	Peso corporal
+Arm Circle	MOBILIDADE	Ombros	Peso corporal
+Wall Slide	MOBILIDADE	Ombros	Peso corporal
+Scapular Push-Up	MOBILIDADE	Ombros	Peso corporal
+Prone Swimmer	MOBILIDADE	Ombros	Peso corporal
+Shoulder Controlled Articular Rotation	MOBILIDADE	Ombros	Peso corporal
+Knee-to-Wall Ankle Mobilization	MOBILIDADE	Tornozelo	Peso corporal
+Ankle Circle	MOBILIDADE	Tornozelo	Peso corporal
+Heel-to-Toe Rock	MOBILIDADE	Tornozelo	Peso corporal
+Standing Quad Stretch	ALONGAMENTO	Membros inferiores	Peso corporal
+Seated Hamstring Stretch	ALONGAMENTO	Membros inferiores	Peso corporal
+Half-Kneeling Hip Flexor Stretch	ALONGAMENTO	Membros inferiores	Peso corporal
+Butterfly Stretch	ALONGAMENTO	Membros inferiores	Peso corporal
+Supine Figure Four Stretch	ALONGAMENTO	Membros inferiores	Peso corporal
+Pigeon Stretch	ALONGAMENTO	Membros inferiores	Peso corporal
+Standing Calf Stretch	ALONGAMENTO	Membros inferiores	Peso corporal
+Frog Stretch	ALONGAMENTO	Membros inferiores	Peso corporal
+Seated Straddle Stretch	ALONGAMENTO	Membros inferiores	Peso corporal
+Child's Pose	ALONGAMENTO	Tronco	Peso corporal
+Cobra Stretch	ALONGAMENTO	Tronco	Peso corporal
+Doorway Chest Stretch	ALONGAMENTO	Tronco	Peso corporal
+Cross-Body Shoulder Stretch	ALONGAMENTO	Tronco	Peso corporal
+Overhead Triceps Stretch	ALONGAMENTO	Tronco	Peso corporal
+Standing Side Bend	ALONGAMENTO	Tronco	Peso corporal
+Supine Spinal Twist	ALONGAMENTO	Tronco	Peso corporal
+Self-Resisted Single-Arm Row	COSTAS	Dorsais	Peso corporal
+Self-Resisted Single-Arm Lat Pulldown	COSTAS	Dorsais	Peso corporal
+Seated Resistance Band Row	COSTAS	Dorsais	Elástico
+Single-Arm Resistance Band Lat Pulldown	COSTAS	Dorsais	Elástico

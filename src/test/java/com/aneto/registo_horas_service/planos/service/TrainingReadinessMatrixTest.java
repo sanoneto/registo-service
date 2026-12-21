@@ -116,7 +116,13 @@ class TrainingReadinessMatrixTest {
     }
 
     @Test
-    void fivePreparedProfilesDev() throws Exception {        var registry = new ProtocolRegistry();
+    void fivePreparedProfilesDev() throws Exception {
+        var registry = new ProtocolRegistry();
+        var engine = fixtureEngine(registry);
+        writePhaseExamples(registry,engine);
+    }
+
+    private PrescriptionOrchestrator fixtureEngine(ProtocolRegistry registry) {
         var baselinePolicy = new PrescriptionPolicy("readiness-fixture", "25,20,20,15,10,5,5", 8, 12, 12, "3,4,2", "85,95,80");
         var metadata = mock(ExerciseCatalogMetadataRepository.class);
         var inventory = mock(ExerciseRepository.class);
@@ -134,6 +140,37 @@ class TrainingReadinessMatrixTest {
         var engine = new PrescriptionOrchestrator(registry, opt, eligible,
                 new WeeklyPrescriptionPlanner(ranker, duration, volume, validator, baselinePolicy), validator, duration, volume);
 
+        return engine;
+    }
+
+    @Test
+    void commercialScenariosWithIsolatedCatalogue() {
+        var registry = new ProtocolRegistry();
+        var engine = fixtureEngine(registry);
+        var scenarios = List.of("hypertrophy","max-strength","fat-loss-conditioning","beginner","home");
+        for (String scenario : scenarios) {
+            var phase = switch(scenario) {
+                case "hypertrophy" -> 3;
+                case "max-strength" -> 4;
+                default -> 1;
+            };
+            var base = profiles(registry).stream().filter(r->r.profile().equals("SYNTH-P"+phase+"-3"))
+                    .findFirst().orElseThrow().context();
+            boolean beginner = scenario.equals("beginner");
+            var readiness = phase == 1 ? new Readiness(Screening.CLEARED,
+                    scenario.equals("fat-loss-conditioning") ? Goal.ENDURANCE : Goal.GENERAL_FITNESS,
+                    Set.of(Preparation.FOUNDATIONAL_CONTROL), Capacity.INDEPENDENT, List.of()) : base.readiness();
+            var ctx = new Context(base.protocolId(),readiness,beginner ? Level.LOW : base.experience(),
+                    Recovery.NORMAL,scenario.equals("home") ? Set.of() : base.equipment(),
+                    Set.of(),base.availability(),Set.of(),Set.of(),Map.of(),Set.of());
+            var result = engine.generate(ctx);
+            assertNotNull(result.plan(),scenario+result.issues());
+            assertEquals(3,result.plan().sessions().size(),scenario);
+            assertTrue(result.sessionSeconds().values().stream().allMatch(t->t<=2700),scenario);
+        }
+    }
+
+    private void writePhaseExamples(ProtocolRegistry registry, PrescriptionOrchestrator engine) throws Exception {
         var examples = new java.util.LinkedHashMap<String,Object>();
         for (var row : profiles(registry)) {
             if (!row.profile().endsWith("-3")) continue;

@@ -57,6 +57,14 @@ public class RegistroHorasController {
         return ResponseEntity.ok(registros);
     }
 
+    @PostMapping("/week")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('ADMIN','ESPECIALISTA','ESTAGIARIO','USER')")
+    public List<RegisterResponse> submitWeek(@Valid @RequestBody com.aneto.registo_horas_service.registoHoras.dto.request.WeekRequest week,
+                                             java.security.Principal principal) {
+        return registroHorasService.submitWeek(week.entries(), principal.getName());
+    }
+
     @Operation(summary = "Busca um registro específico por UUID")
     @GetMapping("/{uuid}")
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA','USER') or (hasRole('ESTAGIARIO'))")

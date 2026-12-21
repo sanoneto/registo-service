@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 public interface RegistosHorasService {
+    List<RegisterResponse> submitWeek(List<RegisterRequest> entries, String username);
 
     // Cria/Atualiza um registro (calcula as horas)
     RegisterResponse submeterHoras(RegisterRequest request, String username);
@@ -42,3 +43,4 @@ public interface RegistosHorasService {
 
 
 }
+

@@ -39,12 +39,21 @@ public class PlanoNotificacaoServiceImpl implements PlanoNotificacaoService {
 
     @Override
     public void notificarPlanoFechado(Plano plano) {
+        enviarFim(plano, false);
+    }
+
+    @Override
+    public void notificarAcessoExpirado(Plano plano) {
+        enviarFim(plano, true);
+    }
+
+    private void enviarFim(Plano plano, boolean comercial) {
         String dataFimFmt = plano.getDataFim() != null ? plano.getDataFim().format(DATA_PT) : "N/D";
         String especialista = (plano.getEspecialista() != null && !plano.getEspecialista().isBlank())
                 ? plano.getEspecialista()
                 : "Sem Especialista";
 
-        String msgTelegram = "🔒 *PLANO FECHADO (EXPIRADO)*\n\n" +
+        String msgTelegram = (comercial ? "🔒 *ACESSO EXPIRADO*\n\n" : "🔒 *PLANO FECHADO (EXPIRADO)*\n\n") +
                 "• *Aluno:* " + plano.getNomeAluno() + "\n" +
                 "• *Objetivo:* " + plano.getObjetivo() + "\n" +
                 "• *Especialista:* " + especialista + "\n" +
@@ -52,13 +61,13 @@ public class PlanoNotificacaoServiceImpl implements PlanoNotificacaoService {
                 "• *ID:* `" + plano.getId() + "`\n\n" +
                 "_Acede a Gestão de Planos para reativar após pagamento._";
 
-        String textoEmailGestao = "O plano abaixo expirou em " + dataFimFmt + " e passou automaticamente para FECHADO:\n\n" +
+        String textoEmailGestao = "O plano abaixo expirou em " + dataFimFmt + (comercial ? ". O ciclo de treino mantém-se.\n\n" : " e passou automaticamente para FECHADO:\n\n") +
                 "• Aluno: " + plano.getNomeAluno() + "\n" +
                 "• Objetivo: " + plano.getObjetivo() + "\n" +
                 "• Especialista: " + especialista + "\n" +
                 "• ID do plano: " + plano.getId();
 
-        notificarGestores(plano, msgTelegram, "Plano fechado por fim de validade: " + plano.getNomeAluno(), textoEmailGestao);
+        notificarGestores(plano, msgTelegram, (comercial ? "Acesso expirado: " : "Plano fechado por fim de validade: ") + plano.getNomeAluno(), textoEmailGestao);
 
         if (plano.isContaAssociada() && plano.getNomeAluno() != null && !plano.getNomeAluno().isBlank()) {
             ContactoRemotoDTO aluno = buscarContacto(plano.getNomeAluno());

@@ -149,6 +149,7 @@ public class TrainingExecutionAuthorization {
     }
 
     private TrainingPlanResponse requireExecutableContent(PlanoResponseDTO plan, TrainingPlanResponse content) {
+        if (plans.commercialAccessBlocked(plan.getId())) throw inaccessiblePlan();
         if (!plan.isContaAssociada()) throw inaccessiblePlan();
         requireCurrentCatalogue(content);
 

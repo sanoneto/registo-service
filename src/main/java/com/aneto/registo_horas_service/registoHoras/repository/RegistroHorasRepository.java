@@ -14,6 +14,19 @@ import java.util.Optional;
 import java.util.UUID;
 @Repository
 public interface RegistroHorasRepository extends JpaRepository<RegistosHoras, Long> {
+    // Serialize writes per verified owner, including concurrent browser tabs.
+    @Query(value = "select 1 from pg_advisory_xact_lock(hashtextextended(:owner,0))", nativeQuery=true)
+    int lockOwner(@Param("owner") String owner);
+
+    @Query("""
+        select count(r) from RegistosHoras r where r.userName=:owner and r.projectName=:project
+        and r.dataRegisto=:day and r.horaEntrada=:start and r.horaSaida=:end
+        and (:excluded is null or r.publicId<>:excluded)
+        """)
+    long duplicates(@Param("owner") String owner, @Param("project") String project,
+            @Param("day") java.time.LocalDate day, @Param("start") java.time.LocalTime start,
+            @Param("end") java.time.LocalTime end, @Param("excluded") UUID excluded);
+
 
     @Query(value = "SELECT ROUND(CAST(SUM(r.horas_trabalhadas) AS NUMERIC), 1) " +
             "FROM registos.registos_horas r " +

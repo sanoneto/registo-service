@@ -16,6 +16,15 @@ public class PlanoResponseDTO implements Serializable {
     private String nomeAluno;
     private String objetivo;
     private String especialista;
+    private String nomeEspecialista;
+    private String programa;
+    private String frequencia;
+    private String duracaoSessao;
+    private String origemAcesso;
+    private String pagamento;
+    private String acesso;
+    private String validadeComercial;
+    private String renovacao;
     private String estadoPlano;
     private String estadoPedido;
     private String link;

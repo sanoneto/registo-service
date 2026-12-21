@@ -17,7 +17,7 @@ import java.util.List;
 
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/api/auditoria")
+@RequestMapping({"/api/auditoria","/api/registos/auditoria"})
 public class AuditoriaController {
 
     // Assumindo que este repositório existe e estende JpaRepository
@@ -75,3 +75,4 @@ public class AuditoriaController {
         return ResponseEntity.ok(historico);
     }
 }
+
