@@ -53,8 +53,22 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
     @Value("${app.queries.monthly-summary}")
     private String monthlySummaryQuery;
 
+    private void checkInterval(String owner, String project, RegisterRequest request, UUID excluded) {
+        if (request.horaEntrada() == null || request.horaSaida() == null
+                || !request.horaSaida().isAfter(request.horaEntrada())) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+        registroHorasRepository.lockOwner(owner);
+        if (registroHorasRepository.duplicates(owner, project, request.dataRegisto(),
+                request.horaEntrada(), request.horaSaida(), excluded) > 0) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT);
+        }
+    }
+
     @Override
+    @Transactional
     public RegisterResponse submeterHoras(RegisterRequest request, String username) {
+        checkInterval(username, request.projectName(), request, null);
         RegistosHoras registro = requestMapper.mapToRegisterHoras(request);
 
         // Atribui o username obtido do token
@@ -67,6 +81,21 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
         return requestMapper.toResponse(saved);
     }
 
+    @Override
+    @Transactional
+    public List<RegisterResponse> submitWeek(List<RegisterRequest> entries, String username) {
+        var days = new java.util.HashSet<java.time.LocalDate>();
+        var monday = entries.get(0).dataRegisto().with(java.time.DayOfWeek.MONDAY);
+        for (var entry : entries) {
+            var date = entry.dataRegisto();
+            if (!days.add(date) || !date.with(java.time.DayOfWeek.MONDAY).equals(monday)
+                    || !entry.horaSaida().isAfter(entry.horaEntrada())) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+            }
+        }
+        return entries.stream().map(entry -> submeterHoras(entry, username)).toList();
+    }
+
     private double calcularHoras(LocalTime entrada, LocalTime saida) {
         if (entrada == null || saida == null || saida.isBefore(entrada)) {
             return 0.0;
@@ -76,11 +105,7 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
         // Calcula as horas em formato decimal
         double horasDecimais = duration.toMinutes() / 60.0;
 
-        // Arredonda o valor para uma casa decimal
-        // 1. Multiplica por 10 (ex: 2.666... vira 26.666...)
-        // 2. Arredonda para o inteiro mais próximo (ex: 27)
-        // 3. Divide por 10.0 (ex: 27 vira 2.7)
-        return Math.round(horasDecimais * 10.0) / 10.0;
+        return horasDecimais;
     }
 
     @Override
@@ -106,6 +131,7 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
 
         if (!HoursScope.current().permits(existing.getUserName()))
             throw new org.springframework.security.access.AccessDeniedException("Sem acesso ao registo");
+        checkInterval(existing.getUserName(), existing.getProjectName(), request, publicId);
         String dadosAnteriores = objectMapper.writeValueAsString(existing);
 
         // Atualiza campos
@@ -267,3 +293,4 @@ public class RegistosHorasServiceImpl implements RegistosHorasService {
 
 
 }
+
