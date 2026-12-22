@@ -5,7 +5,10 @@ DECLARE r text;
 BEGIN
  IF NOT EXISTS (SELECT FROM rc39.flyway_schema_history WHERE version='40' AND checksum=2096510569 AND success)
  OR NOT EXISTS (SELECT FROM rc39.flyway_schema_history WHERE version='39' AND type='BASELINE' AND success)
- OR (SELECT count(*) FROM rc39.flyway_schema_history)<>2
+ OR NOT EXISTS (SELECT FROM rc39.flyway_schema_history WHERE version='41' AND checksum=1051322427 AND success)
+ OR NOT EXISTS (SELECT FROM rc39.flyway_schema_history WHERE version='42' AND checksum=754844896 AND success)
+ OR NOT EXISTS (SELECT FROM rc39.flyway_schema_history WHERE version='43' AND checksum=-325439095 AND success)
+ OR (SELECT count(*) FROM rc39.flyway_schema_history)<>5
  OR EXISTS (SELECT FROM pg_roles WHERE rolname IN ('rc39_views','rc39_migrate','pa_horas_ddl') AND rolcanlogin)
  OR pg_has_role('rc39_migrate','rc39_views','MEMBER')
  OR has_schema_privilege('rc39_views','registos','CREATE')
@@ -25,6 +28,7 @@ BEGIN
     ('auth.user_allowed_modules','user_id'),('auth.user_allowed_modules','module_name'),
     ('billing.tb_subscriptions','user_public_id'),('billing.tb_subscriptions','module_code'),
     ('billing.tb_subscriptions','plan_code'),('billing.tb_subscriptions','status'),('billing.tb_subscriptions','current_period_end'),
+    ('billing.dashboard_trials','company_id'),('billing.dashboard_trials','started_at'),('billing.dashboard_subscriptions','company_id'),
     ('billing.dashboard_trials','account_id'),('billing.dashboard_trials','plan'),('billing.dashboard_trials','expires_at'),
     ('billing.dashboard_subscriptions','account_id'),('billing.dashboard_subscriptions','plan'),
     ('billing.dashboard_subscriptions','period_end'),('billing.dashboard_subscriptions','status'),

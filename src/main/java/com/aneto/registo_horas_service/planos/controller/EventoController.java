@@ -98,9 +98,7 @@ public class EventoController {
             @RequestHeader(value = "X-User-Id", required = false) String userId,
             Authentication authentication
     ) {
-        String resolvedUserId = (userId != null && !userId.isBlank())
-                ? userId
-                : (authentication != null ? authentication.getName() : null);
+        String resolvedUserId = com.aneto.registo_horas_service.registoHoras.HoursScope.current().id();
 
         log.info("Iniciando sincronização Google para utilizador: {}", resolvedUserId);
         List<EventsResponse> novosEventos = eventsService.syncFromGoogle(googleToken, resolvedUserId);

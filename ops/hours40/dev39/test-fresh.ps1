@@ -11,7 +11,7 @@ try{
  if(!$ready){throw 'Postgres indisponível'}
  $result=& "$PSScriptRoot/bootstrap.ps1" -TargetId $id
  $result
- if('Esquema final EDCD217DC9302AC0DABC35977F2FC25954CA4F8564725EE97DF40BB2D90743D8' -notin $result){throw 'Estrutura final divergente'}
+ if('Esquema final F3811F82FB4C081D44EC6E61B5DE061438F2EFCB58848A53A97430FEDEFB3091' -notin $result){throw 'Estrutura final divergente'}
  $reject=$false
  try{& "$PSScriptRoot/lab.ps1" fresh $id}catch{if($_.Exception.Message -like 'Estrutura diferente*' -or $_.Exception.Message -like 'Linha divergente*'){$reject=$true}else{throw}}
  if(!$reject){throw 'Segunda baseline aceite'}
