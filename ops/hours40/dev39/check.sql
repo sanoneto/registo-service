@@ -1,0 +1,27 @@
+-- Executar com ON_ERROR_STOP. Qualquer divergência bloqueia a entrega.
+BEGIN READ ONLY;
+DO $gate$
+DECLARE r text;
+BEGIN
+ IF NOT EXISTS (SELECT FROM rc39.flyway_schema_history WHERE version='40' AND checksum=2096510569 AND success)
+ OR NOT EXISTS (SELECT FROM rc39.flyway_schema_history WHERE version='39' AND type='BASELINE' AND success)
+ OR (SELECT count(*) FROM rc39.flyway_schema_history)<>2
+ OR EXISTS (SELECT FROM pg_roles WHERE rolname IN ('rc39_views','rc39_migrate','pa_horas_ddl') AND rolcanlogin)
+ OR pg_has_role('rc39_migrate','rc39_views','MEMBER')
+ OR has_schema_privilege('rc39_views','registos','CREATE')
+ OR has_schema_privilege('rc39_migrate','registos','CREATE')
+ THEN RAISE EXCEPTION 'Linha DEV ou permissões divergentes'; END IF;
+ FOREACH r IN ARRAY ARRAY['pa_horas_auth','pa_horas_billing','pa_horas_backend','pa_horas_email','rc39_views','rc39_migrate'] LOOP
+  IF has_table_privilege(r,'public.flyway_schema_history','INSERT,UPDATE,DELETE,TRUNCATE')
+  OR has_table_privilege(r,'proact_release.flyway_schema_history','INSERT,UPDATE,DELETE,TRUNCATE')
+  OR pg_has_role(r,'pa_horas_ddl','MEMBER')
+  OR (r <> 'rc39_migrate' AND has_table_privilege(r,'rc39.flyway_schema_history','INSERT,UPDATE,DELETE,TRUNCATE'))
+  THEN RAISE EXCEPTION 'Escrita indevida no histórico por %',r; END IF;
+ END LOOP;
+END $gate$;
+SET LOCAL ROLE pa_horas_backend;
+SELECT count(*)>=0 AS backend_ok FROM registos.expired_module_trials;
+RESET ROLE;
+SET LOCAL ROLE pa_horas_billing;
+SELECT count(*)>=0 AS billing_ok FROM registos.dashboard_trial_companies;
+ROLLBACK;

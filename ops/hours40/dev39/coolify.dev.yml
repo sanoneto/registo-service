@@ -1,0 +1,16 @@
+# Sobreposição DEV. Não aplicar a serviços de produção.
+services:
+  backend:
+    entrypoint: ["java","--enable-preview","-jar","/app.jar","--spring.flyway.enabled=false","--spring.sql.init.mode=never","--spring.jpa.hibernate.ddl-auto=none"]
+    environment: &runtime
+      SPRING_FLYWAY_ENABLED: "false"
+      SPRING_SQL_INIT_MODE: never
+      SPRING_JPA_HIBERNATE_DDL_AUTO: none
+  auth:
+    environment: *runtime
+  billing:
+    environment: *runtime
+  email:
+    environment: *runtime
+  gateway:
+    environment: *runtime

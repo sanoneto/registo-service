@@ -1,0 +1,21 @@
+name: Candidato DEV Flyway independente
+on:
+  pull_request:
+    paths: ['ops/hours40/**', '.github/workflows/**', 'src/main/resources/application*.yaml']
+  push:
+    branches: ['preprod/experiencias-v40-registos']
+permissions:
+  contents: read
+concurrency:
+  group: registos-flyway-dev39
+  cancel-in-progress: false
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validar linha exclusiva e alterações proibidas
+        shell: pwsh
+        run: ./ops/hours40/dev39/test-guard.ps1

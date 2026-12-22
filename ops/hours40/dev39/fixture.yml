@@ -1,0 +1,6 @@
+services:
+  backend: {image: "local/rc39-backend:dev"}
+  auth: {image: "local/rc39-auth:dev"}
+  gateway: {image: "local/rc39-gateway:dev"}
+  email: {image: "local/rc39-email:dev"}
+  billing: {image: "local/rc39-billing:dev"}
