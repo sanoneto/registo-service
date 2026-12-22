@@ -19,3 +19,10 @@ jobs:
       - name: Validar linha exclusiva e alterações proibidas
         shell: pwsh
         run: ./ops/hours40/dev39/test-guard.ps1
+      - name: Preparar imagens imutáveis
+        run: |
+          docker pull postgres@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+          docker pull flyway/flyway@sha256:8ace7d9825bb3ad1d6e14ee27b3a830b638ac841ba424b99b2d92aa65a99d484
+      - name: Confirmar instalação vazia, permissões e recusa de segunda baseline
+        shell: pwsh
+        run: ./ops/hours40/dev39/test-fresh.ps1

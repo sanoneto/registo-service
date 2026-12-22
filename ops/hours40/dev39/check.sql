@@ -18,6 +18,29 @@ BEGIN
   OR (r <> 'rc39_migrate' AND has_table_privilege(r,'rc39.flyway_schema_history','INSERT,UPDATE,DELETE,TRUNCATE'))
   THEN RAISE EXCEPTION 'Escrita indevida no histórico por %',r; END IF;
  END LOOP;
+ IF (SELECT count(*) FROM pg_class WHERE oid IN ('registos.expired_module_trials'::regclass,'registos.dashboard_trial_companies'::regclass) AND relowner='rc39_views'::regrole)<>2
+ OR EXISTS (
+   WITH allowed(rel,col) AS (VALUES
+    ('auth.tb_users','id'),('auth.tb_users','public_id'),
+    ('auth.user_allowed_modules','user_id'),('auth.user_allowed_modules','module_name'),
+    ('billing.tb_subscriptions','user_public_id'),('billing.tb_subscriptions','module_code'),
+    ('billing.tb_subscriptions','plan_code'),('billing.tb_subscriptions','status'),('billing.tb_subscriptions','current_period_end'),
+    ('billing.dashboard_trials','account_id'),('billing.dashboard_trials','plan'),('billing.dashboard_trials','expires_at'),
+    ('billing.dashboard_subscriptions','account_id'),('billing.dashboard_subscriptions','plan'),
+    ('billing.dashboard_subscriptions','period_end'),('billing.dashboard_subscriptions','status'),
+    ('registos.faturas_empresa','id'),('registos.faturas_empresa','denominacao'),('registos.faturas_empresa','subscricao_exigida')
+   )
+   SELECT FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE n.nspname IN ('auth','billing','registos') AND c.relkind IN ('r','p') AND a.attnum>0 AND NOT a.attisdropped
+   AND (has_column_privilege('rc39_views',c.oid,a.attnum,'SELECT') <> EXISTS(SELECT FROM allowed WHERE rel=c.oid::regclass::text AND col=a.attname)
+    OR has_column_privilege('rc39_views',c.oid,a.attnum,'INSERT,UPDATE,REFERENCES') OR has_table_privilege('rc39_views',c.oid,'DELETE,TRUNCATE'))
+ ) THEN RAISE EXCEPTION 'Privilégios das vistas divergentes'; END IF;
+ FOREACH r IN ARRAY ARRAY['pa_horas_auth','pa_horas_backend','pa_horas_billing','pa_horas_email'] LOOP
+  IF pg_has_role(r,'rc39_views','MEMBER') OR pg_has_role(r,'rc39_migrate','MEMBER')
+   OR (r<>'pa_horas_auth' AND has_any_column_privilege(r,'auth.user_allowed_modules','SELECT,INSERT,UPDATE'))
+   OR (r<>'pa_horas_billing' AND has_any_column_privilege(r,'billing.tb_subscriptions','SELECT,INSERT,UPDATE'))
+  THEN RAISE EXCEPTION 'Acesso direto indevido por %',r; END IF;
+ END LOOP;
 END $gate$;
 SET LOCAL ROLE pa_horas_backend;
 SELECT count(*)>=0 AS backend_ok FROM registos.expired_module_trials;
