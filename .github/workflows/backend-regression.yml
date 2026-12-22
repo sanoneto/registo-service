@@ -63,7 +63,31 @@ jobs:
               clinical_indications varchar(500)
           );
           SQL
+      - name: Prepare isolated V39 database for commercial JPA tests
+        env:
+          PGPASSWORD: training_local_test
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U training_test -d training_phase_one_test -v ON_ERROR_STOP=1 -c 'CREATE DATABASE hours_scope_test'
+          psql -h 127.0.0.1 -U training_test -d hours_scope_test -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE user_postgres NOLOGIN;
+          CREATE ROLE pa_backup_pg NOLOGIN;
+          CREATE ROLE pa_backup_planos NOLOGIN;
+          CREATE ROLE pa_horas_auth NOLOGIN;
+          CREATE ROLE pa_horas_backend NOLOGIN;
+          CREATE ROLE pa_horas_billing NOLOGIN;
+          CREATE ROLE pa_horas_ddl NOLOGIN;
+          CREATE ROLE pa_horas_email NOLOGIN;
+          CREATE ROLE pa_horas_identity NOLOGIN;
+          SQL
+          # PostgreSQL 15 does not expose the PostgreSQL 17 session timeout setting.
+          sed '/^SET transaction_timeout = 0;$/d' ops/hours40/dev39/V39.schema.sql |
+            psql -Xq -h 127.0.0.1 -U training_test -d hours_scope_test -v ON_ERROR_STOP=1 -1
       - name: Run unit, HTTP and PostgreSQL regression tests
+        env:
+          SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:5432/hours_scope_test
+          SPRING_DATASOURCE_USERNAME: training_test
+          SPRING_DATASOURCE_PASSWORD: training_local_test
         run: |
           mvn -B verify -Dtest='*Test,TrainingPlanPostgresIT,TrainingHistoryPostgresIT,TrainingAiQuotaPostgresIT,LegacyTrainingDelegationPostgresIT' \
             -Dtraining.pg.url=jdbc:postgresql://127.0.0.1:5432/training_phase_one_test \
