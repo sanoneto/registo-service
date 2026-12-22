@@ -3,9 +3,9 @@ $ErrorActionPreference='Stop'
 $root=Resolve-Path "$PSScriptRoot/../../.."
 $dir=Split-Path $PSScriptRoot
 $files=@(Get-ChildItem "$dir/sql" -Force)
-if($files.Count -ne 1 -or $files[0].Name -cne 'V40__expired_module_trials.sql' -or $files[0].LinkType){throw 'SQL fora da lista'}
+if($files.Count -ne 4 -or ($files | Where-Object LinkType) -or (Compare-Object @('V40__expired_module_trials.sql','V41__business_workspace.sql','V42__personal_access.sql','V43__vault_and_hours_access.sql') @($files.Name) -CaseSensitive)){throw 'SQL fora da lista'}
 $manifest=Get-Content "$PSScriptRoot/SHA256SUMS"
-$expected=@('sql/V40__expired_module_trials.sql','preflight.sql','dev39/V39.schema.sql','dev39/bootstrap.ps1','dev39/open.sql','dev39/seal.sql','dev39/check.sql','dev39/flyway.conf','dev39/coolify.dev.yml','dev39/lab.ps1','dev39/revoke-proposal.sql')
+$expected=@('sql/V40__expired_module_trials.sql','sql/V41__business_workspace.sql','sql/V42__personal_access.sql','sql/V43__vault_and_hours_access.sql','preflight.sql','dev39/V39.schema.sql','dev39/bootstrap.ps1','dev39/open.sql','dev39/seal.sql','dev39/check.sql','dev39/flyway.conf','dev39/coolify.dev.yml','dev39/lab.ps1','dev39/revoke-proposal.sql')
 if(Compare-Object $expected @($manifest | ForEach-Object {($_ -split '  ',2)[1]}) -CaseSensitive){throw 'Manifesto incompleto'}
 foreach($line in $manifest){
  $sha,$path=$line -split '  ',2

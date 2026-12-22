@@ -23,10 +23,18 @@ public class BusinessRepository {
             SELECT e.id, e.denominacao, m.papel
             FROM registos.faturas_membro m JOIN registos.faturas_empresa e ON e.id=m.empresa_id
             WHERE m.user_public_id=:actor AND m.ativo
+              AND (:admin OR EXISTS(SELECT FROM registos.business_access a WHERE a.empresa_id=e.id)
+                OR EXISTS(SELECT FROM registos.individual_hours_access p WHERE p.account_id=:actor))
             ORDER BY e.denominacao,e.id
-            """).setParameter("actor",actor).getResultList();
+            """).setParameter("actor",actor).setParameter("admin",isGlobalAdmin()).getResultList();
         return rows.stream().map(Object[].class::cast)
                 .map(r -> new Company((UUID)r[0],(String)r[1],(String)r[2])).toList();
+    }
+
+    private boolean isGlobalAdmin() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.isAuthenticated() &&
+                auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 
     public List<BusinessProject> projects(UUID company) {

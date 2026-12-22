@@ -136,7 +136,10 @@ public class EmpresaService {
     }
 
     private boolean exigeSubscricao(UUID empresaId) {
-        return exigirSubscricao && !empresas.temAcessoFiscal(empresaId);
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        boolean admin = auth != null && auth.isAuthenticated() && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        return exigirSubscricao && !admin && !empresas.temAcessoFiscal(empresaId);
     }
 
     private static MembroEmpresaResponse membroResponse(MembroEmpresa membro) {

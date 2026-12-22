@@ -15,6 +15,8 @@ import java.util.UUID;
 @Repository
 public interface EventoRepository extends JpaRepository<Evento, UUID> {
     Optional<Evento> findById(UUID eventoId);
+    List<Evento> findByUsernameIn(List<String> owners);
+    Optional<Evento> findByIdAndUsernameIn(UUID id, List<String> owners);
     // O método que estava faltando
     boolean existsByTitle(String title);
 

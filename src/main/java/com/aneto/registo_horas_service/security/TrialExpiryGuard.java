@@ -38,7 +38,7 @@ public class TrialExpiryGuard implements WebMvcConfigurer {
                     return false;
                 }
                 try {
-                    if (!expired(UUID.fromString(principal.getName()), plan)) return true;
+                    if (entitled(UUID.fromString(principal.getName()), plan)) return true;
                     response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 } catch (IllegalArgumentException invalidIdentity) {
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -47,12 +47,12 @@ public class TrialExpiryGuard implements WebMvcConfigurer {
                 }
                 return false;
             }
-        }).addPathPatterns(paths).excludePathPatterns("/api/registos/perfil");
+        }).addPathPatterns(paths).excludePathPatterns("/api/registos/perfil", "/api/registos/companies", "/api/registos/companies/**");
     }
 
-    boolean expired(UUID actor, String plan) {
+    boolean entitled(UUID actor, String plan) {
         return db.sql("""
-                SELECT EXISTS (SELECT 1 FROM registos.expired_module_trials
+                SELECT EXISTS (SELECT 1 FROM registos.personal_access
                                WHERE account_id = :actor AND plan = :plan)
                 """).param("actor", actor).param("plan", plan).query(Boolean.class).single();
     }

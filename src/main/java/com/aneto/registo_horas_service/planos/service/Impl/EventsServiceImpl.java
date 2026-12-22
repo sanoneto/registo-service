@@ -1,5 +1,6 @@
 package com.aneto.registo_horas_service.planos.service.Impl;
 
+import com.aneto.registo_horas_service.registoHoras.HoursScope;
 import com.aneto.registo_horas_service.planos.dto.PushSubscriptionDTO;
 import com.aneto.registo_horas_service.planos.dto.request.EventRequest;
 import com.aneto.registo_horas_service.planos.dto.response.EventsResponse;
@@ -58,12 +59,17 @@ public class EventsServiceImpl implements EventsService {
     @Value("${app.urls.api-base-url}")
     private String apiBaseUrl;
 
+    private List<String> owners() {
+        var user = HoursScope.current();
+        return List.of(user.id(), user.username());
+    }
+
     @Override
     public EventsResponse create(EventRequest request, String googleToken) {
         log.info("### CAMADA SERVICE: Iniciando criação do evento: {}", request.title());
 
         Evento novoEvento = mapper.toEntity(request);
-        novoEvento.setUsername(request.username());
+        novoEvento.setUsername(HoursScope.current().username());
         novoEvento = eventRepository.save(novoEvento);
 
         // 1. Alerta insistente Telegram apenas na hora do evento (se sendAlert = true)
@@ -82,11 +88,12 @@ public class EventsServiceImpl implements EventsService {
 
     @Override
     public EventsResponse update(UUID id, EventRequest request, String googleToken) {
-        return eventRepository.findById(id).map(existente -> {
+        return eventRepository.findByIdAndUsernameIn(id, owners()).map(existente -> {
             boolean horarioMudou = !existente.getStartTime().equals(request.startTime()) ||
                     !existente.getReferenceDate().equals(request.referenceDate());
 
             mapper.updateEntityFromDto(request, existente);
+            existente.setUsername(HoursScope.current().username());
             if (horarioMudou) {
                 existente.setAlertConfirmed(false);
             }
@@ -111,9 +118,8 @@ public class EventsServiceImpl implements EventsService {
             Calendar service = getCalendarService(googleToken);
 
             // PASSO A: Enviar para o Google Calendar quaisquer eventos locais futuros que ainda não foram sincronizados
-            List<Evento> pendentesEnvio = eventRepository.findAll().stream()
+            List<Evento> pendentesEnvio = eventRepository.findByUsernameIn(owners()).stream()
                     .filter(e -> e.getGoogleEventId() == null || e.getGoogleEventId().isBlank())
-                    .filter(e -> userId == null || userId.isBlank() || userId.equalsIgnoreCase(e.getUsername()))
                     .filter(e -> e.getReferenceDate() != null && !e.getReferenceDate().isBefore(LocalDate.now(ZONE_LISBOA)))
                     .collect(Collectors.toList());
 
@@ -306,7 +312,7 @@ public class EventsServiceImpl implements EventsService {
     @Override
     @Transactional
     public void deleteById(UUID id, String googleToken) {
-        eventRepository.findById(id).ifPresentOrElse(
+        eventRepository.findByIdAndUsernameIn(id, owners()).ifPresentOrElse(
                 evento -> {
                     if (evento.getGoogleEventId() != null && googleToken != null && !googleToken.isBlank()) {
                         try {
@@ -330,14 +336,14 @@ public class EventsServiceImpl implements EventsService {
 
     @Override
     public EventsResponse findById(UUID id) {
-        return eventRepository.findById(id)
+        return eventRepository.findByIdAndUsernameIn(id, owners())
                 .map(this::toEnrichedResponse)
                 .orElseThrow(() -> new RuntimeException("Evento não encontrado com o ID: " + id));
     }
 
     @Override
     public List<EventsResponse> listAll() {
-        return eventRepository.findAll().stream()
+        return eventRepository.findByUsernameIn(owners()).stream()
                 .map(this::toEnrichedResponse)
                 .collect(Collectors.toList());
     }

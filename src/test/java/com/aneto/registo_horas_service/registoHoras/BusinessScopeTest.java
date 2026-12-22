@@ -31,6 +31,12 @@ class BusinessScopeTest {
     }
     @BeforeEach void setup() {
         db.update("INSERT INTO registos.faturas_empresa VALUES (?, 'A','990000001'),(?, 'B','990000002')",a,b);
+        for (UUID company : java.util.List.of(a, b)) {
+            db.update("""
+                INSERT INTO billing.dashboard_trials(scope_key,account_id,company_id,plan,granted_by,started_at,expires_at)
+                VALUES (?,?,?,'PROACT_EMPRESAS',?,now(),now()+interval '15 days')
+                """, "company:" + company, owner, company, owner);
+        }
         member(a,owner,"PROPRIETARIO"); member(b,owner,"GESTOR"); member(a,reader,"LEITOR");
         service.project(owner,a,project);
     }

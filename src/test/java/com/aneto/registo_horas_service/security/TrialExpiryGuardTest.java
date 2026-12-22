@@ -13,8 +13,8 @@ class TrialExpiryGuardTest {
     @Test
     void expiredRequestsAreForbiddenButProfileAndOtherModulesStayAvailable() throws Exception {
         var guard = new TrialExpiryGuard(null) {
-            @Override boolean expired(UUID actor, String plan) {
-                return !"AGENDA".equals(plan);
+            @Override boolean entitled(UUID actor, String plan) {
+                return "AGENDA".equals(plan);
             }
         };
         class Routes extends org.springframework.web.servlet.config.annotation.InterceptorRegistry {
@@ -55,17 +55,17 @@ class TrialExpiryGuardTest {
                     INSERT INTO billing.dashboard_trials(scope_key,account_id,plan,granted_by,started_at,expires_at)
                     VALUES (:key,:id,'AGENDA',:id,now()-interval '15 days',now())
                     """).param("key","module:"+id+":AGENDA").param("id",id).update();
-            assertTrue(guard.expired(id,"AGENDA"));
-            assertFalse(guard.expired(id,"GESTAO_HORAS"));
-            assertFalse(guard.expired(UUID.randomUUID(),"AGENDA"));
+            assertFalse(guard.entitled(id,"AGENDA"));
+            assertFalse(guard.entitled(id,"GESTAO_HORAS"));
+            assertFalse(guard.entitled(UUID.randomUUID(),"AGENDA"));
             db.sql("INSERT INTO billing.tb_subscriptions(user_public_id,module_code,status) VALUES (?,'AGENDA','ACTIVE')")
                     .param(id).update();
-            assertFalse(guard.expired(id,"AGENDA"));
+            assertTrue(guard.entitled(id,"AGENDA"));
             db.sql("UPDATE billing.tb_subscriptions SET status='CANCELED' WHERE user_public_id=?").param(id).update();
-            assertTrue(guard.expired(id,"AGENDA"));
+            assertFalse(guard.entitled(id,"AGENDA"));
             db.sql("INSERT INTO auth.user_allowed_modules(user_id,module_name) SELECT id,'Agenda' FROM auth.tb_users WHERE public_id=?")
                     .param(id).update();
-            assertFalse(guard.expired(id,"AGENDA"));
+            assertTrue(guard.entitled(id,"AGENDA"));
         });
     }
 }
