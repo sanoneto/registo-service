@@ -1,0 +1,34 @@
+name: Publicar candidato de planos V43
+on:
+  push:
+    branches: [release/planos-v43]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: mvn -B -ntp -Pcommercial-release package -DskipTests
+      - name: Publicar com a base de produção verificada
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          trap 'docker logout ghcr.io' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          mkdir -p "$RUNNER_TEMP/package"
+          cp target/*.jar "$RUNNER_TEMP/package/app.jar"
+          cd "$RUNNER_TEMP/package"
+          printf 'FROM %s@sha256:ab912d1696c03cf90383c6c0b9e3ac2bb4e51867890a56093b82fefce4464de6\nCOPY app.jar /app/app.jar\n' "$image" > Dockerfile
+          docker build --network none --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image:plans43-$GITHUB_SHA" .
+          docker push "$image:plans43-$GITHUB_SHA"
+
