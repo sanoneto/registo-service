@@ -12,6 +12,9 @@ import java.util.Optional;
 
 @Repository
 public interface ExerciseRepository extends JpaRepository<Exercises, Long> {
+    @Query(value="SELECT catalog_equipment FROM registos.exercises WHERE id = :id", nativeQuery=true)
+    Optional<String> catalogEquipment(@Param("id") long id);
+
     interface ProfessionalRow {
         Long getId();
         String getEquipment();

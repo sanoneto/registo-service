@@ -1,5 +1,6 @@
 package com.aneto.registo_horas_service.planos.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -25,6 +26,8 @@ public class TrainingExercise {
     private String notas;
     private String cargaSugerida;
     private String cargaAtual;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String cargaAnterior;
     private String videoUrl;
     private String date;
     private String movementPlane;

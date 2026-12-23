@@ -114,6 +114,8 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
                 .stream().filter(row -> row.getMetadata()!=null && row.getMetadata().equipment()!=null)
                 .collect(Collectors.toMap(ExerciseCatalogMetadata::getExerciseId,
                         row -> row.getMetadata().equipmentForDisplay(row.getExerciseId())));
+        // Catalogue labels describe the exercise. They never grant clinical eligibility.
+        exercises.professionalRows().forEach(row -> equipment.putIfAbsent(row.getId(), row.getEquipment()));
         if(technical!=null) technical.displayEquipment(catalogue,classifications.findAll()).forEach(equipment::putIfAbsent);
         return catalogue.stream().filter(e -> !e.isArchived()).map(exercise ->
                 catalogItem(exercise, statuses.get(exercise.getId()), equipment.get(exercise.getId())))
@@ -134,7 +136,13 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
     }
 
     private ExerciseCatalogItemDTO catalogItem(Exercises exercise, ExerciseVideoReviewService.Status status) {
-        return catalogItem(exercise, status, null);
+        var id = exercise.getId();
+        var equipment = classifications.findById(id)
+                .filter(row -> row.getState() == ExerciseCatalogMetadata.State.VERIFIED)
+                .map(ExerciseCatalogMetadata::getMetadata)
+                .map(metadata -> metadata.equipmentForDisplay(id))
+                .or(() -> exercises.catalogEquipment(id));
+        return catalogItem(exercise, status, equipment.orElse(null));
     }
 
     private ExerciseCatalogItemDTO catalogItem(Exercises exercise, ExerciseVideoReviewService.Status status, String equipment) {
