@@ -43,3 +43,12 @@ O teste OrcamentoRevisionsTest usa BUDGET_DEV_39=isolated apenas com PostgreSQL 
 em 127.0.0.1:55439, base budget_dev com o esquema sintético V39 e a migração V39.1.
 O teste de concorrência usa a base descartável qr_test do mesmo laboratório.
 Nunca definir estas opções contra bases partilhadas.
+
+## Ensaio da sequência com os planos
+
+Em Docker Desktop local, executar ops/budget39/test-chain.ps1. O laboratório
+descartável usa o esquema DEV V39 sem dados de clientes, a versão 39.1 e,
+apenas depois de validar o arquivo e retirar as permissões temporárias, V40–V43.
+O controlo check-chain.sql exige as seis entradas do ensaio com os checksums
+esperados. O ensaio dos planos sem orçamento permanece independente e inalterado.
+Não utilizar a baseline de laboratório em produção.
