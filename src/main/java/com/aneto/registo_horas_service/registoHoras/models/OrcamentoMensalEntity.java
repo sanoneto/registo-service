@@ -54,7 +54,7 @@ public class OrcamentoMensalEntity {
 
     @PrePersist
     protected void onCreate() {
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         this.createdAt = now;
         this.updatedAt = now;
         if (this.schemaVersion == null) {
@@ -67,7 +67,7 @@ public class OrcamentoMensalEntity {
 
     @PreUpdate
     protected void onUpdate() {
-        this.updatedAt = Instant.now();
+        this.updatedAt = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     }
 
     public Long getId() { return id; }
