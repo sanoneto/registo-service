@@ -135,7 +135,7 @@ public class ExerciseCatalogController {
                     return exerciseVideoService.getCatalogItem(e.getId())
                             .map(item -> new ExerciseCatalogItemDTO(item.name(),
                                     mappedCat.isBlank() ? e.getCategory() : mappedCat, item.subcategory(),
-                                    item.videoUrl(), item.clinicalIndications(), item.id(), item.videoState()))
+                                    item.videoUrl(), item.clinicalIndications(), item.id(), item.videoState(), item.equipment()))
                             .orElseGet(() -> new ExerciseCatalogItemDTO(
                                     e.getName(), mappedCat, e.getSubcategory(), "", e.getClinicalIndications(), e.getId()));
                 })
