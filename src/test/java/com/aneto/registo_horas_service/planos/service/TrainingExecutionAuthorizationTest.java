@@ -70,6 +70,9 @@ class TrainingExecutionAuthorizationTest {
         assertThrows(AccessDeniedException.class, () -> authorization.requirePlanAccess(id.toString(), actor));
         assertFalse(authorization.ownsPlan(plan, actor.getName()));
         plan.setNomeAluno(actor.getName());
+        plan.setClienteId(java.util.UUID.fromString(actor.getName()));
+        assertThrows(AccessDeniedException.class, () -> authorization.requirePlanAccess(id.toString(), actor));
+        plan.setDisponivel(true);
         assertSame(plan, authorization.requirePlanAccess(id.toString(), actor));
         verifyNoInteractions(storage);
     }

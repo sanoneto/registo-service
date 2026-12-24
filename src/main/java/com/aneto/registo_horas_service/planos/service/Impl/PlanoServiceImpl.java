@@ -52,7 +52,10 @@ public class PlanoServiceImpl implements PlanoService {
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void markReviewedRevisionPending(UUID id) {
-        lockedPlan(id).setEstadoPedido(EstadoPedido.PENDENTE);
+        var plan=lockedPlan(id);
+        plan.setAprovadoEm(null);
+        plan.setAprovadoPor(null);
+        plan.setEstadoPedido(EstadoPedido.PENDENTE);
     }
 
     private Plano lockedPlan(UUID id) {
@@ -67,6 +70,17 @@ public class PlanoServiceImpl implements PlanoService {
 
     private PlanoResponseDTO toEnrichedResponse(Plano plano) {
         PlanoResponseDTO dto = mapper.toResponse(plano);
+        dto.setClienteId(plano.getClienteId());
+        dto.setAprovadoEm(plano.getAprovadoEm());
+        dto.setAprovadoPor(plano.getAprovadoPor());
+        var today=LocalDate.now();
+        dto.setDisponivel(plano.isContaAssociada() && plano.getClienteId()!=null
+                && plano.getAprovadoEm()!=null && plano.getAprovadoPor()!=null
+                && plano.getAprovadoPor().toString().equals(plano.getEspecialista())
+                && plano.getEstadoPlano()==EstadoPlano.ATIVO && plano.getEstadoPedido()==EstadoPedido.FINALIZADO
+                && plano.getDataInicio()!=null && !today.isBefore(plano.getDataInicio())
+                && (plano.getDataFim()==null || !today.isAfter(plano.getDataFim()))
+                && repository.accessState(plano.getId()).map("ACTIVE"::equals).orElse(true));
         dto.setDataInicio(plano.getDataInicio() != null ? plano.getDataInicio().toString() : null);
         dto.setDataFim(plano.getDataFim() != null ? plano.getDataFim().toString() : null);
         dto.setDataFechado(plano.getDataFechado() != null ? plano.getDataFechado().toString() : null);
@@ -102,6 +116,10 @@ public class PlanoServiceImpl implements PlanoService {
                 request.isDeload(), request.isContaAssociada(), request.getAlunoTempId());
 
         Plano plano = mapper.toEntity(request);
+        if (plano.isContaAssociada() && plano.getNomeAluno()!=null && plano.getNomeAluno().matches(UUID_REGEX)) {
+            UUID client=UUID.fromString(plano.getNomeAluno());
+            if (repository.clientName(client).isPresent()) plano.setClienteId(client);
+        }
         sincronizarCicloEFecho(plano, false);
         Plano salvo = repository.save(plano);
         log.info("[createPlano] Plano criado | id={} | nomeAluno='{}' | dataFim={}", salvo.getId(), salvo.getNomeAluno(), salvo.getDataFim());
@@ -154,7 +172,17 @@ public class PlanoServiceImpl implements PlanoService {
         var entidadePage = repository.visiblePage(admin, specialist, principal, nomeFiltro, estadoPlano, pedido, pageable);
         List<PlanoResponseDTO> dtoList = entidadePage.getContent()
                 .stream()
-                .map(this::toEnrichedResponse)
+                .map(plan -> {
+                    var dto=toEnrichedResponse(plan);
+                    dto.setResponsavel(specialist && principal.equals(plan.getEspecialista()));
+                    if (!admin && !dto.isResponsavel()) {
+
+                        dto.setRecommended(null);
+                        dto.setAlunoTempId(null);
+                        if (!dto.isDisponivel()) dto.setObjetivo(null);
+                    }
+                    return dto;
+                })
                 .collect(Collectors.toCollection(ArrayList::new));
 
         if (!dtoList.isEmpty()) {
@@ -165,6 +193,8 @@ public class PlanoServiceImpl implements PlanoService {
                 if (row==null) continue;
                 dto.setNomeEspecialista(row.getCoach());
                 dto.setNomePraticante(row.getPractitioner());
+                dto.setClienteUsername(row.getClientUsername());
+                if (!admin && !dto.isResponsavel() && !dto.isDisponivel()) continue;
                 dto.setPrograma(row.getProgram());
                 dto.setFrequencia(row.getFrequency());
                 dto.setDuracaoSessao(row.getDuration());
@@ -256,6 +286,8 @@ public class PlanoServiceImpl implements PlanoService {
 
         boolean estavaFechado = plano.isFechado();
 
+        plano.setAprovadoEm(null);
+        plano.setAprovadoPor(null);
         plano.setNomeAluno(requestDTO.getNomeAluno());
         plano.setObjetivo(requestDTO.getObjetivo());
         plano.setEspecialista(requestDTO.getEspecialista());

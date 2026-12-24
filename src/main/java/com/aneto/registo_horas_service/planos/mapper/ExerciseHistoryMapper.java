@@ -15,7 +15,8 @@ public interface ExerciseHistoryMapper {
 
     // 1. Mapeamento para um único objeto
     @Mapping(target = "date", source = "registeredAt", qualifiedByName = "formatarData")
-    // @Mapping(target = "name", source = "exerciseName") // Ajusta para o campo correto da Entity
+    @Mapping(target = "name", source = "exerciseName")
+    @Mapping(target = "weight", source = "cargaSugerida")
     ExerciseHistoryResponse toResponse(ExerciseHistoryEntity entity);
 
     // 2. MapStruct gera automaticamente o mapeamento de listas usando o método acima

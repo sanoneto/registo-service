@@ -59,10 +59,10 @@ public class PlanLifecycleService {
         boolean closed = "FECHADO".equals(p.getEstadoPedido());
         boolean pending = "PENDENTE".equals(p.getEstadoPedido());
         boolean linked = p.isContaAssociada();
-        boolean associate = manage && !linked && !closed && (pending || "FINALIZADO".equals(p.getEstadoPedido()));
+        boolean associate = assigned && p.getClienteId()==null && !closed && (pending || "FINALIZADO".equals(p.getEstadoPedido()));
         boolean access = p.getAcesso()==null || "ACTIVE".equals(p.getAcesso());
         boolean future = p.getDataInicio()!=null && LocalDate.parse(p.getDataInicio()).isAfter(today);
-        boolean run = executable(p,today) && access;
+        boolean run = p.isDisponivel() && executable(p,today) && access;
         boolean unassigned=p.getEspecialista()==null || p.getEspecialista().isBlank()
                 || "Sem Especialista".equals(p.getEspecialista());
         String next, reason="", review="Por confirmar";
@@ -81,6 +81,9 @@ public class PlanLifecycleService {
             next="Regularizar acesso"; reason="É necessário acesso comercial confirmado.";
         } else if (future) {
             next="Aguardar início"; reason="O treino começa em " + p.getDataInicio() + ".";
+        } else if ("FINALIZADO".equals(p.getEstadoPedido()) && p.getAprovadoEm()==null) {
+            next=assigned?"Aprovar plano":"Aguardar aprovação";
+            reason="A aguardar aprovação do especialista";
         } else if (!manage && !run) {
             next="Aguardar publicação"; reason="A publicação compete ao responsável.";
         } else {

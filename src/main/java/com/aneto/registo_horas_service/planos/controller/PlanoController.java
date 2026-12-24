@@ -69,6 +69,9 @@ public class PlanoController {
                 authorization.hasRole(auth, "ADMIN"), authorization.hasRole(auth, "ESPECIALISTA"),
                 principal);
         lifecycle.describe(result.getContent(),auth);
+        if (!authorization.hasRole(auth, "ADMIN")) {
+            result.getContent().stream().filter(p -> !p.isResponsavel()).forEach(p -> p.setLink(null));
+        }
         return ResponseEntity.ok(result);
     }
 

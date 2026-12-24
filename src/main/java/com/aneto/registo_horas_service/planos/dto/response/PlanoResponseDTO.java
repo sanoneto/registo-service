@@ -16,6 +16,12 @@ public class PlanoResponseDTO implements Serializable {
     private String id;
     private String nomeAluno;
     private String nomePraticante;
+    private String clienteUsername;
+    private java.util.UUID clienteId;
+    private java.util.UUID aprovadoPor;
+    private java.time.Instant aprovadoEm;
+    private boolean disponivel;
+    private boolean responsavel;
     private String objetivo;
     private String especialista;
     private String nomeEspecialista;

@@ -64,7 +64,7 @@ public class TrainingExecutionAuthorization {
         var plan = loadPlan(id, false);
         if (privateDraft(plan)) return requirePlanAccess(plan, actor);
         if (hasRole(actor, "ADMIN") || isAssignedSpecialist(plan, actor) || isOwner(plan, actor)
-                || plans.legacyRead(id, hasRole(actor, "ESPECIALISTA"), principal)) return plan;
+                || (hasRole(actor,"ESPECIALISTA") && plans.legacyRead(id,true,principal))) return plan;
         throw inaccessiblePlan();
     }
 
@@ -99,7 +99,7 @@ public class TrainingExecutionAuthorization {
     }
 
     private boolean isOwner(PlanoResponseDTO plan, Authentication actor) {
-        return plan.isContaAssociada() && actor.getName().equals(plan.getNomeAluno());
+        return plan.isDisponivel() && actor.getName().equals(String.valueOf(plan.getClienteId()));
     }
 
     public boolean isAssignedSpecialist(PlanoResponseDTO plan, Authentication actor) {
@@ -159,7 +159,7 @@ public class TrainingExecutionAuthorization {
 
     private TrainingPlanResponse requireExecutableContent(PlanoResponseDTO plan, TrainingPlanResponse content) {
         if (plans.commercialAccessBlocked(plan.getId())) throw inaccessiblePlan();
-        if (!plan.isContaAssociada()) throw inaccessiblePlan();
+        if (!plan.isDisponivel()) throw inaccessiblePlan();
         requireCurrentCatalogue(content);
 
         if (!PlanLifecycleService.executable(plan, PlanLifecycleService.today())) {

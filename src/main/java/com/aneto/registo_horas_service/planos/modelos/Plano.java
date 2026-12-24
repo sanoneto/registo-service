@@ -28,6 +28,11 @@ public class Plano {
     private UUID id;
 
     private String nomeAluno;
+    private UUID clienteId;
+    @Version
+    private long versao;
+    private UUID aprovadoPor;
+    private java.time.Instant aprovadoEm;
 
     @Column(columnDefinition = "TEXT")
     private String objetivo;

@@ -39,7 +39,7 @@ class TrainingHistoryServiceTest {
     private final TrainingHistoryService history = new TrainingHistoryService(
             new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService()), exercise, entries,
             new ObjectMapper().findAndRegisterModules());
-    private final PlanoResponseDTO plan = PlanoResponseDTO.builder().nomeAluno(OWNER).contaAssociada(true)
+    private final PlanoResponseDTO plan = PlanoResponseDTO.builder().nomeAluno(OWNER).contaAssociada(true).clienteId(UUID.fromString(OWNER)).disponivel(true)
             .estadoPlano("ATIVO").estadoPedido("FINALIZADO").especialista(SPECIALIST).link("synthetic-content").build();
     private final TrainingExercise work = TrainingExercise.builder().exerciseId(999L).name("fixture exercise")
             .sets("1").reps("8-12").cargaSugerida("50 kg").build();
@@ -80,7 +80,7 @@ class TrainingHistoryServiceTest {
     }
 
     @Test
-    void gatesClinicalExecutionButAllowsReadingPriorHistory() {
+    void requiresApprovalForClinicalExecutionAndPlanHistory() {
         var owner = actor(OWNER, "USER");
         var specialist = actor(SPECIALIST, "ESPECIALISTA");
         content.setValidationStatus("REVISTO_POR_PROFISSIONAL");
@@ -88,10 +88,12 @@ class TrainingHistoryServiceTest {
                 ClinicalEligibilityService.POLICY_VERSION));
         var request = submission(history.planVersion(PLAN, owner), 13, false);
         plan.setEstadoPedido("PENDENTE");
+        plan.setDisponivel(false);
         assertThrows(AccessDeniedException.class, () -> history.record(PLAN, UUID.randomUUID(), request, owner));
         assertThrows(AccessDeniedException.class, () -> history.record(PLAN, UUID.randomUUID(), request, specialist));
-        assertTrue(history.history(PLAN, owner).isEmpty());
+        assertThrows(AccessDeniedException.class, () -> history.history(PLAN, owner));
         plan.setEstadoPedido("FINALIZADO");
+        plan.setDisponivel(true);
         assertEquals(Completion.INCOMPLETE, history.record(PLAN, UUID.randomUUID(), request, owner).details().completion());
         assertThrows(AccessDeniedException.class, () -> history.history(PLAN, actor("outsider", "USER")));
         assertThrows(AccessDeniedException.class, () -> history.recent(PLAN, actor("different-specialist", "ESPECIALISTA"), Instant.now()));

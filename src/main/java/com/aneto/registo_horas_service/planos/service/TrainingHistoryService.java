@@ -124,8 +124,8 @@ public class TrainingHistoryService {
             authorization.requireOwner(plan, actor);
             return stableSubject(authorization.requireIdentity(actor));
         }
-        if (!plan.isContaAssociada() || plan.getNomeAluno() == null) throw authorization.inaccessiblePlan();
-        return stableSubject(plan.getNomeAluno());
+        if (!plan.isContaAssociada() || plan.getClienteId() == null) throw authorization.inaccessiblePlan();
+        return plan.getClienteId().toString();
     }
 
     private String stableSubject(String owner) {

@@ -103,6 +103,7 @@ public class TrainingController {
         }
 
         if (request == null) {
+            if (planId==null || planId.isBlank()) throw executionAuthorization.inaccessiblePlan();
             TrainingPlanResponse response = trainingPlanService.getOrGeneratePlan(request, username, planId);
             log.info("[generatePlan] RESULTADO | response {} | {} ms",
                     response == null ? "NULL" : "OK", System.currentTimeMillis() - inicio);
@@ -196,20 +197,6 @@ public class TrainingController {
         return ResponseEntity.noContent().build();
     }
 
-    @PutMapping("/plan/{planId}/associar-conta")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA')")
-    public ResponseEntity<?> associarConta(
-            @PathVariable String planId,
-            @RequestParam String novoUsername, @RequestParam(defaultValue = "false") boolean suitabilityConfirmed) {
-
-        Authentication actor = SecurityContextHolder.getContext().getAuthentication();
-        var target = executionAuthorization.requirePlanAccess(planId, actor);
-        if (TrainingExecutionAuthorization.privateDraft(target) && (!suitabilityConfirmed ||
-                !UUID.fromString(novoUsername).toString().equals(novoUsername)))
-            throw new IllegalArgumentException("Confirme a identidade do praticante e a adequação da avaliação.");
-        execution.associateAccount(UUID.fromString(planId), novoUsername, actor);
-        return ResponseEntity.ok(Map.of("message", "Plano associado ao aluno com sucesso"));
-    }
 
     @GetMapping("/guide-progress")
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")

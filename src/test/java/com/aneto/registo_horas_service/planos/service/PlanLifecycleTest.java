@@ -16,6 +16,23 @@ class PlanLifecycleTest {
     private final PlanLifecycleService service=new PlanLifecycleService(auth,mock(PlanoRepository.class));
     private final PlanoResponseDTO plan=PlanoResponseDTO.builder().estadoPlano("ATIVO").estadoPedido("PENDENTE").build();
 
+    @Test void activationAndReviewAloneDoNotAllowExecution() {
+        plan.setEstadoPedido("FINALIZADO");
+        plan.setContaAssociada(true);
+        plan.setClienteId(java.util.UUID.randomUUID());
+        plan.setDataInicio(today.toString());
+        when(auth.publicationReview(plan)).thenReturn(true);
+        var pending = service.decide(plan,actor,today);
+        assertFalse(pending.execute());
+        assertEquals("Aguardar aprovação",pending.next());
+        plan.setAprovadoEm(java.time.Instant.EPOCH);
+        assertFalse(service.decide(plan,actor,today).execute());
+        plan.setDisponivel(true);
+        assertTrue(service.decide(plan,actor,today).execute());
+        plan.setAcesso("EXPIRED");
+        assertFalse(service.decide(plan,actor,today).execute());
+    }
+
     @Test void linkDoesNotPublish() {
         when(auth.isAssignedSpecialist(plan,actor)).thenReturn(true);
         assertTrue(service.decide(plan,actor,today).associate());
