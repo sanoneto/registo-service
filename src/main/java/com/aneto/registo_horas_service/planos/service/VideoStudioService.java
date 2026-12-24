@@ -46,6 +46,18 @@ public class VideoStudioService {
         return journal.studioEvents(null).stream().map(VideoStudioService::item)
             .sorted(Comparator.comparingLong(Item::revision).reversed()).toList();
     }
+    static void putIfAbsent(StudioStore store, String key, byte[] bytes) {
+        var request = software.amazon.awssdk.services.s3.model.PutObjectRequest.builder()
+                .bucket(store.bucket()).key(key).contentType("video/mp4").cacheControl("private,no-store")
+                .overrideConfiguration(c -> c.putHeader("If-None-Match","*")).build();
+        try {
+            store.client().putObject(request, RequestBody.fromBytes(bytes));
+        } catch (software.amazon.awssdk.services.s3.model.S3Exception failure) {
+            // A retoma ainda exige a leitura e confirmação do SHA antes de registar o evento.
+            if (failure.statusCode() != 412) throw failure;
+        }
+    }
+
     private byte[] read(ObjectNode n){
         var bytes=store.client().getObjectAsBytes(r->r.bucket(store.bucket()).key(n.get("key").asText())).asByteArray();
         if(!StudioMedia.digest(bytes).equals(n.get("sha256").asText())) throw conflict();
@@ -74,8 +86,7 @@ public class VideoStudioService {
         var n=JsonNodeFactory.instance.objectNode().put("sha256",row.sha256()).put("key",key)
             .put("name",row.name()).put("duration",row.duration()).put("previous",exercise.getVideoUrl())
             .put("revision",current.revision());
-        store.client().putObject(r->r.bucket(store.bucket()).key(key).contentType("video/mp4").cacheControl("private,no-store"),
-            RequestBody.fromBytes(bytes));
+        putIfAbsent(store,key,bytes);
         read(n);
         return append(row.id(),actor,n,Stage.PENDING_PROFESSIONAL_REVIEW,"Importação validada");
     }

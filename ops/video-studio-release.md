@@ -16,6 +16,9 @@ Ativar VITE_VIDEO_STUDIO_ENABLED=true apenas na compilação de produção autor
 
 ## Laboratório e reversão
 
-O laboratório usa studio-dev e LocalStack por omissão. O ensaio real exige STUDIO_ENDPOINT HTTPS, uma conta DEV separada, credenciais específicas STUDIO_R2_* e o bucket studio-dev-private. O ensaio fica limitado a dados sintéticos e objetos novos. Verificar os IDs e os nomes antes de qualquer ensaio com ficheiros reais.
+O laboratório usa studio-dev e LocalStack por omissão. O ensaio real exige STUDIO_ENDPOINT HTTPS, uma identidade DEV separada, credenciais específicas STUDIO_R2_* e o bucket studio-dev-private. O ensaio fica limitado a dados sintéticos e objetos novos. Verificar os IDs e os nomes antes de qualquer ensaio com ficheiros reais.
 
 O Studio não acrescenta migrações. Validar o histórico genuíno de rc39 até V44 e preservar public e proact_release. Não executar repair. Guardar identificadores das versões em execução e cópia cifrada com restauro ensaiado. Para reversão sem referências ativas, repor o frontend e depois a imagem e configuração anteriores. Se existirem referências studio-media ativas, assegurar primeiro a continuidade do leitor e a reversão auditada pelo especialista. Não apagar o diário ou os objetos.
+
+
+O destino produtivo é studio-prod-private. Para uma conta comum, só definir STUDIO_R2_ALLOW_SHARED_ACCOUNT=true no laboratório após confirmar no fornecedor identidades distintas com acesso exclusivo ao respetivo bucket. O arranque R2 exige acesso ao próprio bucket e HTTP 403 para inventário, bucket geral e bucket do outro ambiente. Uma falha ou 404 impede o arranque. Estes testes complementam a revisão das permissões no fornecedor. LocalStack continua isolado. As importações usam If-None-Match e confirmam o SHA após escrita ou retoma.

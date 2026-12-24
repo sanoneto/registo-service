@@ -6,7 +6,7 @@ Este percurso é exclusivo do perfil studio-dev e do frontend Vite DEV. Usar uma
 
 - Instalar ffprobe no contentor Java. Configurar multipart para ficheiros até 64 MiB, pedidos até 65 MiB e o mesmo limite no proxy.
 - Usar o endpoint S3 de teste http://studio-r2:4566 em rede Docker interna, com o bucket privado studio-dev-private. O ensaio usa LocalStack. Não há URL pública nem assinatura entregue ao browser.
-- Se vier a existir R2 DEV, confirmar previamente uma conta exclusiva DEV, permissões restritas ao bucket privado e ausência de domínio público. Configurar studio.endpoint explicitamente e injetar STUDIO_R2_ACCOUNT_ID, STUDIO_R2_ACCESS_KEY e STUDIO_R2_SECRET_KEY da conta de desenvolvimento no servidor. Nunca reutilizar a conta de produção.
+- Se vier a existir R2 DEV, confirmar previamente uma identidade exclusiva DEV, permissões restritas ao bucket privado e ausência de domínio público. Configurar studio.endpoint explicitamente e injetar STUDIO_R2_ACCOUNT_ID, STUDIO_R2_ACCESS_KEY e STUDIO_R2_SECRET_KEY da conta de desenvolvimento no servidor. Nunca reutilizar credenciais de produção.
 - Garantir espaço temporário para um vídeo por pedido. O processamento do lote é sequencial. Não apagar objetos de revisão para retomar uma importação.
 
 ## Entrada
@@ -28,3 +28,6 @@ Só um ESPECIALISTA identificado pode promover o vídeo após consulta do fichei
 A reversão repõe a referência anterior apenas se a versão promovida continuar ativa e a revisão não tiver mudado. O histórico mantém-se. Em caso de conflito, atualizar a lista e verificar a intervenção posterior. Os controlos não autorizam pagamentos nem publicação externa.
 
 O piloto 520 não foi importado. O ID não existe na base deste ensaio. A amplitude insuficiente permanece por resolver.
+
+
+O destino produtivo é studio-prod-private. Para uma conta comum, só definir STUDIO_R2_ALLOW_SHARED_ACCOUNT=true no laboratório após confirmar no fornecedor identidades distintas com acesso exclusivo ao respetivo bucket. O arranque R2 exige acesso ao próprio bucket e HTTP 403 para inventário, bucket geral e bucket do outro ambiente. Uma falha ou 404 impede o arranque. Estes testes complementam a revisão das permissões no fornecedor. LocalStack continua isolado. As importações usam If-None-Match e confirmam o SHA após escrita ou retoma.
