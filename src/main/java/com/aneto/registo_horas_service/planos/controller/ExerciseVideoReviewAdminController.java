@@ -55,7 +55,9 @@ public class ExerciseVideoReviewAdminController {
                 request.evidence().strip(), actor);
     }
 
-    private String reviewer(Authentication auth) {
+    private String reviewer(Authentication auth) { return reviewer(auth,authorization); }
+
+    static String reviewer(Authentication auth,TrainingExecutionAuthorization authorization) {
         String actor = authorization.requireIdentity(auth);
         if (!authorization.hasRole(auth, "ADMIN") && !authorization.hasRole(auth, "ESPECIALISTA")) {
             throw new AccessDeniedException("A revisão de vídeos exige uma conta autorizada.");

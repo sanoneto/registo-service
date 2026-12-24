@@ -148,6 +148,8 @@ public class ExerciseVideoServiceImpl implements ExerciseVideoService {
     private ExerciseCatalogItemDTO catalogItem(Exercises exercise, ExerciseVideoReviewService.Status status, String equipment) {
         String reference = exercise.getVideoUrl();
         String url = status.blocked() ? "" : ExerciseVideoMapper.resolve(reference,videoBaseUrl);
+        if (reference!=null && reference.matches("/api/v1/planos/studio-media/"+exercise.getId()+"/[a-f0-9]{64}")
+                && status.state().name().equals("CONTENT_VERIFIED")) url=reference;
         return new ExerciseCatalogItemDTO(exercise.getName(), normalizeCategory(exercise.getCategory()),
                 exercise.getSubcategory(), url, exercise.getClinicalIndications(), exercise.getId(), status.state(), equipment);
     }
