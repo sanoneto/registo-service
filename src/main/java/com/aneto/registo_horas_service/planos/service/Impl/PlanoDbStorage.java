@@ -40,6 +40,16 @@ public class PlanoDbStorage {
         return key == null || key.isBlank() ? Optional.empty() : repository.findForExecution(key).map(this::deserialize);
     }
 
+    @Transactional(readOnly = true)
+    public java.util.Map<String,TrainingPlanResponse> snapshots(java.util.List<String> links) {
+        var result = new java.util.HashMap<String,TrainingPlanResponse>();
+        for (PlanoDados row : repository.findAllById(links)) {
+            var content=deserialize(row);
+            if(content!=null) result.put(row.getLink(),content);
+        }
+        return result;
+    }
+
     private TrainingPlanResponse deserialize(PlanoDados row) {
         try {
             return objectMapper.treeToValue(row.getDados(), TrainingPlanResponse.class);

@@ -148,23 +148,26 @@ public class TrainingExecutionAuthorization {
         return requireExecutableContent(plan, content);
     }
 
+    public boolean eligibleSnapshot(PlanoResponseDTO plan, Authentication actor) {
+        try {
+            requireExecutionSnapshot(plan, actor, isAssignedSpecialist(plan,actor) && !isOwner(plan,actor));
+            return true;
+        } catch (AccessDeniedException | org.springframework.web.server.ResponseStatusException denied) {
+            return false;
+        }
+    }
+
     private TrainingPlanResponse requireExecutableContent(PlanoResponseDTO plan, TrainingPlanResponse content) {
         if (plans.commercialAccessBlocked(plan.getId())) throw inaccessiblePlan();
         if (!plan.isContaAssociada()) throw inaccessiblePlan();
         requireCurrentCatalogue(content);
 
-        String status = plan.getEstadoPedido();
-        if (!EstadoPlano.ATIVO.name().equals(plan.getEstadoPlano())
-                || !(EstadoPedido.PENDENTE.getDescricao().equals(status)
-                || EstadoPedido.FINALIZADO.getDescricao().equals(status))) {
+        if (!PlanLifecycleService.executable(plan, PlanLifecycleService.today())) {
             throw new AccessDeniedException("O plano não está disponível para execução.");
         }
 
         if (clinicalEligibility.requiresReviewForExecution(content)) {
             requireValidReview(plan, content);
-            if (!EstadoPedido.FINALIZADO.getDescricao().equals(status)) {
-                throw new AccessDeniedException("O plano clínico ainda não foi publicado.");
-            }
         }
         return content;
     }
@@ -179,14 +182,28 @@ public class TrainingExecutionAuthorization {
     }
 
     public void requirePublishable(PlanoResponseDTO plan) {
+        publicationReview(plan);
+    }
+
+    boolean publicationReview(PlanoResponseDTO plan) {
+        return publicationReview(plan,requireCurrentContent(plan));
+    }
+
+    java.util.Map<String,TrainingPlanResponse> snapshots(java.util.List<String> links) {
+        return storage.snapshots(links);
+    }
+
+    boolean publicationReview(PlanoResponseDTO plan, TrainingPlanResponse content) {
+        if (content==null) throw inaccessiblePlan();
         if (privateDraft(plan)) throw inaccessiblePlan();
         if (EstadoPedido.A_PROCESSAR.getDescricao().equals(plan.getEstadoPedido())
                 || EstadoPedido.ERRO.getDescricao().equals(plan.getEstadoPedido())) {
             throw new AccessDeniedException("A geração do plano ainda não terminou com sucesso.");
         }
-        TrainingPlanResponse content = requireCurrentContent(plan);
         requireCurrentCatalogue(content);
-        if (clinicalEligibility.requiresReviewForExecution(content)) requireValidReview(plan, content);
+        if (clinicalEligibility.requiresReviewForExecution(content) || content.getClinicalReview()!=null)
+            requireValidReview(plan, content);
+        return content.getClinicalReview()!=null;
     }
 
     private void requireCurrentCatalogue(TrainingPlanResponse content) {

@@ -90,7 +90,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             return loaded.orElse(null);
         }
 
-        if ((commercial || v1Only || request != null && request.getPrescriptionIntake() != null) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
+        if ((commercial || v1Only || request != null && (request.getPrescriptionIntake() != null || request.getRoutine()!=null)) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE");
         validatePhase(request, username);
         clinicalEligibility.requireAutomaticEligibility(request, prescriptionGeneration.isPresent());
@@ -115,7 +115,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
 
     @Override
     public PlanoResponseDTO iniciarGeracaoAssincrona(UserProfileRequest request, String username, String planId, String specialist) {
-        if ((commercial || v1Only || request != null && request.getPrescriptionIntake() != null) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
+        if ((commercial || v1Only || request != null && (request.getPrescriptionIntake() != null || request.getRoutine()!=null)) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE");
         validatePhase(request, username);
         clinicalEligibility.requireAutomaticEligibility(request, prescriptionGeneration.isPresent());
@@ -350,8 +350,8 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             prescriptionGeneration.orElseThrow().validateAssociation(plano, stored, novoUsername, currentActor());
             planoStorage.save(plano.getLink(), stored);
         }
-        boolean reviewInvalidated = privateDraft || planoStorage.load(plano.getLink()).map(content -> {
-            if (content.getUserProfile() == null) return false;
+        if (!privateDraft) planoStorage.load(plano.getLink()).ifPresent(content -> {
+            if (content.getUserProfile() == null) return;
             boolean hadReview = content.getClinicalReview() != null;
             content.getUserProfile().setStudentUsername(novoUsername);
             if (hadReview) {
@@ -360,15 +360,14 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
                 content.setReviewRequiredForEdits(true);
             }
             planoStorage.save(plano.getLink(), content);
-            return hadReview;
-        }).orElse(false);
+        });
 
         PlanoRequestDTO dto = PlanoRequestDTO.builder()
                 .nomeAluno(novoUsername)
                 .objetivo(plano.getObjetivo())
                 .especialista(plano.getEspecialista())
                 .estadoPlano(EstadoPlano.valueOf(plano.getEstadoPlano()))
-                .estadoPedido(reviewInvalidated ? EstadoPedido.PENDENTE : EstadoPedido.fromDescricao(plano.getEstadoPedido()))
+                .estadoPedido(EstadoPedido.PENDENTE)
                 .link(plano.getLink())
                 .recommended(privateDraft ? novoUsername : plano.getRecommended())
                 .semanaCiclo(plano.getSemanaCiclo())

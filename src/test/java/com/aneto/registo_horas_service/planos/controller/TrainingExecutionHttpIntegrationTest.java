@@ -68,7 +68,7 @@ class TrainingExecutionHttpIntegrationTest {
                 execution, authorization);
         var principalFilter = new org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter();
         principalFilter.afterPropertiesSet();
-        mvc = standaloneSetup(controller, new PlanoController(plans, execution, authorization))
+        mvc = standaloneSetup(controller, new PlanoController(mock(com.aneto.registo_horas_service.planos.service.PlanLifecycleService.class), plans, execution, authorization))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addFilters(new GatewayAuthFilter(TrainingBearerTestSupport.identity(secret)), principalFilter).build();
     }
@@ -132,8 +132,18 @@ class TrainingExecutionHttpIntegrationTest {
     }
 
     @Test
-    void requiresPlanForProgressAndExerciseToBelongToIt() throws Exception {
+    void rejectsPendingNonClinicalExecution() throws Exception {
         stored("PENDENTE", prescription(false, false));
+        mvc.perform(put(WORKOUT).param("day", "A").header("Authorization", bearer(OWNER, "USER"))
+                .contentType(MediaType.APPLICATION_JSON).content(SESSION)).andExpect(status().isForbidden());
+        mvc.perform(post(PROGRESS).param("planId", PLAN.toString()).header("Authorization", bearer(OWNER, "USER"))
+                .contentType(MediaType.APPLICATION_JSON).content(LOG)).andExpect(status().isForbidden());
+        verifyNoInteractions(training, sessions);
+    }
+
+    @Test
+    void requiresPlanForProgressAndExerciseToBelongToIt() throws Exception {
+        stored("FINALIZADO", prescription(false, false));
         mvc.perform(post(PROGRESS).header("Authorization", bearer(OWNER, "USER"))
                         .contentType(MediaType.APPLICATION_JSON).content(LOG))
                 .andExpect(status().isBadRequest());
@@ -148,7 +158,7 @@ class TrainingExecutionHttpIntegrationTest {
         when(sessions.save(eq(OWNER), eq(PLAN), eq("A"), eq(0), anyString())).thenReturn(true);
         for (var entry : List.of(
                 java.util.Map.entry("FINALIZADO", prescription(true, true)),
-                java.util.Map.entry("PENDENTE", prescription(false, false)))) {
+                java.util.Map.entry("FINALIZADO", prescription(false, false)))) {
             stored(entry.getKey(), entry.getValue());
             mvc.perform(put(WORKOUT).param("day", "A").header("Authorization", bearer(OWNER, "USER"))
                             .contentType(MediaType.APPLICATION_JSON).content(SESSION))

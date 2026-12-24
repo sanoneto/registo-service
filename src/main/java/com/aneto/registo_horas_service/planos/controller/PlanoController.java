@@ -3,6 +3,7 @@ package com.aneto.registo_horas_service.planos.controller;
 import com.aneto.registo_horas_service.planos.dto.request.PlanoRequestDTO;
 import com.aneto.registo_horas_service.planos.dto.response.PlanoResponseDTO;
 import com.aneto.registo_horas_service.planos.service.PlanoService;
+import com.aneto.registo_horas_service.planos.service.PlanLifecycleService;
 import com.aneto.registo_horas_service.planos.service.TrainingExecutionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -22,10 +23,27 @@ import java.util.*;
 @RequiredArgsConstructor
 public class PlanoController {
 
+    private final PlanLifecycleService lifecycle;
     private final PlanoService planoService;
     private final TrainingExecutionService execution;
-
     private final TrainingExecutionAuthorization authorization;
+
+    @PreAuthorize("hasAnyRole('ADMIN','ESPECIALISTA')")
+    @PostMapping("/{id}/ativar")
+    public ResponseEntity<Void> activate(@PathVariable UUID id, Authentication actor) {
+        lifecycle.activate(id,actor);
+        return ResponseEntity.noContent().build();
+    }
+
+    public record TrainingEnd(java.time.LocalDate end) {}
+
+    @PreAuthorize("hasAnyRole('ADMIN','ESPECIALISTA')")
+    @PostMapping("/{id}/validade-treino")
+    public ResponseEntity<Void> defineTrainingEnd(@PathVariable UUID id, @RequestBody TrainingEnd request,
+                                                   Authentication actor) {
+        lifecycle.defineTrainingEnd(id,request.end(),actor);
+        return ResponseEntity.noContent().build();
+    }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA', 'ESTAGIARIO', 'USER')")
     @GetMapping
@@ -42,6 +60,7 @@ public class PlanoController {
         Page<PlanoResponseDTO> result = planoService.listAllOrName(nomeAluno, estadoPlanoStr, pageable,
                 authorization.hasRole(auth, "ADMIN"), authorization.hasRole(auth, "ESPECIALISTA"),
                 principal);
+        lifecycle.describe(result.getContent(),auth);
         return ResponseEntity.ok(result);
     }
 

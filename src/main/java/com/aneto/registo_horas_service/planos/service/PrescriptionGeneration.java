@@ -100,7 +100,7 @@ public class PrescriptionGeneration {
             throw refused("INCOMPLETE_PRESCRIPTION_INTAKE");
         var now = Instant.now();
         var sessions = request.privateRecipient() ? List.<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session>of() : creationHistory(owner, null, actor, now);
-        boolean reduced = input.initialRecovery() == Recovery.REDUCED;
+        boolean reduced = initialRecovery(request) == Recovery.REDUCED;
         var options = new ArrayList<PhaseOption>();
         for (var rule : registry.rules()) {
             String name = phaseName(rule);
@@ -247,6 +247,7 @@ public class PrescriptionGeneration {
         if (v1Only && !quality.gaps().isEmpty()) throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
         if (!quality.gaps().isEmpty()) response.setSummary(response.getSummary() + " · Cobertura incompleta: " + String.join(", ", quality.gaps()));
         if(insights!=null)response.setSummary(response.getSummary()+insights.generated(planId,evaluation.context(),result,orchestrator.currentCandidates(evaluation.context())));
+        if(request.getRoutine()!=null) response.setSummary(response.getSummary()+request.getRoutine().guidance());
         var createProfile = creationProfile(request);
         storage.save(key, response);
         records.upsert(owner, current == null ? createProfile : request, key, planId, week(current),
@@ -422,6 +423,11 @@ public class PrescriptionGeneration {
         if (replacements != (change.operation() == Operation.SUBSTITUTE ? 1 : 0)) throw refused("INVALID_REPLACEMENT_COUNT");
     }
 
+    private Recovery initialRecovery(UserProfileRequest profile) {
+        var baseline=profile.getPrescriptionIntake().initialRecovery();
+        return profile.getRoutine()==null ? baseline : profile.getRoutine().recovery(baseline);
+    }
+
     Context intake(UserProfileRequest profile, Authentication actor, PlanoResponseDTO existing) {
         return intake(profile, actor, existing, null);
     }
@@ -489,7 +495,7 @@ public class PrescriptionGeneration {
         var context = new Context(profile.getProtocol(),
                 new OptPhasePolicy.Readiness(OptPhasePolicy.Screening.CLEARED, input.goal(),
                         Set.copyOf(input.professionallyObservedPreparation()), Capacity.INDEPENDENT, List.of(), assessment != null),
-                level, input.initialRecovery(), Set.copyOf(input.equipment()), Set.of(), List.copyOf(availability),
+                level, initialRecovery(profile), Set.copyOf(input.equipment()), Set.of(), List.copyOf(availability),
                 v1Only ? Set.copyOf(TrainingQuality.coveragePatterns()) : Set.of(),
                 preferred == null ? Set.of() : Set.copyOf(preferred), Map.of(), Set.copyOf(power.keySet()), profile.getFrequencyPerWeek());
         if (v1Only && (!TrainingQuality.v1Profile(context) || profile.getCommercialGoal() != null

@@ -88,7 +88,7 @@ public class PlanoServiceImpl implements PlanoService {
         if (plano.getEstadoPlano() == EstadoPlano.ATIVO && plano.getDataInicio() == null) {
             LocalDate hoje = LocalDate.now();
             plano.setDataInicio(hoje);
-            plano.setDataFim(null);
+            // A data final existente pertence ao ciclo e não à transição.
         }
     }
 

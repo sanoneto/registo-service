@@ -41,6 +41,7 @@ public class UserProfileRequest {
     private String pathology;
     private ClinicalScreening clinicalScreening;
     private PrescriptionIntake prescriptionIntake;
+    private TrainingRoutine routine;
     private java.util.Set<Long> preferredExerciseIds;
     public enum CommercialGoal { FAT_LOSS }
     private CommercialGoal commercialGoal;

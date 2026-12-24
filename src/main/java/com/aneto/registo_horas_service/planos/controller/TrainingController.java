@@ -132,6 +132,10 @@ public class TrainingController {
                 && !(access.isContaAssociada() && authentication.getName().equals(access.getNomeAluno()))) {
             status.getPlano().setLegacyReadOnly(true);
         }
+        if (status.getPlano()!=null) {
+            status.getPlano().setExecutionEligible(!status.getPlano().isLegacyReadOnly()
+                    && executionAuthorization.eligibleSnapshot(access,authentication));
+        }
         return ResponseEntity.ok(status);
     }
 

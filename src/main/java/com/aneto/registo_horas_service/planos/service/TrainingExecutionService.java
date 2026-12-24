@@ -115,7 +115,12 @@ public class TrainingExecutionService {
         if (prescriptionChanged && authorization.requiresClinicalReview(saved)) {
             throw new IllegalArgumentException("Altere a prescrição no editor de treino para voltar a validá-la.");
         }
-        if (request.getEstadoPedido() == EstadoPedido.FINALIZADO) authorization.requirePublishable(saved);
+        if (request.getEstadoPedido() == EstadoPedido.FINALIZADO) {
+            if (!"FINALIZADO".equals(saved.getEstadoPedido()) || !saved.isContaAssociada()
+                    || !"ATIVO".equals(saved.getEstadoPlano()) && request.getEstadoPlano()==com.aneto.registo_horas_service.planos.enums.EstadoPlano.ATIVO)
+                throw new AccessDeniedException("Use a ação de ativação do plano.");
+            authorization.requirePublishable(saved);
+        }
         plans.updatePlano(id.toString(), request);
         return plans.getByPlanoById(id);
     }
@@ -124,6 +129,8 @@ public class TrainingExecutionService {
     public PlanoResponseDTO reactivate(UUID id, int months, Authentication actor) {
         var plan = authorization.loadPlan(id, true);
         authorization.requirePublisher(plan, actor);
+        if (PlanLifecycleService.expired(plan,PlanLifecycleService.today()) || !plan.isContaAssociada())
+            throw new AccessDeniedException("Reveja a associação e o prazo de treino.");
         authorization.requirePublishable(plan);
         return plans.reativarPlanoAposPagamento(id, months);
     }
@@ -141,6 +148,8 @@ public class TrainingExecutionService {
         if (!authorization.hasRole(actor, "ADMIN")) {
             throw authorization.inaccessiblePlan();
         }
+        if (!"PENDENTE".equals(plan.getEstadoPedido()) || !"A PROCESSAR".equals(requestedStatus))
+            throw authorization.inaccessiblePlan();
         plans.changeOfProgress(id.toString(), principal, requestedStatus);
         return plans.getByPlanoById(id);
     }
@@ -165,6 +174,8 @@ public class TrainingExecutionService {
         } catch (IllegalArgumentException ex) {
             account = plans.resolveUserPublicIdByUsername(requested).orElseThrow(authorization::inaccessiblePlan);
         }
+        if (!java.util.Set.of("PENDENTE","FINALIZADO").contains(source.getEstadoPedido()))
+            throw authorization.inaccessiblePlan();
         trainingPlans.associarPlanoAConta(id.toString(), account);
         org.slf4j.LoggerFactory.getLogger(TrainingExecutionService.class)
                 .info("training_plan_account_association plan={} actor={} account={}", id, actor.getName(), account);
