@@ -15,6 +15,8 @@ import com.aneto.registo_horas_service.planos.service.OptPhasePolicy.Readiness;
 import com.aneto.registo_horas_service.planos.service.OptPhasePolicy.Screening;
 import com.aneto.registo_horas_service.planos.service.ProtocolRegistry.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.aneto.registo_horas_service.planos.modelos.PlanoDados;
+import com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -351,6 +353,177 @@ class IntelligentPrescriptionTest {
         }
     }
 
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="hybrid.catalog",matches=".+")
+    void verifiedDevMatrix() throws Exception {
+        var mapper = new ObjectMapper();
+        var rows = new ArrayList<ExerciseCatalogMetadata>();
+        var names = new HashMap<Long,String>();
+        for (var entry : mapper.readTree(java.nio.file.Path.of(System.getProperty("hybrid.catalog")).toFile())) {
+            var row = new ExerciseCatalogMetadata();
+            row.setExerciseId(entry.path("id").asLong());
+            row.setRevision(entry.path("revision").asLong());
+            row.setMetadata(mapper.treeToValue(entry.path("metadata"), ExerciseMetadata.class));
+            row.setState(State.VERIFIED);
+            names.put(row.getExerciseId(), entry.path("name").asText());
+            rows.add(row);
+        }
+        assertFalse(rows.isEmpty());
+        String url = System.getProperty("hybrid.pg.url","");
+        assertTrue(url.matches("jdbc:postgresql://127[.]0[.]0[.]1:[0-9]+/hybrid_engine_test"));
+        try (var db = new org.hibernate.cfg.Configuration()
+                .addAnnotatedClass(Exercises.class).addAnnotatedClass(ExerciseCatalogMetadata.class).addAnnotatedClass(PlanoDados.class)
+                .setProperty("hibernate.connection.url",url)
+                .setProperty("hibernate.connection.username","training_test")
+                .setProperty("hibernate.connection.password","training_local_test")
+                .setProperty("hibernate.hbm2ddl.create_namespaces","true")
+                .setProperty("hibernate.hbm2ddl.auto","create-drop").buildSessionFactory()) {
+            db.inTransaction(session -> {
+                for (var row : rows) {
+                    session.createNativeMutationQuery("insert into registos.exercises(id, name, video_url, archived) values (:id,:name,'',false)")
+                            .setParameter("id",row.getExerciseId()).setParameter("name",names.get(row.getExerciseId())).executeUpdate();
+                    session.persist(row);
+                }
+            });
+            try (var session = db.openSession()) {
+                var repos = new org.springframework.data.jpa.repository.support.JpaRepositoryFactory(session);
+                var catalogue = repos.getRepository(ExerciseCatalogMetadataRepository.class);
+                var exercises = repos.getRepository(ExerciseRepository.class);
+                var opt = new OptPhasePolicy(registry,catalogue);
+                var eligibility = new ExerciseEligibilityFilter(catalogue,exercises);
+                var limits = new PrescriptionPolicy("proact-prescription-v1", "25,20,20,15,10,5,5", 8,12,10,"3,7,2","85,95,80");
+                var validator = new PrescriptionValidator(opt,limits,duration,volume);
+                var planner = new WeeklyPrescriptionPlanner(new ExerciseRanker(limits),duration,volume,validator,limits);
+                var engine = new PrescriptionOrchestrator(registry,opt,eligibility,planner,validator,duration,volume);
+                var policy = new HybridTrainingPolicy();
+                org.springframework.test.util.ReflectionTestUtils.setField(engine, "hybrid", policy);
+                org.springframework.test.util.ReflectionTestUtils.setField(eligibility, "hybrid", policy);
+                assertTrue(engine.currentCandidates(general(75,3)).isEmpty());
+                eligibility.restrictCatalogue(rows.stream().map(row -> row.getExerciseId().toString())
+                        .collect(java.util.stream.Collectors.joining(",")));
+                runMatrix(engine,policy,mapper);
+                var progression = new TrainingProgressionService(null, new RecoveryPolicy(), new ProgressionPolicy("test",2,2),
+                        new PhaseTransitionService(registry,opt),registry,engine,eligibility,catalogue);
+                org.springframework.test.util.ReflectionTestUtils.setField(progression,"hybrid",policy);
+                var ctx = context("nasm_estabilizacao",Goal.GENERAL_FITNESS,Level.HIGH,75,3,EnumSet.allOf(Equipment.class),Set.of());
+                var evaluation = progression.evaluateAuthorizedHistory(null,ctx,java.time.Instant.now(),List.of(),true);
+                var result = evaluation.preview().prescription();
+                assertNotNull(result.plan(),result.issues().toString());
+                var review = policy.review(evaluation,registry.require(ctx.protocolId()),result,false,true,false);
+                var response = TrainingPlanResponse.builder().hybridReview(review).deterministicPrescription(result).build();
+                db.inTransaction(writer -> writer.persist(new PlanoDados("hybrid-test",mapper.valueToTree(response),null,"DEV")));
+                var stored = session.find(PlanoDados.class,"hybrid-test");
+                var reopened = mapper.treeToValue(stored.getDados(),TrainingPlanResponse.class);
+                assertEquals(review,reopened.getHybridReview());
+                assertEquals(result.plan(),reopened.getDeterministicPrescription().plan());
+                assertEquals(result.sessionSeconds(),reopened.getDeterministicPrescription().sessionSeconds());
+            }
+        }
+    }
+
+    private void runMatrix(PrescriptionOrchestrator engine, HybridTrainingPolicy policy, ObjectMapper mapper) throws Exception {
+        var kits = List.of(Set.<Equipment>of(), Set.of(Equipment.MAT, Equipment.RESISTANCE_BAND),
+                Set.of(Equipment.DUMBBELL, Equipment.BENCH), EnumSet.allOf(Equipment.class));
+        var report = new ArrayList<String>();
+        for (var rule : registry.rules()) for (var goal : new TreeSet<>(rule.goals()))
+            for (var level : Level.values()) for (var kit : kits) {
+                var ctx = context(rule.id(), goal, level, 75, 3, kit, Set.of());
+                var result = engine.generate(ctx);
+                var outcome = result.status();
+                if (result.plan() != null) {
+                    var plan = policy.modulate(ctx, rule, RecoveryPolicy.State.READY, result.plan());
+                    var check = engine.validateManual(ctx, plan);
+                    assertNotNull(check.plan(), check.issues().toString());
+                    assertTrue(check.sessionSeconds().values().stream().allMatch(v -> v <= 4500));
+                    var quality = TrainingQuality.assess(check, engine.currentCandidates(ctx));
+                    outcome = mapper.writeValueAsString(Map.of("plan",plan,"seconds",check.sessionSeconds(),"gaps",quality.gaps()));
+                } else assertFalse(result.issues().isEmpty());
+                report.add(rule.phase()+"|"+goal+"|"+level+"|"+kits.indexOf(kit)+"|"+result.status()+"|"+result.issues()+"|"+outcome);
+            }
+        java.nio.file.Files.write(java.nio.file.Path.of("target/hybrid-matrix.txt"), report);
+    }
+
+    @Test
+    void hybridNeverIncreasesIntensityOrChangesTheOriginal() {
+        var policy = new HybridTrainingPolicy();
+        var ctx = context("nasm_hipertrofia",Goal.HYPERTROPHY,Level.HIGH,60,2,Set.of(),Set.of());
+        var rule = registry.require(ctx.protocolId());
+        var dose = new ExerciseDose(1001L, 1, Role.STRENGTH, 3, 10, Tempo.CONTROLLED_202, 80, false);
+        var blocks = List.of(new Block(Purpose.WORK,List.of(new Item(dose,0)),0,75));
+        var plan = new Plan(rule.version(),"test",ctx.availability().stream().map(a -> new Session(a.day(),blocks)).toList());
+        var next = policy.modulate(ctx,rule,RecoveryPolicy.State.READY,plan);
+        assertEquals(plan.sessions().getFirst(), next.sessions().getFirst());
+        var lighter = next.sessions().getLast().blocks().getFirst().items().getFirst().dose();
+        var same = new PhaseTransitionService.Decision("test",PhaseTransitionService.Action.MAINTAIN,rule.phase(),rule.phase(),List.of());
+        assertTrue(policy.permitsIncrease(ctx,rule,RecoveryPolicy.State.READY,plan,same,1001));
+        assertFalse(policy.permitsIncrease(ctx,rule,RecoveryPolicy.State.READY,next,same,1001));
+        assertFalse(policy.permitsIncrease(ctx,rule,RecoveryPolicy.State.DELOAD,plan,same,1001));
+        assertEquals(9,lighter.reps());
+        assertEquals(75,lighter.percent1rm());
+        assertEquals(10,plan.sessions().getLast().blocks().getFirst().items().getFirst().dose().reps());
+        assertSame(plan, policy.modulate(ctx,rule,RecoveryPolicy.State.UNKNOWN,plan));
+        assertEquals(HybridTrainingPolicy.Cycle.RECOVERY,policy.cycle(ctx,rule,RecoveryPolicy.State.DELOAD,2));
+        assertEquals(HybridTrainingPolicy.Cycle.BLOCK,policy.cycle(ctx,registry.require("nasm_potencia"),RecoveryPolicy.State.READY,2));
+    }
+
+    @Test
+    void reviewProtectsRecoveryAndSeparatesUnprescribedAerobicTime() {
+        var ctx = general(45, 3);
+        fixtures(generalFixtures());
+        var two = new Context(ctx.protocolId(),ctx.readiness(),ctx.experience(),ctx.recovery(),ctx.equipment(),
+                ctx.declaredConditions(),ctx.availability(),ctx.requiredPatterns(),ctx.preferredIds(),
+                ctx.latestTolerated(),ctx.observedPowerVariants(),2);
+        var result = engine.generate(two);
+        var policy = new HybridTrainingPolicy();
+        for (var state : List.of(RecoveryPolicy.State.READY, RecoveryPolicy.State.DELOAD)) {
+            var assessment = new RecoveryPolicy.Assessment("test",state,List.of(),0,Map.of(),null,null,0);
+            var preview = new TrainingProgressionService.Preview(assessment,null,result,List.of(),false);
+            var review = policy.review(new TrainingProgressionService.Evaluation(two,preview),
+                    registry.require(ctx.protocolId()),result,false,true,false);
+            assertTrue(review.progression().startsWith("Não aumentar"));
+            assertEquals(state == RecoveryPolicy.State.READY,review.aerobic().contains("45 min disponíveis"));
+        }
+    }
+
+    @Test
+    void hybridCardioRequiresEvidenceAndRespectsEachSlot() {
+        var ctx = general(45,3);
+        var bike = new ExerciseEligibilityFilter.Candidate(5001,1,"DEV cycle",
+                row(5001, Pattern.LOCOMOTION,Muscle.QUADRICEPS,Level.LOW,Set.of(Equipment.BIKE),Laterality.BILATERAL).getMetadata());
+        var slot = new Availability(DayOfWeek.TUESDAY,20);
+        assertTrue(HybridTrainingPolicy.aerobicDose(ctx,slot,List.of(bike)).contains("Não prescrever"));
+        var unknown = context(ctx.protocolId(),Goal.GENERAL_FITNESS,Level.LOW,45,3,Set.of(Equipment.BIKE),Set.of());
+        assertTrue(HybridTrainingPolicy.aerobicDose(unknown,slot,List.of(bike)).contains("Confirmar tolerância"));
+        var ready = new Context(ctx.protocolId(),ctx.readiness(),ctx.experience(),ctx.recovery(),unknown.equipment(),
+                Set.of(),List.of(slot),Set.of(),Set.of(),Map.of(5001L,true),Set.of());
+        assertTrue(HybridTrainingPolicy.aerobicDose(ready,slot,List.of(bike)).contains("Total 20 min"));
+        assertTrue(HybridTrainingPolicy.aerobicDose(ready,new Availability(DayOfWeek.TUESDAY,90),List.of(bike)).contains("Total 30 min"));
+    }
+
+    @Test
+    void hybridWeeklyDoseUsesRevalidationAndKeepsTheBaseIntact() {
+        fixtures(generalFixtures());
+        var ctx = context("nasm_hipertrofia",Goal.HYPERTROPHY,Level.HIGH,75,3,EnumSet.allOf(Equipment.class),Set.of());
+        var base = engine.generate(ctx);
+        assertNotNull(base.plan(),base.issues().toString());
+        var policy = new HybridTrainingPolicy();
+        var assessment = new RecoveryPolicy.Assessment("test",RecoveryPolicy.State.READY,List.of(),0,Map.of(),null,null,0);
+        var preview = new TrainingProgressionService.Preview(assessment,null,base,List.of(),false);
+        var rule = registry.require(ctx.protocolId());
+        var weeks = policy.weeks(HybridTrainingPolicy.Cycle.UNDULATING,preview,false,false,ctx,rule,base,
+                p -> engine.validateManual(ctx,p));
+        assertEquals(4,weeks.size());
+        assertTrue(weeks.get(1).dynamicReps() < weeks.getFirst().dynamicReps());
+        assertEquals(weeks.getFirst().dynamicReps(),weeks.get(2).dynamicReps());
+        assertTrue(weeks.get(1).seconds() <= weeks.getFirst().seconds());
+        var fixed = policy.weeks(HybridTrainingPolicy.Cycle.UNDULATING,preview,true,false,ctx,rule,base,
+                p -> {throw new AssertionError("maintenance");});
+        assertEquals(1,fixed.stream().map(w -> w.dynamicReps()).distinct().count());
+        var stopped = new TrainingProgressionService.Preview(new RecoveryPolicy.Assessment("test",
+                RecoveryPolicy.State.SUSPEND,List.of(),0,Map.of(),null,null,0),null,base,List.of(),false);
+        assertEquals(0,policy.weeks(HybridTrainingPolicy.Cycle.RECOVERY,stopped,false,false,ctx,rule,base,null).getFirst().workSets());
+    }
+
     private static Context general(int minutes, int available) {
         return context("nasm_estabilizacao", Goal.GENERAL_FITNESS, Level.LOW, minutes, available, Set.of(), Set.of());
     }
@@ -500,6 +673,76 @@ class IntelligentPrescriptionTest {
         assertEquals("Upper",WeekComposition.label(Set.of('P','R')));
         assertEquals("Misto",WeekComposition.label(Set.of('L','R')));
     }
+    @Test void coverageSnapshotCannotAdmitUnverifiedRows() {
+        assertEquals(31,PrescriptionOrchestrator.COVERAGE_V23.size());
+        assertTrue(PrescriptionOrchestrator.COVERAGE_V23.containsAll(Set.of(243L,136L,177L,143L,142L)));
+        org.springframework.test.util.ReflectionTestUtils.setField(engine,"hybrid",new HybridTrainingPolicy());
+        engine.previousCatalogue("");
+        fixtures(generalFixtures());
+        var ctx=general(45,3);
+        assertTrue(Collections.disjoint(engine.currentCandidates(ctx).keySet(),PrescriptionOrchestrator.COVERAGE_V23));
+        assertFalse(engine.generate(ctx).issues().isEmpty());
+    }
+
+    @Test void fatLossConcurrentDose() {
+        assertEquals(0, HybridTrainingPolicy.resistanceDaysForFatLoss(2));
+        assertEquals(2, HybridTrainingPolicy.resistanceDaysForFatLoss(3));
+        var slot = new Availability(DayOfWeek.TUESDAY, 20);
+        var base = context("nasm_estabilizacao",Goal.GENERAL_FITNESS,Level.LOW,45,3,Set.of(Equipment.BIKE),Set.of());
+        var bike = new ExerciseEligibilityFilter.Candidate(200,1,"Synthetic cycling",
+                row(200, Pattern.LOCOMOTION,Muscle.QUADRICEPS,Level.LOW,Set.of(Equipment.BIKE),Laterality.BILATERAL).getMetadata());
+        var ready = new Context(base.protocolId(),base.readiness(),base.experience(),base.recovery(),base.equipment(),
+                Set.of(),List.of(slot),Set.of(),Set.of(),Map.of(200L,true),Set.of());
+        var empty = new Plan("test","test",List.of());
+        assertEquals("CARDIO_CATALOG_UNAVAILABLE",HybridTrainingPolicy.aerobic(ready,empty,List.of(),RecoveryPolicy.State.READY).issue());
+        assertEquals("CARDIO_TOLERANCE_REQUIRED",HybridTrainingPolicy.aerobic(base,empty,List.of(bike),RecoveryPolicy.State.READY).issue());
+        assertEquals("CARDIO_RECOVERY_REQUIRED",HybridTrainingPolicy.aerobic(ready,empty,List.of(bike),RecoveryPolicy.State.DELOAD).issue());
+        var dose=HybridTrainingPolicy.aerobic(ready,empty,List.of(bike),RecoveryPolicy.State.READY);
+        assertNull(dose.issue());
+        assertTrue(dose.description().contains("Total 20 min"));
+        assertTrue(dose.description().contains("10 min"));
+        assertEquals("CARDIO_NO_SLOT",HybridTrainingPolicy.aerobic(ready,new Plan("test","test",
+                List.of(new Session(slot.day(),List.of()))),List.of(bike),RecoveryPolicy.State.READY).issue());
+    }
+
+    @Test void hybridCoverage() {
+        org.springframework.test.util.ReflectionTestUtils.setField(engine,"hybrid",new HybridTrainingPolicy());
+        var rows=new ArrayList<ExerciseCatalogMetadata>();
+        var patterns=List.of(Pattern.SQUAT,Pattern.HINGE,Pattern.HORIZONTAL_PUSH,Pattern.HORIZONTAL_PULL,Pattern.VERTICAL_PUSH,Pattern.VERTICAL_PULL);
+        var muscles=List.of(Muscle.QUADRICEPS,Muscle.HAMSTRINGS,Muscle.PECTORALS,Muscle.RHOMBOIDS,Muscle.DELTOIDS,Muscle.LATISSIMUS_DORSI);
+        for(int i=0;i<6;i++) for(var stability:Level.values())
+            rows.add(row(5000L+rows.size(),patterns.get(i),muscles.get(i),stability,Set.of(),Laterality.BILATERAL));
+        var core=new ExerciseCatalogMetadata(6000L);
+        core.setRevision(4);
+        core.setState(State.VERIFIED);
+        core.setMetadata(new ExerciseMetadata(Set.of(Muscle.ABDOMINALS),Set.of(Muscle.OBLIQUES),Set.of(Pattern.ANTI_EXTENSION),Set.of(Plane.SAGITTAL),
+                Set.of(),Set.of(),Level.LOW,Level.LOW,Level.LOW,Level.LOW,Laterality.ALTERNATING,
+                Set.of(Contraction.ISOMETRIC),Articulation.MULTI_JOINT,EnumSet.allOf(OptPhase.class),EnumSet.allOf(Goal.class),EnumSet.allOf(Level.class),
+                Set.of(Capacity.INDEPENDENT),Set.of(),Set.of(ProtocolRegistry.NASM_MODEL)));
+        rows.add(core);
+        var errors=new ArrayList<String>();
+        for(var rule:registry.rules()){
+            fixtures(rows);
+            var ids=new HashSet<Long>();
+            rows.forEach(r->ids.add(r.getExerciseId()));
+            var ctx=context(rule.id(),rule.goals().iterator().next(),rule.phase()==OptPhase.STABILIZATION_ENDURANCE?Level.LOW:Level.HIGH,90,3,Set.of(),ids);
+            var result=engine.generate(ctx);
+            if(result.plan()==null || !result.issues().isEmpty()){
+                errors.add(rule.id()+result.issues());continue;
+            }
+            var extended=new ArrayList<>(rows);
+            extended.addAll(generalFixtures());
+            fixtures(extended);
+            assertEquals(result.plan(),engine.generate(ctx,result.plan()).plan());
+            engine.previousCatalogue(rows.stream().map(r->r.getExerciseId().toString()).collect(java.util.stream.Collectors.joining(",")));
+            assertEquals(result.plan(),engine.generate(ctx).plan());
+            engine.previousCatalogue("");
+            fixtures(generalFixtures());
+            assertNotEquals(result.plan(),engine.generate(ctx,result.plan()).plan());
+        }
+        assertTrue(errors.isEmpty(),errors.toString());
+    }
+
     private static List<ExerciseCatalogMetadata> generalFixtures() {
         return List.of(
                 row(1001, Pattern.SQUAT, Muscle.QUADRICEPS, Level.LOW, Set.of(), Laterality.BILATERAL),
@@ -522,6 +765,8 @@ class IntelligentPrescriptionTest {
         row.setRevision(4);
         row.setState(State.VERIFIED);
         var secondary = switch (pattern) {
+            case VERTICAL_PUSH -> Muscle.TRICEPS;
+            case VERTICAL_PULL -> Muscle.TRAPEZIUS;
             case HORIZONTAL_PUSH -> Muscle.TRICEPS;
             case HORIZONTAL_PULL -> Muscle.BICEPS;
             case HINGE -> Muscle.ERECTOR_SPINAE;

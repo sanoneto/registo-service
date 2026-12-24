@@ -25,6 +25,8 @@ public class ExerciseEligibilityFilter {
     // Restrict selection in a DEV database shared with synthetic regression fixtures.
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     TechnicalCatalogue technical;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private HybridTrainingPolicy hybrid;
     private Set<Long> allowedIds;
 
     @org.springframework.beans.factory.annotation.Value("${training.prescription.catalog-ids:}")
@@ -33,6 +35,8 @@ public class ExerciseEligibilityFilter {
         allowedIds = Arrays.stream(ids.split(",", -1)).map(Long::valueOf).collect(Collectors.toUnmodifiableSet());
     }
     public Map<Long, Candidate> eligible(Context context, ProtocolRegistry.Rule rule) {
+        // Shared DEV also contains verified synthetic regression rows. Require an explicit perimeter.
+        if (hybrid != null && allowedIds == null) return Map.of();
         if(technical!=null) return dynamic(context,rule);
         var rows = catalogue.findAllByStateOrderByExerciseId(State.VERIFIED).stream()
                 .filter(row -> allowedIds == null || allowedIds.contains(row.getExerciseId()))
@@ -52,7 +56,7 @@ public class ExerciseEligibilityFilter {
 
     private Map<Long,Candidate> dynamic(Context context,ProtocolRegistry.Rule rule) {
         var index=catalogue.findAll().stream().collect(Collectors.toMap(r -> r.getExerciseId(),r -> r));
-        boolean infer=TechnicalCatalogue.permits(context,rule);
+        boolean infer=hybrid == null && TechnicalCatalogue.permits(context,rule);
         var proposals=infer ? technical.latest() : Map.<Long,com.fasterxml.jackson.databind.JsonNode>of();
         var pool=new TreeMap<Long,Candidate>();
         for(var e:exercises.findAll()) {

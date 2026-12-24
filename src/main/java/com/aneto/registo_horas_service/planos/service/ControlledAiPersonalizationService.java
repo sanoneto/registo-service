@@ -201,6 +201,7 @@ public class ControlledAiPersonalizationService {
                 case STRENGTH -> "O foco é a força.";
                 case HYPERTROPHY -> "O foco é o desenvolvimento muscular.";
                 case POWER -> "O foco é a potência.";
+                case FAT_LOSS -> "O objetivo é a redução de massa gorda, sem garantia de resultado.";
                 case GENERAL_FITNESS -> "O foco é a condição física geral.";
             };
         };

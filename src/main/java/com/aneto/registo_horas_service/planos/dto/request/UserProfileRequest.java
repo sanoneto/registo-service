@@ -45,6 +45,8 @@ public class UserProfileRequest {
     private java.util.Set<Long> preferredExerciseIds;
     public enum CommercialGoal { FAT_LOSS }
     private CommercialGoal commercialGoal;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Boolean maintenance;
 
     @NotNull(message = "A frequência deve ser informada")
     @Min(1) @Max(7)

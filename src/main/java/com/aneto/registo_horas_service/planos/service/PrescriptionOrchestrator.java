@@ -12,6 +12,22 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class PrescriptionOrchestrator {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private HybridTrainingPolicy hybrid;
+    // DEV coverage snapshot. This is only intersected with currently authorised candidates.
+    static final Set<Long> COVERAGE_V23 = Set.of(
+            37L,38L,41L,42L,44L,47L,48L,49L,50L,
+            52L,55L,57L,62L,65L,71L,76L,79L,86L,
+            90L,92L,97L,104L,150L,196L,215L,272L,
+            243L,136L,177L,143L,142L);
+    private Set<Long> previousIds = COVERAGE_V23;
+
+    @org.springframework.beans.factory.annotation.Value("${training.prescription.previous-catalog-ids:}")
+    void previousCatalogue(String ids) {
+        previousIds = ids.isBlank() ? COVERAGE_V23 : Arrays.stream(ids.split(",")).map(String::trim)
+                .map(Long::valueOf).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     private final ProtocolRegistry registry;
     private final OptPhasePolicy optPolicy;
     private final ExerciseEligibilityFilter eligibility;
@@ -22,15 +38,34 @@ public class PrescriptionOrchestrator {
 
     @Transactional(readOnly = true)
     public Result generate(Context context) {
+        return generate(context,null);
+    }
+
+    @Transactional(readOnly = true)
+    public Result generate(Context context, Plan incumbent) {
         var rule = registry.require(context.protocolId());
         var readiness = optPolicy.preparationIssues(rule, context.readiness());
         if (!readiness.isEmpty()) return failure("INELIGIBLE_PROFILE", readiness);
-        var catalogue = eligibility.eligible(context, rule);
-        var draft = planner.plan(context, rule, catalogue);
+        var catalogue = strengthPool(eligibility.eligible(context, rule));
+        if (hybrid != null) context = hybrid.planningContext(context, catalogue.values());
+        if (hybrid != null && incumbent == null && !previousIds.isEmpty()) {
+            var previous = new LinkedHashMap<>(catalogue);
+            previous.keySet().retainAll(previousIds);
+            if (!previous.isEmpty() && previous.size() < catalogue.size()) {
+                var prior = planner.hybridPlan(context,rule,previous,null);
+                if (prior.issues().isEmpty()) incumbent = prior.plan();
+            }
+        }
+        var draft = hybrid == null ? planner.plan(context,rule,catalogue)
+                : planner.hybridPlan(context,rule,catalogue,incumbent);
         if (draft.plan() == null) return failure("INSUFFICIENT_ELIGIBILITY", draft.issues());
         var issues = validator.validateGenerated(context, draft.plan(), rule, catalogue);
         if (!issues.isEmpty()) return failure("VALIDATION_REJECTED", issues);
-        return result(context, draft.plan(), catalogue, draft.selection());
+        var result = result(context, draft.plan(), catalogue, draft.selection());
+        if (hybrid != null && !draft.issues().isEmpty() && result.plan() != null)
+            return new Result("INCOMPLETE_COVERAGE",result.plan(),result.sessionSeconds(),result.sessionDuration(),
+                    result.muscleVolume(),result.selection(),draft.issues());
+        return result;
     }
 
     @Transactional(readOnly = true)
@@ -38,7 +73,7 @@ public class PrescriptionOrchestrator {
         var rule = registry.require(context.protocolId());
         var readiness = optPolicy.preparationIssues(rule, context.readiness());
         if (!readiness.isEmpty()) return failure("INELIGIBLE_PROFILE", readiness);
-        var catalogue = eligibility.eligible(context, rule);
+        var catalogue = strengthPool(eligibility.eligible(context, rule));
         var issues = validator.validate(context, plan, rule, catalogue);
         if (!issues.isEmpty()) return failure("VALIDATION_REJECTED", issues);
         return result(context, plan, catalogue, List.of());
@@ -51,7 +86,19 @@ public class PrescriptionOrchestrator {
                 ? eligibility.eligible(context, rule) : Map.of();
     }
 
+    private Map<Long,Candidate> strengthPool(Map<Long,Candidate> eligible) {
+        if (hybrid == null) return eligible;
+        var pool = new java.util.LinkedHashMap<>(eligible);
+        pool.values().removeIf(HybridTrainingPolicy::cardio);
+        return pool;
+    }
+
     private Result result(Context context, Plan plan, Map<Long, Candidate> catalogue, List<Selection> selection) {
+        if (hybrid != null && plan.sessions().stream().flatMap(session -> session.blocks().stream())
+                .filter(block -> block.purpose() == Purpose.WORK).flatMap(block -> block.items().stream())
+                .map(item -> catalogue.get(item.dose().exerciseId())).filter(Objects::nonNull)
+                .noneMatch(candidate -> candidate.metadata().goals().contains(context.readiness().goal())))
+            return failure("INSUFFICIENT_ELIGIBILITY", List.of("INSUFFICIENT_ELIGIBLE_EXERCISES_FOR_GOAL"));
         var seconds = new EnumMap<DayOfWeek, Integer>(DayOfWeek.class);
         var breakdown = new EnumMap<DayOfWeek, Duration>(DayOfWeek.class);
         plan.sessions().forEach(session -> {
