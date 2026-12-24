@@ -21,6 +21,8 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class TrainingProgressionService {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private HybridTrainingPolicy hybrid;
     public record Recommendation(ProgressionPolicy.Decision decision, List<Long> verifiedRegressions) {}
     public record Preview(RecoveryPolicy.Assessment recovery, PhaseTransitionService.Decision transition,
                           Result prescription, List<Recommendation> recommendations, boolean repetitionsAdjusted) {}
@@ -55,6 +57,11 @@ public class TrainingProgressionService {
     }
 
     Evaluation evaluateAuthorizedHistory(UUID planId, Context request, Instant now, List<TrainingHistory.Session> sessions) {
+        return evaluateAuthorizedHistory(planId, request, now, sessions, false);
+    }
+
+    Evaluation evaluateAuthorizedHistory(UUID planId, Context request, Instant now, List<TrainingHistory.Session> sessions,
+                                         boolean maintenance) {
         var recoveryDecision = recovery.assess(now, sessions);
         var rule = registry.require(request.protocolId());
         var recentForEvidence = sessions.stream()
@@ -71,6 +78,16 @@ public class TrainingProgressionService {
         }
         var transition = transitions.assess(current, rule.id(), context.readiness());
         var generated = prescriptions.generate(context);
+        if (hybrid != null && generated.plan() != null) {
+            var next = hybrid.modulate(context, rule, recoveryDecision.state(), generated.plan());
+            if (!next.equals(generated.plan())) {
+                var checked = prescriptions.validateManual(context, next);
+                if (checked.plan() == null)
+                    return new Evaluation(context, new Preview(recoveryDecision, transition, checked, List.of(), false));
+                generated = new Result(checked.status(), checked.plan(), checked.sessionSeconds(), checked.sessionDuration(),
+                        checked.muscleVolume(), generated.selection(), checked.issues());
+            }
+        }
         var recommendations = new LinkedHashMap<Long, Recommendation>();
         var candidates = eligibility.eligible(context, rule);
 
@@ -105,7 +122,8 @@ public class TrainingProgressionService {
         // Only one independently validated change is applied. Load and volume proposals require review.
         var increase = recommendations.values().stream().map(Recommendation::decision)
                 .filter(decision -> decision.action() == ProgressionPolicy.Action.INCREASE_REPS).findFirst();
-        if (increase.isPresent()) {
+        if (!maintenance && increase.isPresent() && (hybrid == null || hybrid.permitsIncrease(context, rule,
+                recoveryDecision.state(), generated.plan(), transition, increase.get().exerciseId()))) {
             var revised = addRepetitions(generated.plan(), increase.get());
             var validation = prescriptions.validateManual(context, revised);
             if (validation.plan() != null) {
@@ -126,7 +144,7 @@ public class TrainingProgressionService {
         catalogue.findAllById(latest.keySet()).forEach(row -> {
             var observed = latest.get(row.getExerciseId()).observation();
             boolean same=row.getRevision()==observed.exerciseRevision()
-                    || (technical!=null && technical.current(row,observed.exerciseRevision())!=null);
+                    || (hybrid == null && technical!=null && technical.current(row,observed.exerciseRevision())!=null);
             if (same) {
                 // Inspect every set of the latest exposure, including effort at the end of the session.
                 sessions.stream().map(session -> session.details().sets().stream().map(SetRecord::observation)

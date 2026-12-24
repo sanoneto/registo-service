@@ -12,6 +12,8 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class PrescriptionOrchestrator {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private HybridTrainingPolicy hybrid;
     private final ProtocolRegistry registry;
     private final OptPhasePolicy optPolicy;
     private final ExerciseEligibilityFilter eligibility;
@@ -26,6 +28,7 @@ public class PrescriptionOrchestrator {
         var readiness = optPolicy.preparationIssues(rule, context.readiness());
         if (!readiness.isEmpty()) return failure("INELIGIBLE_PROFILE", readiness);
         var catalogue = eligibility.eligible(context, rule);
+        if (hybrid != null) context = hybrid.planningContext(context, catalogue.values());
         var draft = planner.plan(context, rule, catalogue);
         if (draft.plan() == null) return failure("INSUFFICIENT_ELIGIBILITY", draft.issues());
         var issues = validator.validateGenerated(context, draft.plan(), rule, catalogue);
@@ -52,6 +55,11 @@ public class PrescriptionOrchestrator {
     }
 
     private Result result(Context context, Plan plan, Map<Long, Candidate> catalogue, List<Selection> selection) {
+        if (hybrid != null && plan.sessions().stream().flatMap(session -> session.blocks().stream())
+                .filter(block -> block.purpose() == Purpose.WORK).flatMap(block -> block.items().stream())
+                .map(item -> catalogue.get(item.dose().exerciseId())).filter(Objects::nonNull)
+                .noneMatch(candidate -> candidate.metadata().goals().contains(context.readiness().goal())))
+            return failure("INSUFFICIENT_ELIGIBILITY", List.of("INSUFFICIENT_ELIGIBLE_EXERCISES_FOR_GOAL"));
         var seconds = new EnumMap<DayOfWeek, Integer>(DayOfWeek.class);
         var breakdown = new EnumMap<DayOfWeek, Duration>(DayOfWeek.class);
         plan.sessions().forEach(session -> {

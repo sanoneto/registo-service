@@ -31,6 +31,8 @@ import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 public class PrescriptionGeneration {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private HybridTrainingPolicy hybrid;
     @org.springframework.beans.factory.annotation.Value("${training.prescription.v1-only:false}")
     private boolean v1Only;
 
@@ -120,14 +122,14 @@ public class PrescriptionGeneration {
                 var available = orchestrator.currentCandidates(screened);
                 count = available.size();
                 if (count < rule.sequence().size()) throw refused("INSUFFICIENT_ELIGIBLE_EXERCISES");
-                var evaluation = progression.evaluateAuthorizedHistory(null, context, now, sessions);
+                var evaluation = evaluate(candidate, context, now, sessions);
                 var generated = evaluation.preview().prescription();
                 if (generated.plan() == null) throw refused(generated.issues().isEmpty() ?
                         generated.status().toString() : generated.issues().getFirst());
                 var result = orchestrator.validateManual(evaluation.context(), generated.plan());
                 if (result.plan() == null) throw refused("CATALOG_OR_PRESCRIPTION_CHANGED");
                 var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
-                boolean valid = !v1Only || quality.gaps().isEmpty();
+                boolean valid = (!v1Only && (hybrid == null || request.privateRecipient())) || quality.gaps().isEmpty();
                 options.add(new PhaseOption(rule.id(), name, valid, valid ? "ELIGIBLE" : "V1_INCOMPLETE_COVERAGE",
                         count, quality.gaps(), result.plan().sessions().size()));
             } catch (com.aneto.registo_horas_service.planos.exception.ClinicalReviewRequiredException ex) {
@@ -207,7 +209,7 @@ public class PrescriptionGeneration {
         var context = intake(request, actor, current, owner);
         var now = Instant.now();
         var sessions = request.privateRecipient() ? List.<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session>of() : creationHistory(owner, current, actor, now);
-        var evaluation = progression.evaluateAuthorizedHistory(null, context, now, sessions);
+        var evaluation = evaluate(request, context, now, sessions);
         var generated = evaluation.preview().prescription();
         if (generated.plan() == null) {
             if(insights!=null)insights.failure(planId,evaluation.context(),generated.issues().isEmpty()?generated.status():generated.issues().getFirst(),orchestrator.currentCandidates(evaluation.context()));
@@ -237,6 +239,8 @@ public class PrescriptionGeneration {
         var response = TrainingPlanResponse.builder().isExistingPlan(true).userProfile(request)
                 .primaryObjective(request.getObjective()).summary(registry.require(context.protocolId()).label() + TrainingQuality.guidance(evaluation.context(), result))
                 .validationStatus("VALIDACAO_TECNICA").reviewRequiredForEdits(true)
+                .hybridReview(hybrid == null ? null : hybrid.review(evaluation, registry.require(context.protocolId()),
+                        result, request.getCommercialGoal() != null, Boolean.TRUE.equals(request.getMaintenance()), false))
                 .deterministicPrescription(result).plan(toClassic(result, ids, evaluation.context())).build();
         if (body != null) {
             var longitudinal = request.privateRecipient() ? "" : timeline.guidance(UUID.fromString(owner),actor,body,sessions,
@@ -244,7 +248,8 @@ public class PrescriptionGeneration {
             response.setSummary(response.getSummary() + body.guidance() + longitudinal);
         }
         var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
-        if (v1Only && !quality.gaps().isEmpty()) throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
+        if ((v1Only || (hybrid != null && !request.privateRecipient())) && !quality.gaps().isEmpty())
+            throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
         if (!quality.gaps().isEmpty()) response.setSummary(response.getSummary() + " · Cobertura incompleta: " + String.join(", ", quality.gaps()));
         if(insights!=null)response.setSummary(response.getSummary()+insights.generated(planId,evaluation.context(),result,orchestrator.currentCandidates(evaluation.context())));
         if(request.getRoutine()!=null) response.setSummary(response.getSummary()+request.getRoutine().guidance());
@@ -308,7 +313,7 @@ public class PrescriptionGeneration {
         var stored = storage.load(current.getLink()).orElseThrow(authorization::inaccessiblePlan);
         if (stored.getDeterministicPrescription() == null) throw authorization.inaccessiblePlan();
         var now = Instant.now();
-        var evaluation = progression.evaluateAuthorizedHistory(null, intake(stored.getUserProfile(), actor, current), now,
+        var evaluation = evaluate(stored.getUserProfile(), intake(stored.getUserProfile(), actor, current), now,
                 TrainingExecutionAuthorization.privateDraft(current) ? List.of() : history.recentForPrescription(current, actor, now));
         if (evaluation.preview().prescription().plan() == null) throw refused("PRESCRIPTION_UNAVAILABLE");
         return orchestrator.currentCandidates(evaluation.context()).values().stream()
@@ -343,7 +348,7 @@ public class PrescriptionGeneration {
         if (persist || !change.expected().equals(next)) validateChange(change);
         var profile = stored.getUserProfile();
         var now = Instant.now();
-        var evaluation = progression.evaluateAuthorizedHistory(null, intake(profile, actor, current), now,
+        var evaluation = evaluate(profile, intake(profile, actor, current), now,
                 TrainingExecutionAuthorization.privateDraft(current) ? List.of() : history.recentForPrescription(current, actor, now));
         if (evaluation.preview().prescription().plan() == null) throw refused("PRESCRIPTION_UNAVAILABLE");
         var ids = next.sessions().stream().flatMap(s -> s.blocks().stream()).flatMap(b -> b.items().stream())
@@ -355,7 +360,8 @@ public class PrescriptionGeneration {
         var result = orchestrator.validateManual(evaluation.context(), next);
         if (result.plan() == null) throw refused(String.join(", ", result.issues()));
         var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
-        if (v1Only && !quality.gaps().isEmpty()) throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
+        if ((v1Only || (hybrid != null && !TrainingExecutionAuthorization.privateDraft(current))) && !quality.gaps().isEmpty())
+            throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
         if (!persist) {
             return TrainingPlanResponse.builder().deterministicPrescription(result).build();
         }
@@ -363,6 +369,8 @@ public class PrescriptionGeneration {
                 + (quality.gaps().isEmpty() ? "" : " · Cobertura incompleta: " + String.join(", ", quality.gaps())));
         stored.setPlan(toClassic(result, ids, evaluation.context()));
         stored.setDeterministicPrescription(result);
+        stored.setHybridReview(hybrid == null ? null : hybrid.review(evaluation,
+                registry.require(evaluation.context().protocolId()), result, profile.getCommercialGoal() != null, Boolean.TRUE.equals(profile.getMaintenance()), true));
         stored.setClinicalReview(null);
         stored.setReviewRequiredForEdits(true);
         stored.setValidationStatus("VALIDACAO_TECNICA");
@@ -391,7 +399,7 @@ public class PrescriptionGeneration {
                     entityManager.refresh(metadata.findById(key).orElseThrow(() -> refused("UNKNOWN_EXERCISE")),
                             LockModeType.PESSIMISTIC_READ));
         var result = orchestrator.validateManual(context, proposed);
-        if (result.plan() == null || (v1Only && !TrainingQuality.assess(result,
+        if (result.plan() == null || ((v1Only || stored.getHybridReview() != null) && !TrainingQuality.assess(result,
                 orchestrator.currentCandidates(context)).gaps().isEmpty())) throw refused("PRESCRIPTION_UNAVAILABLE");
         stored.setUserProfile(profile);
         stored.setClinicalReview(null);
@@ -421,6 +429,16 @@ public class PrescriptionGeneration {
             }
         }
         if (replacements != (change.operation() == Operation.SUBSTITUTE ? 1 : 0)) throw refused("INVALID_REPLACEMENT_COUNT");
+    }
+
+    private TrainingProgressionService.Evaluation evaluate(UserProfileRequest profile, Context context, Instant now,
+            List<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session> sessions) {
+        if (Boolean.TRUE.equals(profile.getMaintenance())) {
+            if (hybrid == null || context.readiness().goal() != com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Goal.GENERAL_FITNESS)
+                throw refused("GOAL_PROTOCOL_MISMATCH");
+            return progression.evaluateAuthorizedHistory(null, context, now, sessions, true);
+        }
+        return progression.evaluateAuthorizedHistory(null, context, now, sessions);
     }
 
     private Recovery initialRecovery(UserProfileRequest profile) {

@@ -1,0 +1,43 @@
+# ProAct Hybrid Training Engine V2 · proact-hybrid-2.0
+
+## Âmbito DEV
+
+Política opcional da cadeia existente. Usar perfil dev ou test isolado, training.prescription.hybrid-dev=true, training.prescription.commercial=false, training.prescription.v1-only=false e training.ai.personalization.provider.enabled=false. Para guardar rascunhos no laboratório usar training.prescription.persistence=true. No Vite DEV usar VITE_TRAINING_HYBRID=true e VITE_TRAINING_V1=false. Não modificar o ambiente partilhado para executar o ensaio. Definir training.prescription.catalog-ids com o perímetro autorizado. Na sua ausência o filtro não devolve candidatos. A configuração comercial V1 continua separada. A versão V2 acompanha a revisão em hybridReview. O formato base e a versão dos protocolos continuam a identificar as regras de origem. Sem migração de dados.
+
+## Prioridade e evidência
+
+1. Autorizações, triagem e limites funcionais prevalecem. O histórico profissional e a preparação observada condicionam a transição. Não atribuir fases por idade ou profissão. A revisão não substitui associação, autorização comercial ou validade.
+2. O catálogo verificado e não arquivado limita a escolha. A V2 exclui inferência editorial e exige trabalho associado ao objetivo na semana. A ausência de solução impede a prescrição. Uma proposta técnica ainda pode ter lacunas de cobertura a rever.
+3. [NASM OPT](https://www.nasm.org/certified-personal-trainer/the-opt-model) estrutura os cinco protocolos de ProtocolRegistry. Preservar os pares força e estabilidade em OPT 2 e força e potência em OPT 5. [NSCA](https://www.nsca.com/education/articles/kinetic-select/intensity-or-resistance/) enquadra a relação entre intensidade e objetivo. A intenção explosiva não autoriza extrapolar a carga de outra variante.
+4. [ACSM](https://pubmed.ncbi.nlm.nih.gov/21694556/) orienta a revisão FITT-VP em adultos elegíveis. Conferir frequência semanal, intensidade relativa e esforço, segundos por dia, tipo de estímulo, séries diretas e indiretas e decisão de progressão. Menos de dois dias de força origina alerta. A disponibilidade indica um teto. Sem registos de atividade aeróbia não inferir cumprimento de metas semanais.
+5. RecoveryPolicy prevalece sobre ProgressionPolicy. A fadiga reduz a dose dentro da fase. Sintomas que exijam suspensão impedem progressão. Histórico desconhecido não prova tolerância. Só propor mais repetições com exposições comparáveis, técnica, reserva e recuperação suficientes. Não transferir o aumento entre doses distintas. Carga e volume exigem revisão. A manutenção bloqueia aumentos automáticos de repetições.
+6. [Periodização](https://pubmed.ncbi.nlm.nih.gov/35044672/) e [treino concorrente](https://pubmed.ncbi.nlm.nih.gov/34757594/) informam as opções. A regra local de ondulação baixa uma repetição até ao mínimo e usa o limite inferior da intensidade relativa em sessões alternadas de OPT 3 quando a recuperação e a experiência o permitem. Não é uma dose universal. O modo linear depende da reavaliação. Nos blocos OPT 4 e 5 a transição e o aumento ficam sujeitos a revisão. Não há calendário plurissemanal automático. A janela aeróbia proposta é o maior intervalo num dia disponível sem sessão, com desempate pelo dia da semana. Não cria atividade ou dose sem validação. Perda de gordura é um objetivo complementar, sem garantia de resultado.
+
+## Reproduzir a matriz
+
+Exportar localmente de DEV, em leitura, um array JSON ordenado por ID com id, name, revision e metadata apenas dos IDs autorizados de exercícios ativos com metadados VERIFIED. Não exportar clientes. Executar IntelligentPrescriptionTest#verifiedDevMatrix com hybrid.catalog apontando para esse ficheiro e hybrid.pg.url apontando para uma instância PostgreSQL descartável em 127.0.0.1, base exclusiva hybrid_engine_test. O ensaio cria e remove o esquema nessa instância. Nunca usar uma base persistente. O relatório técnico fica em target/hybrid-matrix.txt.
+
+Cada combinação usa três dias com 75 minutos, capacidade independente e duas observações sintéticas favoráveis, sem variantes explosivas observadas. As idades e os equipamentos reais do cliente não são inferidos. A matriz exercita o planeamento Java e a revalidação com repositórios JPA. Não equivale a revisão profissional nem a teste comercial de ponta a ponta. Ver [exemplos do laboratório](hybrid-examples.md).
+
+## Resultado do ensaio com PostgreSQL 17
+
+O perímetro configurado continha 20 IDs verificados, excluindo 18 registos sintéticos também marcados VERIFIED. Com o filtro híbrido ativo, uma lista de IDs ausente impede a geração. A avaliação usa o catálogo, sem propostas editoriais. Nos perfis avançados de hipertrofia com os seis padrões disponíveis o planeador procura uma semana completa. A cobertura incompleta impede geração associada e associação de rascunhos híbridos. As durações correspondem ao resultado do orquestrador antes de edições.
+
+Cada célula indica quantos níveis de experiência produziram rascunho. Dois significa intermédio e avançado. Nenhum cenário iniciante gerou proposta.
+
+| Fase e objetivo | Corpo | Tapete e banda | Halteres e banco | Ginásio |
+|---|---:|---:|---:|---:|
+| 1 · Condição geral | 2 | 2 | 2 | 2 |
+| 1 · Resistência | 2 | 2 | 2 | 2 |
+| 1 · Mobilidade | 0 | 0 | 0 | 0 |
+| 1 · Equilíbrio | 0 | 0 | 0 | 0 |
+| 2 · Condição geral | 0 | 0 | 0 | 2 |
+| 2 · Força | 0 | 0 | 0 | 2 |
+| 2 · Resistência | 0 | 0 | 0 | 2 |
+| 3 · Hipertrofia | 0 | 0 | 2 | 2 |
+| 4 · Força | 0 | 0 | 0 | 2 |
+| 5 · Potência | 0 | 0 | 0 | 0 |
+
+Dos 120 casos, 70 não tinham exercícios elegíveis suficientes, 16 não tinham trabalho adequado ao objetivo e 6 falharam por seleção ou duração. Só a hipertrofia avançada em ginásio cobriu os seis padrões, os isquiotibiais e o tronco. Outros 27 resultados são incompletos. O teste de manutenção verifica gravação e releitura de um rascunho privado em JSONB. A perda de gordura não foi testada como desfecho. A integração completa com Gateway, Billing, associação e execução V2 ainda não foi demonstrada.
+
+Não promover este motor a produção. Não usar os exemplos como prescrição aprovada.
