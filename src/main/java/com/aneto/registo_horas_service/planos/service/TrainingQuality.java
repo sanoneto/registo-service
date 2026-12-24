@@ -148,11 +148,14 @@ public final class TrainingQuality {
     public record Assessment(String status, List<String> gaps) {}
     public static Assessment assess(Result result, Map<Long,Candidate> catalogue) {
         if (result.plan()==null) return new Assessment(result.status(),result.issues());
+        return assessPlan(result.plan(),catalogue);
+    }
+    static Assessment assessPlan(Plan proposal, Map<Long,Candidate> catalogue) {
         var patterns = EnumSet.noneOf(Pattern.class);
         var muscles = EnumSet.noneOf(Muscle.class);
         var gaps = new ArrayList<String>();
         boolean trunk = false;
-        for (var session : result.plan().sessions()) for (var block : session.blocks()) {
+        for (var session : proposal.sessions()) for (var block : session.blocks()) {
             if (block.purpose()==Purpose.CORE) trunk=true;
             if (block.purpose()!=Purpose.WORK) continue;
             for (var item : block.items()) {

@@ -28,6 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
+import com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Goal;
 
 @RequiredArgsConstructor
 public class PrescriptionGeneration {
@@ -81,6 +82,7 @@ public class PrescriptionGeneration {
                 observations.add("STABILITY_UNDER_LOAD");
             }
         }
+        if (hybrid != null) options.put("FAT_LOSS", Set.copyOf(options.get("GENERAL_FITNESS")));
         return options;
     }
 
@@ -107,7 +109,7 @@ public class PrescriptionGeneration {
         for (var rule : registry.rules()) {
             String name = phaseName(rule);
             int count = 0;
-            if (!rule.goals().contains(input.goal())) {
+            if (!rule.goals().contains(resistanceGoal(input.goal()))) {
                 options.add(new PhaseOption(rule.id(), name, false, "GOAL_MISMATCH", 0, List.of(), 0));
                 continue;
             }
@@ -124,11 +126,12 @@ public class PrescriptionGeneration {
                 if (count < rule.sequence().size()) throw refused("INSUFFICIENT_ELIGIBLE_EXERCISES");
                 var evaluation = evaluate(candidate, context, now, sessions);
                 var generated = evaluation.preview().prescription();
-                if (generated.plan() == null) throw refused(generated.issues().isEmpty() ?
+                if (generated.plan() == null || hybrid != null && !generated.issues().isEmpty()) throw refused(generated.issues().isEmpty() ?
                         generated.status().toString() : generated.issues().getFirst());
                 var result = orchestrator.validateManual(evaluation.context(), generated.plan());
                 if (result.plan() == null) throw refused("CATALOG_OR_PRESCRIPTION_CHANGED");
                 var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
+                if (quality.gaps().isEmpty()) requireCardio(candidate,evaluation.context(),result,evaluation.preview().recovery().state());
                 boolean valid = (!v1Only && hybrid == null) || quality.gaps().isEmpty();
                 options.add(new PhaseOption(rule.id(), name, valid, valid ? "ELIGIBLE" : "V1_INCOMPLETE_COVERAGE",
                         count, quality.gaps(), result.plan().sessions().size()));
@@ -211,7 +214,7 @@ public class PrescriptionGeneration {
         var sessions = request.privateRecipient() ? List.<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session>of() : creationHistory(owner, current, actor, now);
         var evaluation = evaluate(request, context, now, sessions);
         var generated = evaluation.preview().prescription();
-        if (generated.plan() == null) {
+        if (generated.plan() == null || hybrid != null && !generated.issues().isEmpty()) {
             if(insights!=null)insights.failure(planId,evaluation.context(),generated.issues().isEmpty()?generated.status():generated.issues().getFirst(),orchestrator.currentCandidates(evaluation.context()));
             throw refused(generated.status() + ": " + String.join(", ", generated.issues()));
         }
@@ -229,6 +232,7 @@ public class PrescriptionGeneration {
         var result = new Result(checked.status(), checked.plan(), checked.sessionSeconds(), checked.sessionDuration(),
                 checked.muscleVolume(), generated.selection(), checked.issues());
 
+        requireCardio(request,evaluation.context(),result,evaluation.preview().recovery().state());
         request.setStudentUsername(request.privateRecipient() ? null : owner);
         var body = request.getBodyAssessment();
         if (body != null) {
@@ -240,7 +244,7 @@ public class PrescriptionGeneration {
                 .primaryObjective(request.getObjective()).summary(registry.require(context.protocolId()).label() + TrainingQuality.guidance(evaluation.context(), result))
                 .validationStatus("VALIDACAO_TECNICA").reviewRequiredForEdits(true)
                 .hybridReview(hybrid == null ? null : hybrid.review(evaluation, registry.require(context.protocolId()),
-                        result, request.getCommercialGoal() != null, Boolean.TRUE.equals(request.getMaintenance()), false, orchestrator.currentCandidates(evaluation.context()).values(),
+                        result, fatLoss(request) || request.getCommercialGoal() != null, Boolean.TRUE.equals(request.getMaintenance()), false, orchestrator.currentCandidates(evaluation.context()).values(),
                         weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)))
                 .deterministicPrescription(result).plan(toClassic(result, ids, evaluation.context())).build();
         if (body != null) {
@@ -366,12 +370,13 @@ public class PrescriptionGeneration {
         if (!persist) {
             return TrainingPlanResponse.builder().deterministicPrescription(result).build();
         }
+        requireCardio(profile,evaluation.context(),result,evaluation.preview().recovery().state());
         stored.setSummary(registry.require(evaluation.context().protocolId()).label() + TrainingQuality.guidance(evaluation.context(), result)
                 + (quality.gaps().isEmpty() ? "" : " · Cobertura incompleta: " + String.join(", ", quality.gaps())));
         stored.setPlan(toClassic(result, ids, evaluation.context()));
         stored.setDeterministicPrescription(result);
         stored.setHybridReview(hybrid == null ? null : hybrid.review(evaluation,
-                registry.require(evaluation.context().protocolId()), result, profile.getCommercialGoal() != null, Boolean.TRUE.equals(profile.getMaintenance()), true, orchestrator.currentCandidates(evaluation.context()).values(),
+                registry.require(evaluation.context().protocolId()), result, fatLoss(profile) || profile.getCommercialGoal() != null, Boolean.TRUE.equals(profile.getMaintenance()), true, orchestrator.currentCandidates(evaluation.context()).values(),
                         weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)));
         stored.setClinicalReview(null);
         stored.setReviewRequiredForEdits(true);
@@ -403,6 +408,10 @@ public class PrescriptionGeneration {
         var result = orchestrator.validateManual(context, proposed);
         if (result.plan() == null || ((v1Only || stored.getHybridReview() != null) && !TrainingQuality.assess(result,
                 orchestrator.currentCandidates(context)).gaps().isEmpty())) throw refused("PRESCRIPTION_UNAVAILABLE");
+        if (fatLoss(profile)) {
+            var review = evaluate(profile,context,now,creationHistory(owner,null,actor,now));
+            requireCardio(profile,review.context(),result,review.preview().recovery().state());
+        }
         stored.setUserProfile(profile);
         stored.setClinicalReview(null);
         stored.setReviewRequiredForEdits(true);
@@ -441,6 +450,22 @@ public class PrescriptionGeneration {
             return progression.evaluateAuthorizedHistory(null, context, now, sessions, true);
         }
         return progression.evaluateAuthorizedHistory(null, context, now, sessions);
+    }
+
+    private static boolean fatLoss(UserProfileRequest profile) {
+        return profile.getPrescriptionIntake()!=null && profile.getPrescriptionIntake().goal()==Goal.FAT_LOSS;
+    }
+
+    private void requireCardio(UserProfileRequest profile, Context context, Result result, RecoveryPolicy.State state) {
+        if (!fatLoss(profile)) return;
+        var dose=HybridTrainingPolicy.aerobic(context,result.plan(),orchestrator.currentCandidates(context).values(),state);
+        if (dose.issue()!=null) throw refused(dose.issue());
+    }
+
+    private Goal resistanceGoal(Goal goal) {
+        if (goal != Goal.FAT_LOSS) return goal;
+        if (hybrid == null || commercial || v1Only) throw refused("V1_PROFILE_UNAVAILABLE");
+        return Goal.GENERAL_FITNESS;
     }
 
     private Recovery initialRecovery(UserProfileRequest profile) {
@@ -512,12 +537,20 @@ public class PrescriptionGeneration {
             case "advanced_2_5y", "elite_5y", "athlete" -> Level.HIGH;
             case null, default -> throw refused("UNKNOWN_TRAINING_EXPERIENCE");
         };
+        int strengthDays=profile.getFrequencyPerWeek();
+        if (fatLoss(profile)) {
+            if (hybrid==null || commercial || v1Only) throw refused("V1_PROFILE_UNAVAILABLE");
+            if (strengthDays<3) throw refused("CARDIO_NO_SLOT");
+            if (Boolean.TRUE.equals(profile.getMaintenance())) throw refused("GOAL_PROTOCOL_MISMATCH");
+            strengthDays--;
+            profile.setObjective("Redução de massa gorda");
+        }
         var context = new Context(profile.getProtocol(),
-                new OptPhasePolicy.Readiness(OptPhasePolicy.Screening.CLEARED, input.goal(),
+                new OptPhasePolicy.Readiness(OptPhasePolicy.Screening.CLEARED, resistanceGoal(input.goal()),
                         Set.copyOf(input.professionallyObservedPreparation()), Capacity.INDEPENDENT, List.of(), assessment != null),
                 level, initialRecovery(profile), Set.copyOf(input.equipment()), Set.of(), List.copyOf(availability),
                 v1Only ? Set.copyOf(TrainingQuality.coveragePatterns()) : Set.of(),
-                preferred == null ? Set.of() : Set.copyOf(preferred), Map.of(), Set.copyOf(power.keySet()), profile.getFrequencyPerWeek());
+                preferred == null ? Set.of() : Set.copyOf(preferred), Map.of(), Set.copyOf(power.keySet()), strengthDays);
         if (v1Only && (!TrainingQuality.v1Profile(context) || profile.getCommercialGoal() != null
                 || "Casa".equalsIgnoreCase(profile.getTrainingLocation()))) throw refused("V1_PROFILE_UNAVAILABLE");
         return context;

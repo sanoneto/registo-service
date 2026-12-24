@@ -673,6 +673,41 @@ class IntelligentPrescriptionTest {
         assertEquals("Upper",WeekComposition.label(Set.of('P','R')));
         assertEquals("Misto",WeekComposition.label(Set.of('L','R')));
     }
+    @Test void hybridCoverage() {
+        org.springframework.test.util.ReflectionTestUtils.setField(engine,"hybrid",new HybridTrainingPolicy());
+        var rows=new ArrayList<ExerciseCatalogMetadata>();
+        var patterns=List.of(Pattern.SQUAT,Pattern.HINGE,Pattern.HORIZONTAL_PUSH,Pattern.HORIZONTAL_PULL,Pattern.VERTICAL_PUSH,Pattern.VERTICAL_PULL);
+        var muscles=List.of(Muscle.QUADRICEPS,Muscle.HAMSTRINGS,Muscle.PECTORALS,Muscle.RHOMBOIDS,Muscle.DELTOIDS,Muscle.LATISSIMUS_DORSI);
+        for(int i=0;i<6;i++) for(var stability:Level.values())
+            rows.add(row(5000L+rows.size(),patterns.get(i),muscles.get(i),stability,Set.of(),Laterality.BILATERAL));
+        var core=new ExerciseCatalogMetadata(6000L);
+        core.setRevision(4);
+        core.setState(State.VERIFIED);
+        core.setMetadata(new ExerciseMetadata(Set.of(Muscle.ABDOMINALS),Set.of(Muscle.OBLIQUES),Set.of(Pattern.ANTI_EXTENSION),Set.of(Plane.SAGITTAL),
+                Set.of(),Set.of(),Level.LOW,Level.LOW,Level.LOW,Level.LOW,Laterality.ALTERNATING,
+                Set.of(Contraction.ISOMETRIC),Articulation.MULTI_JOINT,EnumSet.allOf(OptPhase.class),EnumSet.allOf(Goal.class),EnumSet.allOf(Level.class),
+                Set.of(Capacity.INDEPENDENT),Set.of(),Set.of(ProtocolRegistry.NASM_MODEL)));
+        rows.add(core);
+        var errors=new ArrayList<String>();
+        for(var rule:registry.rules()){
+            fixtures(rows);
+            var ids=new HashSet<Long>();
+            rows.forEach(r->ids.add(r.getExerciseId()));
+            var ctx=context(rule.id(),rule.goals().iterator().next(),rule.phase()==OptPhase.STABILIZATION_ENDURANCE?Level.LOW:Level.HIGH,90,3,Set.of(),ids);
+            var result=engine.generate(ctx);
+            if(result.plan()==null || !result.issues().isEmpty()){
+                errors.add(rule.id()+result.issues());continue;
+            }
+            var extended=new ArrayList<>(rows);
+            extended.addAll(generalFixtures());
+            fixtures(extended);
+            assertEquals(result.plan(),engine.generate(ctx,result.plan()).plan());
+            fixtures(generalFixtures());
+            assertNotEquals(result.plan(),engine.generate(ctx,result.plan()).plan());
+        }
+        assertTrue(errors.isEmpty(),errors.toString());
+    }
+
     private static List<ExerciseCatalogMetadata> generalFixtures() {
         return List.of(
                 row(1001, Pattern.SQUAT, Muscle.QUADRICEPS, Level.LOW, Set.of(), Laterality.BILATERAL),
@@ -695,6 +730,8 @@ class IntelligentPrescriptionTest {
         row.setRevision(4);
         row.setState(State.VERIFIED);
         var secondary = switch (pattern) {
+            case VERTICAL_PUSH -> Muscle.TRICEPS;
+            case VERTICAL_PULL -> Muscle.TRAPEZIUS;
             case HORIZONTAL_PUSH -> Muscle.TRICEPS;
             case HORIZONTAL_PULL -> Muscle.BICEPS;
             case HINGE -> Muscle.ERECTOR_SPINAE;

@@ -78,7 +78,7 @@ public class TrainingProgressionService {
         }
         var transition = transitions.assess(current, rule.id(), context.readiness());
         var generated = prescriptions.generate(context);
-        if (hybrid != null && generated.plan() != null) {
+        if (hybrid != null && generated.plan() != null && generated.issues().isEmpty()) {
             var next = hybrid.modulate(context, rule, recoveryDecision.state(), generated.plan());
             if (!next.equals(generated.plan())) {
                 var checked = prescriptions.validateManual(context, next);

@@ -40,6 +40,138 @@ public class WeeklyPrescriptionPlanner {
         return new Draft(plan,List.copyOf(selections),draft.issues());
     }
 
+    // Hybrid DEV only. Preserve an admissible incumbent before exploring alternatives.
+    Draft hybridPlan(Context ctx, Rule rule, Map<Long,Candidate> pool, Plan incumbent) {
+        if (incumbent != null && complete(ctx,rule,pool,incumbent))
+            return describe(ctx,pool,incumbent);
+        var original = plan(ctx,rule,pool);
+        if (original.plan() != null && complete(ctx,rule,pool,original.plan())) return original;
+        return new CoverageSearch(ctx,rule,pool).solve(original);
+    }
+
+    private boolean complete(Context ctx, Rule rule, Map<Long,Candidate> pool, Plan proposal) {
+        if (!validator.validateGenerated(ctx,proposal,rule,pool).isEmpty()) return false;
+        if (!TrainingQuality.assessPlan(proposal,pool).gaps().isEmpty()) return false;
+        return proposal.sessions().stream().flatMap(s -> s.blocks().stream()).filter(b -> b.purpose()==Purpose.WORK)
+                .flatMap(b -> b.items().stream()).anyMatch(i -> pool.get(i.dose().exerciseId()).metadata().goals().contains(ctx.readiness().goal()));
+    }
+
+    private Draft describe(Context ctx, Map<Long,Candidate> pool, Plan plan) {
+        var selected = new ArrayList<Selection>();
+        var covered = EnumSet.noneOf(Pattern.class);
+        var used = new EnumMap<Muscle,Integer>(Muscle.class);
+        for (var session : plan.sessions()) for (var block : session.blocks()) for (var item : block.items()) {
+            var c = pool.get(item.dose().exerciseId());
+            var rank = ranker.rank(c,ctx,covered,used);
+            selected.add(new Selection(session.day(),c.id(),c.revision(),c.name(),rank.score(),rank.factors()));
+            covered.addAll(c.metadata().patterns());
+            c.metadata().primaryMuscles().forEach(m -> used.merge(m,item.dose().sets(),Integer::sum));
+        }
+        return new Draft(plan,List.copyOf(selected),List.of());
+    }
+
+    private final class CoverageSearch {
+        private record Choice(List<Ranked> exercises, Set<String> covers, int score) {}
+        private final Context ctx;
+        private final Rule rule;
+        private final Map<Long,Candidate> pool;
+        private final Limits limits;
+        private final Map<DayOfWeek,Integer> slots;
+        private final Map<String,List<Choice>> domains = new TreeMap<>();
+        private int remaining = 2400;
+
+        CoverageSearch(Context ctx, Rule rule, Map<Long,Candidate> pool) {
+            this.ctx=ctx; this.rule=rule; this.pool=pool;
+            limits=policy.limits(ctx,rule);
+            slots=PrescriptionValidator.availability(ctx);
+            TrainingQuality.coveragePatterns().forEach(p -> domains.put(p.name(),new ArrayList<>()));
+            ctx.requiredPatterns().forEach(p -> domains.put(p.name(),new ArrayList<>()));
+            domains.put("DIRECT_HAMSTRINGS",new ArrayList<>());
+            domains.put("OBJECTIVE",new ArrayList<>());
+        }
+
+        private void add(List<Ranked> pair) {
+            Set<String> keys = new TreeSet<>();
+            for (var ranked : pair) {
+                var m = ranked.candidate().metadata();
+                for (var p:m.patterns()) if (domains.containsKey(p.name())) keys.add(p.name());
+                if (m.primaryMuscles().contains(Muscle.HAMSTRINGS)) keys.add("DIRECT_HAMSTRINGS");
+                if (m.goals().contains(ctx.readiness().goal())) keys.add("OBJECTIVE");
+            }
+            var choice = new Choice(pair,keys,pair.stream().mapToInt(Ranked::score).sum());
+            keys.forEach(key -> domains.get(key).add(choice));
+        }
+
+        private Draft unresolved(Draft original, String issue) {
+            return new Draft(original.plan(),original.selection(),List.of(issue));
+        }
+
+        Draft solve(Draft original) {
+            if (rule.phase()==OptPhase.POWER && ctx.observedPowerVariants().isEmpty())
+                return unresolved(original,"POWER_OBSERVATION_REQUIRED");
+            if (pool.values().stream().noneMatch(c -> TrainingQuality.core(c.id(),c.metadata())))
+                return unresolved(original,"INSUFFICIENT_ELIGIBLE_CORE");
+            var work=pool.values().stream().filter(c -> !TrainingQuality.core(c.id(),c.metadata()))
+                    .sorted(Comparator.comparingLong(Candidate::id)).map(c -> ranker.rank(c,ctx,Set.of(),Map.of())).toList();
+            for (var first:work) {
+                if ((rule.phase()==OptPhase.POWER || rule.phase()==OptPhase.MAXIMAL_STRENGTH)
+                        && first.candidate().metadata().articulation()!=Articulation.MULTI_JOINT) continue;
+                if (!rule.paired()) add(List.of(first));
+                else for (var second:work) if (compatiblePair(first.candidate(),second.candidate(),rule,ctx))
+                    add(List.of(first,second));
+            }
+            var absent=domains.keySet().stream().filter(k -> domains.get(k).isEmpty()).toList();
+            if (!absent.isEmpty()) return unresolved(original,"INSUFFICIENT_ELIGIBLE_"+(rule.paired()?"PAIRS":"PATTERNS")+":"+String.join(",",absent));
+            var days=new ArrayList<>(slots.keySet());
+            int min=Integer.valueOf(1).equals(ctx.preferredFrequency())?rule.weeklyFrequency().min():Math.max(2,rule.weeklyFrequency().min());
+            int max=Math.min(ctx.requestedDays(),Math.min(rule.weeklyFrequency().max(),limits.systemicDays()));
+            var calendars=new ArrayList<List<DayOfWeek>>();
+            for(int mask=1;mask<(1<<days.size());mask++){
+                if(Integer.bitCount(mask)<min || Integer.bitCount(mask)>max)continue;
+                var week=new ArrayList<DayOfWeek>();
+                for(int i=0;i<days.size();i++)if((mask&(1<<i))!=0)week.add(days.get(i));
+                calendars.add(week);
+            }
+            calendars.sort(Comparator.<List<DayOfWeek>>comparingInt(List::size).reversed()
+                    .thenComparing(Comparator.comparingInt(TrainingQuality::minimumGap).reversed()));
+            for(var calendar:calendars) {
+                var sessions=calendar.stream().map(day -> new Session(day,new ArrayList<>())).toList();
+                var result=visit(sessions,new TreeSet<>(domains.keySet()));
+                if(result!=null)return describe(ctx,pool,result);
+                if(remaining<=0)break;
+            }
+            return unresolved(original,remaining<=0?"COVERAGE_SEARCH_LIMIT":"COVERAGE_CONSTRAINT_CONFLICT");
+        }
+
+        private Plan visit(List<Session> sessions, Set<String> missing) {
+            if(missing.isEmpty()){
+                if(sessions.stream().anyMatch(d -> d.blocks().isEmpty()))return null;
+                var copy=sessions.stream().map(d -> new Session(d.day(),new ArrayList<>(d.blocks()))).toList();
+                TrainingQuality.addCore(ctx,rule,pool,copy,new ArrayList<>(),slots,limits,duration,validator);
+                var layout=new WeekComposition(ctx,rule,pool,validator,duration,targetPercent);
+                var plan=new Plan(rule.version(),policy.version,copy.stream().map(layout::order).toList());
+                return complete(ctx,rule,pool,plan)?plan:null;
+            }
+            var key=missing.stream().min(Comparator.comparingInt(k -> domains.get(k).size())).orElseThrow();
+            var options=domains.get(key).stream().sorted(Comparator
+                    .comparingLong((Choice c)->c.covers().stream().filter(missing::contains).count()).reversed()
+                    .thenComparing(Comparator.comparingInt(Choice::score).reversed())).toList();
+            var days=sessions.stream().sorted(Comparator.comparingDouble(d ->
+                    (double)duration.calculate(d,pool).totalSeconds()/slots.get(d.day()))).toList();
+            for(var option:options)for(var day:days){
+                if(--remaining<0)return null;
+                if(day.blocks().stream().flatMap(b->b.items().stream()).anyMatch(i -> option.exercises().stream()
+                        .anyMatch(r->r.candidate().id()==i.dose().exerciseId())))continue;
+                if(!tryBlock(ctx,option.exercises(),rule,sessions,day,slots.get(day.day()),pool,limits,false))continue;
+                var rest=new TreeSet<>(missing);rest.removeAll(option.covers());
+                var solution=visit(sessions,rest);
+                day.blocks().removeLast();
+                if(solution!=null)return solution;
+            }
+            return null;
+        }
+    }
+
     private Draft selectWeek(Context context, Rule rule, Map<Long,Candidate> catalogue) {
         Draft draft = balancedPlan(context, rule, catalogue);
         // Compare a second allocation grouping overlapping inferred variants. Same individual

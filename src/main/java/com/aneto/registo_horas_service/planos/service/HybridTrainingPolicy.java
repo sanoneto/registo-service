@@ -16,7 +16,7 @@ import java.util.*;
 @Profile("(dev | test) & !prod & !production")
 @ConditionalOnExpression("${training.prescription.hybrid-dev:false} && !${training.prescription.commercial:false} && !${training.prescription.v1-only:false}")
 final class HybridTrainingPolicy {
-    static final String VERSION = "proact-hybrid-2.2";
+    static final String VERSION = "proact-hybrid-2.3";
     enum Cycle { RECOVERY, LINEAR, UNDULATING, BLOCK }
 
     Cycle cycle(Context ctx, ProtocolRegistry.Rule rule, RecoveryPolicy.State state, int days) {
@@ -126,6 +126,34 @@ final class HybridTrainingPolicy {
                 checkpoint(4,light + " Reavaliar a fase sem transição automática.",lighter));
     }
 
+    record AerobicPlan(String issue, String description) {}
+    static boolean cardio(ExerciseEligibilityFilter.Candidate candidate) {
+        var m=candidate.metadata();
+        return m.patterns().contains(Pattern.LOCOMOTION) && m.goals().contains(Goal.ENDURANCE)
+                && m.equipment().stream().anyMatch(Set.of(Equipment.BIKE,Equipment.ROWER,Equipment.TREADMILL)::contains);
+    }
+
+    static AerobicPlan aerobic(Context ctx, Plan plan, Collection<ExerciseEligibilityFilter.Candidate> candidates,
+                               RecoveryPolicy.State state) {
+        var occupied=EnumSet.noneOf(DayOfWeek.class);
+        plan.sessions().forEach(day -> occupied.add(day.day()));
+        var free=ctx.availability().stream().filter(a -> !occupied.contains(a.day()))
+                .sorted(Comparator.comparingInt(Availability::minutes).reversed().thenComparing(Availability::day)).findFirst();
+        if (free.isEmpty()) return new AerobicPlan("CARDIO_NO_SLOT","Sem dia livre para resistência aeróbia. Rever o calendário.");
+        var slot=free.get();
+        var compatible=candidates.stream().filter(HybridTrainingPolicy::cardio)
+                .filter(c -> ctx.equipment().containsAll(c.metadata().equipment()))
+                .filter(c -> !ctx.highEffortIds().contains(c.id()) && !Boolean.FALSE.equals(ctx.latestTolerated().get(c.id()))).toList();
+        if (compatible.isEmpty()) return new AerobicPlan("CARDIO_CATALOG_UNAVAILABLE",aerobicDose(ctx,slot,List.of()));
+        if (state!=RecoveryPolicy.State.READY || ctx.recovery()!=Recovery.NORMAL)
+            return new AerobicPlan("CARDIO_RECOVERY_REQUIRED","Reavaliar a recuperação antes de combinar estímulos.");
+        String text=aerobicDose(ctx,slot,compatible);
+        if (compatible.stream().noneMatch(c -> Boolean.TRUE.equals(ctx.latestTolerated().get(c.id()))))
+            return new AerobicPlan("CARDIO_TOLERANCE_REQUIRED",text);
+        return new AerobicPlan(null,text+" Volume moderado semanal previsto de "+Math.min(20,slot.minutes()-10)
+                +" min. Manter a duração até confirmar nova exposição tolerada. Rever primeiro o tempo, sem aumentar simultaneamente a intensidade.");
+    }
+
     static String aerobicDose(Context ctx, Availability slot, Collection<ExerciseEligibilityFilter.Candidate> catalogue) {
         String day = slot.day().getDisplayName(java.time.format.TextStyle.FULL, Locale.forLanguageTag("pt-PT"));
         String window = day + " (" + slot.minutes() + " min disponíveis)";
@@ -190,15 +218,10 @@ final class HybridTrainingPolicy {
         var goal = ctx.readiness().goal();
         String aerobic = "Atividade aeróbia semanal por avaliar separadamente.";
         if (fatLoss || goal == Goal.ENDURANCE || goal == Goal.GENERAL_FITNESS) {
-            var occupied = EnumSet.noneOf(DayOfWeek.class);
-            sessions.forEach(day -> occupied.add(day.day()));
-            var slot = ctx.availability().stream().filter(a -> !occupied.contains(a.day()))
-                    .sorted(Comparator.comparingInt(Availability::minutes).reversed().thenComparing(Availability::day))
-                    .findFirst();
-            aerobic = mode == Cycle.RECOVERY || mode == Cycle.BLOCK || edited
+            aerobic = mode == Cycle.RECOVERY || mode == Cycle.BLOCK
                     ? "Preservar a recuperação antes de combinar estímulos."
-                    : slot.map(a -> aerobicDose(ctx,a,preview.recovery().state() == RecoveryPolicy.State.READY ? candidates : List.of()))
-                    .orElse("Sem dia livre para resistência aeróbia. Rever o calendário antes de a incluir.");
+                    : aerobic(ctx,result.plan(),candidates,preview.recovery().state()).description();
+            if (fatLoss) alerts.add("Redução de massa gorda · combinar treino de força e resistência aeróbia conforme a tolerância. Sem garantia de perda de peso.");
         }
         return new HybridReview(VERSION, cycle, progress, aerobic, List.copyOf(alerts), weeks(mode,preview,maintenance,edited,ctx,rule,result,validate));
     }

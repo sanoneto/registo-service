@@ -63,3 +63,13 @@ No laboratório isolado, Gateway, Auth, Billing e PostgreSQL reais. A versão 2.
 ### Após revisão profissional
 
 Confirmar ID, revisão, autorização, padrões, equipamento, evidência de fase e restrições. Só após aprovação explícita e inclusão no perímetro DEV, repetir verifiedDevMatrix com a nova exportação e atualizar a fila. A entrada de ops/hybrid-review.mjs recebe por ordem o ficheiro das propostas, target/hybrid-matrix.txt, a pasta de relatórios e o catálogo ativo. Os ficheiros operacionais locais ficam fora do Git. A fila não atualiza a base de dados.
+
+## DEV 2.3 — cobertura e treino concorrente
+
+Ao ampliar training.prescription.catalog-ids, conservar os IDs do perímetro anterior em training.prescription.previous-catalog-ids. A interseção com o catálogo elegível permite reconstruir e revalidar uma solução anterior. Nas simulações cumulativas passar a solução anterior explicitamente. Sem estes dados não há garantia de reprodução. Nunca reutilizar uma dose sem revalidar revisões, contexto e limites.
+
+A pesquisa dá prioridade aos requisitos com menos alternativas. Testa blocos completos e a inclusão do trabalho de tronco. O limite de 2400 tentativas por pesquisa não prova impossibilidade. Distinguir falta de opções elegíveis, observação de potência em falta e conflito de restrições. Não guardar resultados parciais.
+
+Redução de massa gorda combina a base de força de condição geral com uma proposta FITT-VP em dia livre. Exige pelo menos três dias, recuperação adequada e tolerância documentada. Não garante perda de peso. Rever o volume antes de progredir.
+
+Comparação isolada com as mesmas 120 condições por conjunto de 30, 50, 75 e 100 propostas. Mantiveram-se as oito soluções completas em cada conjunto. A matriz original não inclui o novo objetivo autónomo. Não equivale a aprovação profissional.
