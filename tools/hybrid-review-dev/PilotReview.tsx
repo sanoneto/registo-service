@@ -1,3 +1,5 @@
+import {issue} from './technicalOptions';
+import {TechnicalFields} from './TechnicalFields';
 import {questions,videoNotes,technicalNotes} from './reviewQueues';
 import {useEffect,useRef,useState} from 'react';
 import {isAxiosError} from 'axios';
@@ -97,7 +99,17 @@ export default function PilotReview(){
         setMessage('');setError('');
         if(Object.values(draft).some(v=>!v.trim())){setError('Preencha todos os campos da ficha antes de continuar.');return}
         if(value==='Aprovada'&&card.unresolved){setError('A identidade DEV ainda não foi confirmada.');return}
-        if(value==='Aprovada' && card.choices && Object.values(draft).some(v=>v.includes('POR DEFINIR'))){setError('Complete os campos por definir, guarde a correção e reveja antes de aprovar.');return}
+        if(card.choices&&value!=='Rejeitada'){
+            for(const [i,k] of Object.keys(draft).entries()){
+                const msg=issue(k,draft,card.choices,card.locked)
+                if(msg&&(value==='Aprovada'||(draft[k]!==card.fields[k]&&draft[k]!=='POR DEFINIR'))){
+                    setError(k+' · '+msg)
+                    const field=document.getElementById('tech-'+i)
+                    field?.focus();field?.scrollIntoView({block:'center'})
+                    return
+                }
+            }
+        }
         setDecision(value);modal.current?.showModal();
     }
     async function save(){
@@ -108,11 +120,12 @@ export default function PilotReview(){
             if(data.id!==card.id||data.revision!==card.revision+1||data.status!==decision)throw Error('revision');
             const updated=cards.map(r=>r.id===data.id?data:r);
             let next=current;
-            if(data.status==='Aprovada'||!matches(data)){
+            for(const status of ['Pendente','Corrigida']){
                 for(let offset=1;offset<updated.length;offset++){
                     const i=(current+offset)%updated.length;
-                    if(updated[i].status==='Pendente'&&matches(updated[i])){next=i;break}
+                    if(updated[i].status===status&&matches(updated[i])){next=i;break}
                 }
+                if(next!==current)break
             }
             if(!matches(updated[next])){
                 const first=updated.findIndex(v=>matches(v));
@@ -151,10 +164,10 @@ export default function PilotReview(){
         <p>Confirme a variante e a execução. A aprovação não substitui a validação do vídeo ou a avaliação do praticante.</p>
         <p>{card.batch} · {card.media} · {card.state}</p><p>{card.fields['Análise do vídeo']}</p><p>{card.ref}</p>
         {card.sha?<Clip key={card.id} id={card.id}/>:/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(card.ref)?<a href={card.ref} target="_blank" rel="noreferrer">Ver referência no YouTube</a>:null}
-        {card.choices&&<details><summary>Como decidir e códigos permitidos</summary><p>Altere os campos incompletos e guarde a correção. Só depois confirme ou rejeite. As correções preservam a versão anterior. A aprovação técnica não substitui a triagem do praticante nem a revisão audiovisual. Não confirme campos incertos.</p><p style={{whiteSpace:'pre-line',overflowWrap:'anywhere'}}>{Object.entries(card.choices).filter(([k])=>k.startsWith('ajuda:')).map(([k,v])=>k.slice(6)+' · '+v.join(', ')).join('\n')}</p></details>}
-        {card.evidence&&<details open><summary>Dados de origem e requisitos</summary><p style={{whiteSpace:'pre-line'}}>{card.evidence}</p><p>As opções abaixo são propostas de codificação. Confirme a variante, o material, as limitações e os pré-requisitos. A avaliação individual de potência e a autorização audiovisual são independentes.</p></details>}
-        {Object.entries(draft).map(([k,v])=><label key={k}>{k}
-            {card.choices?.[k]?<select value={v} disabled={busy} onChange={e=>{setDraft({...draft,[k]:e.target.value});setMessage('')}}>{card.choices[k].map(o=><option key={o}>{o}</option>)}</select>:<textarea disabled={busy} maxLength={1500} rows={Math.min(7,Math.max(2,Math.ceil(v.length/53)))} value={v} onChange={e=>{setDraft({...draft,[k]:e.target.value});setMessage('')}}/>}</label>)}
+        {card.choices&&<p>Escolha uma ou mais opções e use × para remover. Complete os campos assinalados. Guarde as correções antes de aprovar numa revisão separada.</p>}
+        {card.evidence&&<details open><summary>Dados de origem e requisitos</summary><p style={{whiteSpace:'pre-line'}}>{card.evidence.split(/Campos por definir|Separe códigos/)[0]}</p><p>As opções abaixo são propostas de codificação. Confirme a variante, o material, as limitações e os pré-requisitos. A avaliação individual de potência e a autorização audiovisual são independentes.</p></details>}
+        {card.choices?<TechnicalFields draft={draft} choices={card.choices} locked={card.locked} busy={busy} onEdit={(k,v)=>{setDraft({...draft,[k]:v});setMessage('');setError('')}}/>:Object.entries(draft).map(([k,v])=><label key={k}>{k}
+            <textarea disabled={busy} maxLength={1500} rows={Math.min(7,Math.max(2,Math.ceil(v.length/53)))} value={v} onChange={e=>{setDraft({...draft,[k]:e.target.value});setMessage('')}}/></label>)}
         <details><summary>Referências e âmbito</summary><p>As fontes enquadram o movimento e a triagem. As adaptações e a aplicação das fases requerem avaliação individual.</p>
             {Object.entries(card.refs).map(([k,v])=><p key={k}><a href={v} target="_blank" rel="noreferrer">{k}</a></p>)}</details>
         <details key={card.id+'-'+card.revision}><summary>Histórico de decisões ({card.history.length})</summary>
