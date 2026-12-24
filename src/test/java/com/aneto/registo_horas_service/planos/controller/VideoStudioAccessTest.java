@@ -26,4 +26,19 @@ class VideoStudioAccessTest {
         }
         verifyNoInteractions(studio);
     }
+    @Test
+    void specialistCanReadThePreviewHeaderAcrossOrigins() {
+        var access = mock(TrainingExecutionAuthorization.class);
+        var studio = mock(VideoStudioService.class);
+        var actor = mock(Authentication.class);
+        when(access.requireIdentity(actor)).thenReturn("specialist");
+        when(access.hasRole(actor,"ESPECIALISTA")).thenReturn(true);
+        var controller = new VideoStudioController(access,studio);
+        var response = controller.preview(999991L,"a".repeat(64),actor);
+        var headers = response.getHeaders();
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("X-Studio-Preview"),
+                headers.getAccessControlExposeHeaders());
+        org.junit.jupiter.api.Assertions.assertNotNull(headers.getFirst("X-Studio-Preview"));
+        org.junit.jupiter.api.Assertions.assertEquals("no-store",headers.getCacheControl());
+    }
 }

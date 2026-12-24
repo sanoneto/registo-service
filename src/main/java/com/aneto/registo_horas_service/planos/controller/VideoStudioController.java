@@ -74,6 +74,7 @@ public class VideoStudioController {
         if(authorization.hasRole(auth,"ESPECIALISTA"))
             previews.put(ticket,new Preview(actor,id,sha,now.plusSeconds(1800)));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-Studio-Preview",ticket)
+                .header("Access-Control-Expose-Headers","X-Studio-Preview")
                 .contentType(MediaType.valueOf("video/mp4")).body(bytes);
     }
     @GetMapping("/studio-media/{id}/{sha}")
