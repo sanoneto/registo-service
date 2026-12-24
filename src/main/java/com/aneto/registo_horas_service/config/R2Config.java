@@ -23,17 +23,57 @@ public class R2Config {
     @Value("${r2.secret-key}")
     private String secretKey;
 
-    @org.springframework.context.annotation.Profile("studio-dev")
+    @org.springframework.context.annotation.Profile("studio-dev & !studio-prod")
     @Bean(destroyMethod = "close")
-    public StudioStore studioStore(@Value("${studio.endpoint:http://studio-r2:4566}") URI endpoint) {
-        boolean fixture=URI.create("http://studio-r2:4566").equals(endpoint);
-        if (!fixture && (!accountId.matches("[0-9a-f]{32}") ||
-            !endpoint.equals(URI.create("https://"+accountId+".r2.cloudflarestorage.com"))))
+    public StudioStore studioStore(
+            @Value("${studio.endpoint:http://studio-r2:4566}") URI endpoint,
+            @Value("${studio.r2.account-id:}") String account,
+            @Value("${studio.r2.access-key:}") String key,
+            @Value("${studio.r2.secret-key:}") String secret) {
+        boolean fixture = URI.create("http://studio-r2:4566").equals(endpoint);
+        if (!fixture && (!account.matches("[0-9a-f]{32}") || account.equals(accountId)
+                || key.isBlank() || secret.isBlank() || key.equals(accessKey) || secret.equals(secretKey)
+                || !endpoint.equals(URI.create("https://"+account+".r2.cloudflarestorage.com"))))
             throw new IllegalStateException("Destino de revisão DEV inválido");
+        var credentials = fixture ? AwsBasicCredentials.create("test","test") : AwsBasicCredentials.create(key,secret);
         return new StudioStore(software.amazon.awssdk.services.s3.S3Client.builder()
                 .endpointOverride(endpoint).region(Region.of(fixture?"us-east-1":"auto"))
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey,secretKey)))
+                .credentialsProvider(StaticCredentialsProvider.create(credentials))
                 .forcePathStyle(true).build(),"studio-dev-private");
+    }
+
+    @Bean(destroyMethod = "close")
+    @org.springframework.context.annotation.Profile("studio-prod")
+    @org.springframework.context.annotation.Lazy(false)
+    public StudioStore productionStudioStore(
+            org.springframework.core.env.Environment environment,
+            org.springframework.boot.autoconfigure.web.servlet.MultipartProperties limits,
+            @Value("${studio.r2.account-id}") String account,
+            @Value("${studio.r2.bucket}") String bucket,
+            @Value("${studio.r2.access-key}") String key,
+            @Value("${studio.r2.secret-key}") String secret,
+            @Value("${r2.bucket-name}") String sharedBucket) throws java.io.IOException, InterruptedException {
+        if (environment.matchesProfiles("studio-dev", "local", "dev", "test")
+                || !account.matches("[0-9a-f]{32}") || !bucket.matches("[a-z0-9][a-z0-9-]{1,61}[a-z0-9]")
+                || bucket.equals(sharedBucket) || bucket.equals("studio-dev-private")
+                || key.isBlank() || secret.isBlank() || key.equals(accessKey) || secret.equals(secretKey)
+                || !limits.isEnabled() || limits.getMaxFileSize().toBytes()!=64L*1024*1024 || limits.getMaxRequestSize().toBytes()!=65L*1024*1024)
+            throw new IllegalStateException("Configuração privada do Video Studio inválida");
+        var probe = new ProcessBuilder("ffprobe","-version").redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        try {
+            if (!probe.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) || probe.exitValue()!=0)
+                throw new IllegalStateException("ffprobe indisponível");
+        } finally {
+            if (probe.isAlive()) probe.destroyForcibly();
+        }
+        var client = software.amazon.awssdk.services.s3.S3Client.builder()
+                .endpointOverride(URI.create("https://"+account+".r2.cloudflarestorage.com"))
+                .region(Region.of("auto")).forcePathStyle(true)
+                .overrideConfiguration(c -> c.apiCallTimeout(java.time.Duration.ofSeconds(90)))
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(key,secret)))
+                .build();
+        return new StudioStore(client,bucket);
     }
 
     public record StudioStore(software.amazon.awssdk.services.s3.S3Client client,String bucket) implements AutoCloseable {

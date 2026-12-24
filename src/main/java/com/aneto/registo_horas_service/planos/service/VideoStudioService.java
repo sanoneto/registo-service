@@ -16,7 +16,7 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import java.util.*;
 
 @Service
-@Profile("studio-dev")
+@Profile({"studio-dev","studio-prod"})
 @RequiredArgsConstructor
 public class VideoStudioService {
     public enum Stage { PENDING_PROFESSIONAL_REVIEW, REJECTED, REGENERATE, CONTENT_VERIFIED, ROLLED_BACK }

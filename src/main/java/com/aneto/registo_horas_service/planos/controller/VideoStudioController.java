@@ -15,7 +15,7 @@ import java.io.IOException;
 import java.util.List;
 
 @RestController
-@Profile("studio-dev")
+@Profile({"studio-dev","studio-prod"})
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/planos")
 public class VideoStudioController {
@@ -51,8 +51,7 @@ public class VideoStudioController {
     public VideoStudioService.Item review(@PathVariable long id,@PathVariable String sha,@Valid @RequestBody Decision request,
                                            Authentication auth){
         var actor=reviewer(auth);
-        if(request.state()==Stage.CONTENT_VERIFIED || request.state()==Stage.ROLLED_BACK)
-            authorization.requireSpecialist(auth);
+        authorization.requireSpecialist(auth);
         if(request.state()==Stage.CONTENT_VERIFIED){
             var viewed=request.preview()==null ? null : previews.get(request.preview());
             if(viewed==null || !viewed.actor().equals(actor) || viewed.id()!=id || !viewed.sha().equals(sha)

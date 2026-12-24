@@ -7,8 +7,9 @@ RUN mvn -q -Pcommercial-release package -DskipTests
 
 FROM eclipse-temurin:21-jre
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-por util-linux \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-por util-linux ffmpeg \
     && tesseract --list-langs | grep -Fx por \
+    && ffprobe -version > /dev/null \
     && test -x /usr/bin/prlimit \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app

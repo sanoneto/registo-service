@@ -6,7 +6,7 @@ Este percurso é exclusivo do perfil studio-dev e do frontend Vite DEV. Usar uma
 
 - Instalar ffprobe no contentor Java. Configurar multipart para ficheiros até 64 MiB, pedidos até 65 MiB e o mesmo limite no proxy.
 - Usar o endpoint S3 de teste http://studio-r2:4566 em rede Docker interna, com o bucket privado studio-dev-private. O ensaio usa LocalStack. Não há URL pública nem assinatura entregue ao browser.
-- Se vier a existir R2 DEV, confirmar previamente uma conta exclusiva DEV, permissões restritas ao bucket privado e ausência de domínio público. Configurar studio.endpoint explicitamente e injetar as propriedades r2 do ambiente de desenvolvimento no servidor. Nunca reutilizar a conta de produção.
+- Se vier a existir R2 DEV, confirmar previamente uma conta exclusiva DEV, permissões restritas ao bucket privado e ausência de domínio público. Configurar studio.endpoint explicitamente e injetar STUDIO_R2_ACCOUNT_ID, STUDIO_R2_ACCESS_KEY e STUDIO_R2_SECRET_KEY da conta de desenvolvimento no servidor. Nunca reutilizar a conta de produção.
 - Garantir espaço temporário para um vídeo por pedido. O processamento do lote é sequencial. Não apagar objetos de revisão para retomar uma importação.
 
 ## Entrada
