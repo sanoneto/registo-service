@@ -207,6 +207,7 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     interface DashboardRow {
         UUID getId();
         String getCoach();
+        String getPractitioner();
         String getProgram();
         String getFrequency();
         String getDuration();
@@ -219,7 +220,7 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
 
     // One projection per already-authorised page, never transfer clinical data or invoice identifiers.
     @Query(value = """
-        SELECT p.id,u.username AS coach,d.dados->'userProfile'->>'protocol' AS program,
+        SELECT p.id,u.username AS coach,student.username AS practitioner,d.dados->'userProfile'->>'protocol' AS program,
           d.dados->'userProfile'->>'frequencyPerWeek' AS frequency,
           d.dados->'userProfile'->>'durationPerSession' AS duration,
           a.source,a.payment,a.access_state AS access,
@@ -227,6 +228,8 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
         FROM registos.planos p
         LEFT JOIN registos.plano_dados d ON d.link=p.link
         LEFT JOIN auth.tb_users u ON cast(u.public_id AS text)=lower(p.especialista)
+        LEFT JOIN auth.tb_users student ON p.conta_associada IS TRUE
+            AND cast(student.public_id AS text)=lower(p.nome_aluno)
         LEFT JOIN billing.training_access a ON a.plan_id=p.id
         WHERE p.id IN (:ids)
         """, nativeQuery=true)

@@ -74,7 +74,7 @@ public class PlanLifecycleService {
         } else if (pending && unassigned && auth.hasRole(actor,"ADMIN")) {
             next="Preparar plano"; reason="O pedido ainda não tem responsável.";
         } else if (!linked) {
-            next=manage?"Associar cliente":"Aguardar associação"; reason=manage?"A associação não ativa o plano.":"Aguarde a associação pelo responsável.";
+            next=manage?"Associar cliente":"Aguardar associação"; reason=manage?"Confirme a avaliação do praticante. A associação mantém o plano pendente.":"Aguarde a associação pelo responsável.";
         } else if (expired(p,today)) {
             next="Renovar plano"; reason="O prazo do treino terminou.";
         } else if (!access || closed && p.getAcesso()==null) {
@@ -92,10 +92,10 @@ public class PlanLifecycleService {
                 } else if (run) next="Acompanhar evolução";
                 else if (pending && reviewed) {
                     activate=true; next="Ativar plano";
-                    if (p.getDataFim()==null) reason="Confirme se pretende manter o treino sem data de fim.";
+                    if (p.getDataFim()==null) reason="Escolha uma data de fim ou confirme a ativação sem prazo.";
                 } else {
                     next="Rever plano";
-                    reason=assigned?"Confirme a revisão profissional antes de ativar.":"É necessária a revisão do especialista responsável.";
+                    reason=assigned?"Valide a avaliação e a prescrição para permitir a ativação.":"É necessária a revisão do especialista responsável.";
                 }
             } catch (AccessDeniedException | ResponseStatusException ex) {
                 next=manage?"Rever plano":"Aguardar publicação";
@@ -116,6 +116,12 @@ public class PlanLifecycleService {
                 || entity.getDataInicio()!=null && end.isBefore(entity.getDataInicio()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Confirme o prazo do treino e o estado atual.");
         entity.setDataFim(end);
+    }
+
+    @Transactional
+    public void activateWithEnd(UUID id, LocalDate end, Authentication actor) {
+        defineTrainingEnd(id, end, actor);
+        activate(id, actor);
     }
 
     @Transactional

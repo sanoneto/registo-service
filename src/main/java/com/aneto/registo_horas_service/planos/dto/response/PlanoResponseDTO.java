@@ -15,6 +15,7 @@ public class PlanoResponseDTO implements Serializable {
     private com.aneto.registo_horas_service.planos.service.PlanLifecycleService.Decision lifecycle;
     private String id;
     private String nomeAluno;
+    private String nomePraticante;
     private String objetivo;
     private String especialista;
     private String nomeEspecialista;

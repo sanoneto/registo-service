@@ -30,8 +30,10 @@ public class PlanoController {
 
     @PreAuthorize("hasAnyRole('ADMIN','ESPECIALISTA')")
     @PostMapping("/{id}/ativar")
-    public ResponseEntity<Void> activate(@PathVariable UUID id, Authentication actor) {
-        lifecycle.activate(id,actor);
+    public ResponseEntity<Void> activate(@PathVariable UUID id, Authentication actor,
+                                         @RequestBody(required=false) TrainingEnd request) {
+        if (request == null) lifecycle.activate(id,actor);
+        else lifecycle.activateWithEnd(id,request.end(),actor);
         return ResponseEntity.noContent().build();
     }
 

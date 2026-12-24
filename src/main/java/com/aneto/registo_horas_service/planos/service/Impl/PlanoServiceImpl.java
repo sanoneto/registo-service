@@ -163,6 +163,7 @@ public class PlanoServiceImpl implements PlanoService {
                 var row = rows.get(dto.getId());
                 if (row==null) continue;
                 dto.setNomeEspecialista(row.getCoach());
+                dto.setNomePraticante(row.getPractitioner());
                 dto.setPrograma(row.getProgram());
                 dto.setFrequencia(row.getFrequency());
                 dto.setDuracaoSessao(row.getDuration());
