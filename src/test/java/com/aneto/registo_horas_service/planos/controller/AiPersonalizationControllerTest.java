@@ -69,6 +69,11 @@ class AiPersonalizationControllerTest {
         verifyNoInteractions(ai, progression);
 
         plan.setEstadoPedido("FINALIZADO");
+        assertThrows(AccessDeniedException.class, () -> controller.fromHistory(id, request, actor));
+        verifyNoInteractions(ai, progression);
+        plan.setClienteId(new UUID(0, 901));
+        plan.setAprovadoEm(java.time.Instant.EPOCH);
+        plan.setDisponivel(true);
         var result = new Result("VALIDATED_PREVIEW", null, Map.of(), Map.of(), Map.of(), List.of(), List.of());
         var trusted = new TrainingProgressionService.Preview(null, null, result, List.of(
                 new TrainingProgressionService.Recommendation(new ProgressionPolicy.Decision("fixture", 7001,
