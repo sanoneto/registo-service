@@ -92,7 +92,7 @@ public class PlanLifecycleService {
                 } else if (run) next="Acompanhar evolução";
                 else if (pending && reviewed) {
                     activate=true; next="Ativar plano";
-                    if (p.getDataFim()==null) reason="Escolha uma data de fim ou confirme a ativação sem prazo.";
+                    if (p.getDataFim()==null) reason="Confirme o início e a duração do treino.";
                 } else {
                     next="Rever plano";
                     reason=assigned?"Valide a avaliação e a prescrição para permitir a ativação.":"É necessária a revisão do especialista responsável.";
@@ -116,6 +116,36 @@ public class PlanLifecycleService {
                 || entity.getDataInicio()!=null && end.isBefore(entity.getDataInicio()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Confirme o prazo do treino e o estado atual.");
         entity.setDataFim(end);
+    }
+
+    static LocalDate trainingEnd(LocalDate start, int weeks) {
+        if (start == null || weeks < 1 || start.getYear() < 1 || start.getYear() > 9999
+                || weeks > java.time.temporal.ChronoUnit.DAYS.between(start, LocalDate.of(9999,12,31)) / 7 + 1)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indique a data de início e semanas completas.");
+        LocalDate end = start.plusWeeks(weeks).minusDays(1);
+        if (end.getYear() > 9999) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Data de fim inválida.");
+        return end;
+    }
+
+    @Transactional
+    public void activateForWeeks(UUID id, LocalDate start, int weeks, Authentication actor) {
+        var entity = plans.findForUpdate(id).orElseThrow(auth::inaccessiblePlan);
+        var plan = auth.loadPlan(id,false);
+        auth.requirePublisher(plan,actor);
+        LocalDate today = today();
+        LocalDate end = trainingEnd(start,weeks);
+        if (entity.getDataFim()!=null || entity.getEstadoPedido()!=EstadoPedido.PENDENTE
+                || (start.isBefore(today) && !start.equals(entity.getDataInicio()))
+                || end.isBefore(today))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Confirme as datas existentes e a duração do treino.");
+        // Check the locked version and its professional review before changing either date.
+        plan.setAcesso(plans.accessState(id).orElse(null));
+        if (!decide(plan,actor,today).activate())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Reveja as condições de publicação.");
+        entity.setDataInicio(start);
+        entity.setDataFim(end);
+        entity.setEstadoPedido(EstadoPedido.FINALIZADO);
+        entity.setEstadoPlano(EstadoPlano.ATIVO);
     }
 
     @Transactional

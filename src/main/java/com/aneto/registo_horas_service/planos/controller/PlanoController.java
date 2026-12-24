@@ -31,12 +31,18 @@ public class PlanoController {
     @PreAuthorize("hasAnyRole('ADMIN','ESPECIALISTA')")
     @PostMapping("/{id}/ativar")
     public ResponseEntity<Void> activate(@PathVariable UUID id, Authentication actor,
-                                         @RequestBody(required=false) TrainingEnd request) {
+                                         @RequestBody(required=false) Activation request) {
         if (request == null) lifecycle.activate(id,actor);
-        else lifecycle.activateWithEnd(id,request.end(),actor);
+        else if (request.start()!=null || request.weeks()!=null) {
+            var weeks=request.weeks();
+            if(request.end()!=null || weeks==null || !weeks.isIntegralNumber() || !weeks.canConvertToInt())
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+            lifecycle.activateForWeeks(id,request.start(),weeks.intValue(),actor);
+        } else lifecycle.activateWithEnd(id,request.end(),actor);
         return ResponseEntity.noContent().build();
     }
 
+    public record Activation(java.time.LocalDate start, com.fasterxml.jackson.databind.JsonNode weeks, java.time.LocalDate end) {}
     public record TrainingEnd(java.time.LocalDate end) {}
 
     @PreAuthorize("hasAnyRole('ADMIN','ESPECIALISTA')")

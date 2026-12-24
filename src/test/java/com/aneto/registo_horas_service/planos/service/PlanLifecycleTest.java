@@ -37,6 +37,13 @@ class PlanLifecycleTest {
         plan.setDataInicio(today.toString());
         assertFalse(PlanLifecycleService.executable(plan,today.minusDays(1)));
     }
+    @Test void fullWeeksIncludeStartAndCrossCalendarBoundaries() {
+        assertEquals(LocalDate.of(2028,3,1),PlanLifecycleService.trainingEnd(LocalDate.of(2028,2,24),1));
+        assertEquals(LocalDate.of(2027,1,20),PlanLifecycleService.trainingEnd(LocalDate.of(2026,12,24),4));
+        for (int weeks:new int[]{0,-1,Integer.MAX_VALUE})
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->PlanLifecycleService.trainingEnd(today,weeks));
+    }
+
     @Test void occupationDoesNotDetermineRecovery() {
         for(String job:new String[]{"Administrativo","Operário",null}) {
             var routine=new TrainingRoutine(job,TrainingRoutine.Level.HIGH,8d,2d,6d,TrainingRoutine.Schedule.NIGHT,
