@@ -49,7 +49,14 @@ public class PlanoRegistoHelper {
         if (planId == null || planId.isEmpty()) {
             boolean temNomeAluno = request.getStudentName() != null && !request.getStudentName().isBlank();
             String nomeNoPlano = temNomeAluno ? request.getStudentName() : username;
-            String especialista = specialist == null ? "Sem Especialista" : specialist;
+            String especialista = specialist;
+            if (especialista == null && request.getRequestedSpecialistId() != null) {
+                if (isAlunoSemConta || !planoService.eligibleSpecialist(request.getRequestedSpecialistId())) {
+                    throw new org.springframework.security.access.AccessDeniedException("Especialista indisponível.");
+                }
+                especialista = request.getRequestedSpecialistId().toString();
+            }
+            if (especialista == null) especialista = "Sem Especialista";
             String recommended = isAlunoSemConta ? request.getRecommended() : username;
 
             PlanoRequestDTO dto = PlanoRequestDTO.builder()

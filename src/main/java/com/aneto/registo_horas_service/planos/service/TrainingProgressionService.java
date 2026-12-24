@@ -32,6 +32,7 @@ public class TrainingProgressionService {
     private final TrainingHistoryService history;
     private final RecoveryPolicy recovery;
     private final ProgressionPolicy progression;
+    String criteria(){return progression.criteria();}
     private final PhaseTransitionService transitions;
     private final ProtocolRegistry registry;
     private final PrescriptionOrchestrator prescriptions;

@@ -46,7 +46,7 @@ public class DemoReviewerAssignment {
         if (!authorization.hasRole(actor, "ADMIN")) throw authorization.inaccessiblePlan();
 
         var current = authorization.loadPlan(planId, true);
-        if (!current.isContaAssociada() || !("phase71/demo/" + planId).equals(current.getLink())
+        if (current.getClienteId()!=null || !current.isContaAssociada() || !("phase71/demo/" + planId).equals(current.getLink())
                 || EstadoPedido.fromDescricao(current.getEstadoPedido()) != EstadoPedido.PENDENTE
                 || storage.load(current.getLink()).filter(plan -> plan.getDeterministicPrescription() != null
                         && plan.getClinicalReview() == null).isEmpty()) {

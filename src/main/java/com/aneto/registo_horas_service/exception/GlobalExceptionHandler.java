@@ -172,6 +172,20 @@ public class GlobalExceptionHandler {
         return org.springframework.http.ResponseEntity.status(ex.getStatusCode()).headers(ex.getHeaders()).build();
     }
 
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> admissionFailure(org.springframework.dao.DataIntegrityViolationException error) {
+        if (error.getMostSpecificCause() instanceof java.sql.SQLException sql && "23514".equals(sql.getSQLState())) {
+            String reason = String.valueOf(sql.getMessage());
+            if (reason.contains("TRAINING_NO_RIGHT"))
+                return ResponseEntity.status(409).body(Map.of("message","Sem aquisições disponíveis para outro plano."));
+            if (reason.contains("TRAINING_PENDING"))
+                return ResponseEntity.status(409).body(Map.of("message", "Já existe um pedido pendente para esta conta."));
+            if (reason.contains("TRAINING_ACTIVE_LIMIT") || reason.contains("TRAINING_MONTHLY_LIMIT"))
+                return ResponseEntity.status(409).body(Map.of("message", "Atingiu o limite de planos da sua subscrição."));
+        }
+        return handleException(error);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleException(Exception e) {
         log.error("Erro interno: {}", e.getClass().getSimpleName());

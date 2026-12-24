@@ -11,6 +11,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface PlanoService {
+    boolean eligibleSpecialist(UUID actor);
+    boolean claimOpenRequest(UUID id, UUID actor);
     boolean commercialAccessBlocked(String planId);
     PlanoResponseDTO createPlano(PlanoRequestDTO request);
 
@@ -33,7 +35,7 @@ public interface PlanoService {
 
     void updatePlano(String uuid, PlanoRequestDTO requestDTO);
 
-    void changeOfProgress(String planId, String username, String newStatus);
+
 
     void prepararNovoPlanoAtivo(String username);
 

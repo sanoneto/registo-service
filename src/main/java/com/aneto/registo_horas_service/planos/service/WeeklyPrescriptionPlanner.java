@@ -31,6 +31,11 @@ public class WeeklyPrescriptionPlanner {
         if(draft.plan()==null)return draft;
         var layout=new WeekComposition(context,rule,catalogue,validator,duration,targetPercent);
         var plan=layout.optimize(draft.plan());
+        if (TrainingQuality.v1Profile(context) && context.recovery()==Recovery.NORMAL
+                && context.requiredPatterns().containsAll(TrainingQuality.coveragePatterns())) {
+            var varied=alternateAssistance(context,rule,plan,catalogue);
+            if(validator.validateGenerated(context,varied,rule,catalogue).isEmpty()) plan=varied;
+        }
         var selections=new ArrayList<Selection>();
         for(var day:plan.sessions())for(var block:day.blocks())for(var item:block.items()){
             draft.selection().stream().filter(entry->entry.exerciseId()==item.dose().exerciseId()).findFirst()
@@ -38,6 +43,46 @@ public class WeeklyPrescriptionPlanner {
                             entry.name(),entry.score(),entry.factors())));
         }
         return new Draft(plan,List.copyOf(selections),draft.issues());
+    }
+
+    // When repeated lifts share a synergist near its weekly cap, alternate the
+    // main stimulus. Keep the exercise, OPT minimums and intentional priorities.
+    private Plan alternateAssistance(Context ctx,Rule rule,Plan plan,Map<Long,Candidate> pool){
+        var totals=volume.calculate(plan.sessions(),pool);
+        var limits=policy.limits(ctx,rule);
+        var minimum=rule.sequence().getFirst();
+        var repeated=new HashSet<Long>();
+        var seen=new HashSet<Long>();
+        for(var day:plan.sessions()) for(var block:day.blocks()) if(block.purpose()==Purpose.WORK)
+            for(var item:block.items()) if(!seen.add(item.dose().exerciseId())) repeated.add(item.dose().exerciseId());
+        var reduced=new HashSet<Long>();
+        var days=new ArrayList<Session>();
+        for(var day:plan.sessions()){
+            var blocks=new ArrayList<>(day.blocks());
+            var shared=EnumSet.noneOf(Muscle.class);
+            // Alternate priority without changing performance order.
+            for(int i=0;i<blocks.size();i++){
+                int pos=days.size()%2==0?i:blocks.size()-1-i;
+                var block=blocks.get(pos);
+                if(block.purpose()!=Purpose.WORK || block.items().size()!=1)continue;
+                var item=block.items().getFirst();
+                var d=item.dose();
+                long id=d.exerciseId();
+                var secondary=pool.get(id).metadata().secondaryMuscles();
+                boolean overlap=secondary.stream().anyMatch(m->shared.contains(m) && totals.containsKey(m)
+                    && totals.get(m).byPurpose().getOrDefault(Purpose.WORK,new Counts(0,0)).indirect()>=limits.directSets());
+                shared.addAll(secondary);
+                if(!overlap || !repeated.contains(id) || reduced.contains(id) || ctx.preferredIds().contains(id)
+                        || Boolean.TRUE.equals(ctx.latestTolerated().get(id)) || d.sets()<=minimum.sets().min()) continue;
+                reduced.add(id);
+                var light=new OptPhasePolicy.ExerciseDose(id,d.catalogRevision(),d.role(),d.sets()-1,
+                    d.reps(),d.tempo(),d.percent1rm(),d.lowLoadHighVelocityObserved());
+                blocks.set(pos,new Block(block.purpose(),List.of(new Item(light,item.holdSeconds())),
+                    block.restBetweenExercisesSeconds(),block.restAfterRoundSeconds()));
+            }
+            days.add(new Session(day.day(),List.copyOf(blocks),day.preparation()));
+        }
+        return new Plan(plan.protocolVersion(),plan.policyVersion(),List.copyOf(days));
     }
 
     // Hybrid DEV only. Preserve an admissible incumbent before exploring alternatives.
@@ -691,6 +736,28 @@ public class WeeklyPrescriptionPlanner {
         }
         int repeats = selection.size() - (int)selection.stream().map(Selection::exerciseId).distinct().count();
         value -= 3 * repeats;
+        if (TrainingQuality.v1Profile(context)) {
+            var seen = new HashSet<Long>();
+            for (var entry : selection) {
+                long id=entry.exerciseId();
+                if (seen.add(id) || context.preferredIds().contains(id)
+                        || Boolean.TRUE.equals(context.latestTolerated().get(id))) continue;
+                var c=catalogue.get(id);
+                if(c!=null && catalogue.values().stream().anyMatch(a->a.id()!=id && redundant(c,a)
+                        && !context.highEffortIds().contains(a.id())
+                        && !Boolean.FALSE.equals(context.latestTolerated().get(a.id())))) value-=5;
+            }
+            for(var m:List.of(Muscle.QUADRICEPS,Muscle.GLUTEALS,Muscle.HAMSTRINGS)){
+                var count=totals.containsKey(m) ? totals.get(m).byPurpose().get(Purpose.WORK) : null;
+                if(count!=null && count.direct()>0) value+=Math.min(6,count.direct())*4;
+            }
+            // Prefer comparable exposure of opposing patterns when both have eligible work.
+            for (var pair:List.of(List.of(Muscle.PECTORALS,Muscle.RHOMBOIDS),
+                                  List.of(Muscle.DELTOIDS,Muscle.LATISSIMUS_DORSI))) {
+                int push=direct(totals,pair.getFirst()),pull=direct(totals,pair.getLast());
+                if(push>0 && pull>0) value+=Math.min(push,pull)*3 - Math.abs(push-pull)*2;
+            }
+        }
 
         int shortest = 100;
         int usage = 0;
@@ -745,11 +812,22 @@ public class WeeklyPrescriptionPlanner {
                 var dayPatterns = EnumSet.noneOf(Pattern.class);
                 used.forEach(id -> dayPatterns.addAll(catalogue.get(id).metadata().patterns()));
                 // Spread overlapping presses before allocating additional work for the same chain.
-                boolean splitPresses = rule.phase() == OptPhase.MUSCULAR_DEVELOPMENT
+                // Compare a balanced alternative with the usual split. Recovery and total caps still apply.
+                boolean splitPresses = !(balance && !rotate && TrainingQuality.v1Profile(context)
+                        && context.recovery()==Recovery.NORMAL) && rule.phase() == OptPhase.MUSCULAR_DEVELOPMENT
                         && TrainingQuality.minimumGap(days) >= limits.minRecoveryDays()
                         && TrainingQuality.press(dayPatterns);
                 boolean coverFirst = timeAware && !reserveVolume;
+                boolean vary = balance && !rotate && TrainingQuality.v1Profile(context);
+                var assistingToday=EnumSet.noneOf(Muscle.class);
+                if(vary) used.forEach(id->assistingToday.addAll(catalogue.get(id).metadata().secondaryMuscles()));
                 var ranked = catalogue.values().stream()
+                        // One optional search strategy avoids repeating a lift whose prime movers
+                        // already assist another lift today. Other strategies remain available.
+                        .filter(c -> !vary || context.preferredIds().contains(c.id())
+                                || Boolean.TRUE.equals(context.latestTolerated().get(c.id()))
+                                || Collections.disjoint(c.metadata().primaryMuscles(),assistingToday)
+                                || selections.stream().noneMatch(s->s.exerciseId()==c.id()))
                         .filter(c -> !coverFirst || c.metadata().patterns().stream()
                             .anyMatch(p -> context.requiredPatterns().contains(p) && !covered.contains(p)))
                         .filter(candidate -> !splitPresses || !TrainingQuality.press(candidate.metadata().patterns())).filter(candidate -> !used.contains(candidate.id()) && !TrainingQuality.core(candidate.id(), candidate.metadata()))

@@ -60,7 +60,7 @@ class TrainingSafetyHttpIntegrationTest {
         var authorization = new TrainingExecutionAuthorization(plans, mock(PlanoDbStorage.class), new ClinicalEligibilityService());
         var controller = new TrainingController(service, plans, mock(GuideProgressRepository.class),
                 mock(WorkoutSessionRepository.class),
-                new TrainingExecutionService(plans, service, authorization, mock(WorkoutSessionRepository.class), mock(com.aneto.registo_horas_service.planos.service.TrainingHistoryService.class)), authorization);
+                new TrainingExecutionService(plans, service, authorization, mock(WorkoutSessionRepository.class), mock(com.aneto.registo_horas_service.planos.service.TrainingHistoryService.class)), authorization, mock(com.aneto.registo_horas_service.planos.service.TrainingRights.class));
         mvc = standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
         when(plans.getByPlanoById(ID)).thenReturn(PlanoResponseDTO.builder().id(ID.toString())
                 .clienteId(java.util.UUID.fromString(OWNER)).disponivel(true).nomeAluno(OWNER).especialista("revisor").contaAssociada(true).link(LINK).build());
@@ -99,6 +99,7 @@ class TrainingSafetyHttpIntegrationTest {
 
     @Test
     void invalidGenerationReturnsBadRequestInsteadOfReadingAnExistingPlan() throws Exception {
+        authenticate("revisor", "ROLE_ESPECIALISTA");
         mvc.perform(post("/api/v1/training/plan").param("id", ID.toString())
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
@@ -107,6 +108,7 @@ class TrainingSafetyHttpIntegrationTest {
 
     @Test
     void declaredLimitationReturnsReviewRequiredBeforeDispatch() throws Exception {
+        authenticate("revisor", "ROLE_ESPECIALISTA");
         var profile = profile();
         profile.setPathology("Lesão no joelho");
         mvc.perform(post("/api/v1/training/plan").param("id", ID.toString())
@@ -118,19 +120,20 @@ class TrainingSafetyHttpIntegrationTest {
 
     @Test
     void repeatedGenerationDoesNotAdvanceTheCycleOrTriggerDeload() throws Exception {
+        authenticate("revisor", "ROLE_ESPECIALISTA");
         var current = plans.getByPlanoById(ID);
         current.setSemanaCiclo(3);
         current.setDataUpdate(java.time.LocalDate.now().toString());
         when(plans.findAtivoAndConcluidoByUsername(OWNER)).thenReturn(Optional.of(current));
         when(helper.upsert(anyString(), any(), anyString(), eq(ID.toString()), eq(3), eq(false),
-                any(), isNull(), isNull())).thenReturn(current);
+                any(), isNull(), eq("revisor"))).thenReturn(current);
         for (int repeat = 0; repeat < 2; repeat++) {
             mvc.perform(post("/api/v1/training/plan").param("id", ID.toString())
                             .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile())))
                     .andExpect(status().isAccepted());
         }
         verify(async, times(2)).gerarEGuardarPlano(any(), eq(OWNER), eq(ID.toString()), anyString(),
-                eq(3), eq(false), anyList(), isNull());
+                eq(3), eq(false), anyList(), eq("revisor"));
     }
 
     @Test
@@ -144,6 +147,7 @@ class TrainingSafetyHttpIntegrationTest {
 
     @Test
     void replacingWithAnExerciseOutsideCatalogDoesNotWrite() throws Exception {
+        authenticate("revisor", "ROLE_ESPECIALISTA");
         when(storage.load(LINK)).thenReturn(Optional.of(plan("Agachamento assistido")));
         mvc.perform(put("/api/v1/training/plan").param("id", ID.toString())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -154,6 +158,7 @@ class TrainingSafetyHttpIntegrationTest {
 
     @Test
     void rejectsIntensityOutsideTheProfilesLimitOnEdit() throws Exception {
+        authenticate("revisor", "ROLE_ESPECIALISTA");
         when(storage.load(LINK)).thenReturn(Optional.of(plan("Agachamento assistido")));
         var submitted = plan("Agachamento assistido");
         submitted.getPlan().getFirst().getExercises().getFirst().setRpe("8–9");
@@ -164,7 +169,8 @@ class TrainingSafetyHttpIntegrationTest {
     }
 
     @Test
-    void clientCannotReplaceReviewStatusOrDiagnosisThroughOrdinaryEdit() throws Exception {
+    void assignedSpecialistCannotForgeReviewThroughOrdinaryEdit() throws Exception {
+        authenticate("revisor", "ROLE_ESPECIALISTA");
         when(storage.load(LINK)).thenReturn(Optional.of(plan("Agachamento assistido")));
         var submitted = plan("Agachamento assistido");
         submitted.setValidationStatus("APROVADO");
@@ -204,8 +210,22 @@ class TrainingSafetyHttpIntegrationTest {
         return authentication;
     }
 
+    @Test
+    void approvedClientOtherSpecialistAndAdminCannotEditOrRegenerate() throws Exception {
+        for (String role : List.of("ROLE_USER", "ROLE_ESPECIALISTA", "ROLE_ADMIN")) {
+            authenticate(role.equals("ROLE_USER") ? OWNER : "outro",role);
+            mvc.perform(put("/api/v1/training/plan").param("id",ID.toString())
+                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(plan("Teste"))))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/api/v1/training/plan").param("id",ID.toString())
+                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile())))
+                    .andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(storage, async, ai);
+    }
+
     private UserProfileRequest profile() {
-        return UserProfileRequest.builder().age(30).weightKg(70.0).heightCm(170.0).objective("Saúde")
+        return UserProfileRequest.builder().studentUsername(OWNER).age(30).weightKg(70.0).heightCm(170.0).objective("Saúde")
                 .frequencyPerWeek(1).exerciseHistory("sedentary").durationPerSession("30 min")
                 .clinicalScreening(new ClinicalScreening(false, false, false, INDEPENDENT)).build();
     }

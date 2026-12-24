@@ -21,6 +21,47 @@ import java.util.UUID;
 @Repository
 public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     List<Plano> findByNomeAlunoAndContaAssociadaTrueOrderByDataCreateDesc(String nomeAluno);
+    interface SpecialistChoice {
+        UUID getPublicId();
+        String getUsername();
+    }
+
+    String ELIGIBLE = """
+        FROM auth.tb_users s
+        WHERE s.enabled AND s.role='ESPECIALISTA'
+          AND EXISTS (SELECT 1 FROM registos.personal_access a
+                      WHERE a.account_id=s.public_id AND a.plan='PLANOS_TREINOS')
+        """;
+
+    @Query(value="SELECT s.public_id AS \"publicId\", s.username AS username " + ELIGIBLE
+            + " ORDER BY s.username", nativeQuery=true)
+    List<SpecialistChoice> eligibleSpecialists();
+
+    @Query(value="SELECT EXISTS (SELECT 1 " + ELIGIBLE + " AND s.public_id=:actor)", nativeQuery=true)
+    boolean eligibleSpecialist(@Param("actor") UUID actor);
+
+    // Exclusivamente pedidos de contas confirmadas, nunca rascunhos ou nomes históricos.
+    String OPEN_REQUEST = """
+        p.especialista='Sem Especialista' AND p.estado_pedido='PENDENTE'
+        AND p.estado_plano='ATIVO' AND p.conta_associada AND p.aluno_temp_id IS NULL
+        AND p.cliente_id IS NOT NULL AND p.nome_aluno=CAST(p.cliente_id AS text)
+        AND p.aprovado_em IS NULL AND p.aprovado_por IS NULL
+        AND (p.data_fim IS NULL OR p.data_fim>=CURRENT_DATE)
+        AND EXISTS (SELECT 1 FROM auth.tb_users c WHERE c.public_id=p.cliente_id
+                    AND c.enabled AND c.role IN ('USER','ESTAGIARIO'))
+        """;
+
+    @Query(value="SELECT p.id FROM registos.planos p WHERE " + OPEN_REQUEST
+            + " ORDER BY p.data_create, p.id", nativeQuery=true)
+    List<UUID> openRequests();
+
+    // PostgreSQL bloqueia a linha e reavalia o predicado após uma escrita concorrente.
+    @Modifying(clearAutomatically=true, flushAutomatically=true)
+    @Query(value="UPDATE registos.planos p SET especialista=CAST(:actor AS text), versao=versao+1 "
+            + " WHERE p.id=:id AND " + OPEN_REQUEST
+            + " AND EXISTS (SELECT 1 " + ELIGIBLE + " AND s.public_id=:actor)", nativeQuery=true)
+    int claimOpenRequest(@Param("id") UUID id, @Param("actor") UUID actor);
+
     interface AssignedPractitioner {
         UUID getPublicId();
         String getUsername();
@@ -190,11 +231,9 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
 
     @Query("""
             SELECT p FROM Plano p
-            WHERE ((:admin = true AND (p.alunoTempId IS NULL OR p.alunoTempId NOT LIKE 'private:%'))
-                OR (:specialist = true AND p.especialista = :principal)
-                OR (p.contaAssociada = true AND cast(p.clienteId as string) = :principal)
-                OR """ + " " + LEGACY_READ + """
-            )
+            WHERE ((:specialist = true AND p.especialista = :principal)
+                OR (:admin = false AND :specialist = false AND p.contaAssociada = true
+                    AND cast(p.clienteId as string) = :principal))
             AND (CAST(:nome AS string) IS NULL OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', CAST(:nome AS string), '%')))
             AND (CAST(:estado AS string) IS NULL OR p.estadoPlano = :estado)
             AND (CAST(:pedido AS string) IS NULL OR p.estadoPedido = :pedido
@@ -237,7 +276,7 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
         LEFT JOIN auth.tb_users u ON cast(u.public_id AS text)=lower(p.especialista)
         LEFT JOIN auth.tb_users student ON p.conta_associada IS TRUE
             AND cast(student.public_id AS text)=lower(p.nome_aluno)
-        LEFT JOIN billing.training_access a ON a.plan_id=p.id
+        LEFT JOIN registos.training_effective_access a ON a.plan_id=p.id
         WHERE p.id IN (:ids)
         """, nativeQuery=true)
     List<DashboardRow> dashboardRows(@Param("ids") List<UUID> ids);
@@ -245,7 +284,7 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     @Query(value="SELECT plan_id FROM billing.training_access",nativeQuery=true)
     java.util.Set<UUID> linkedPlans();
 
-    @Query(value="SELECT CASE WHEN valid_until <= CURRENT_TIMESTAMP THEN 'EXPIRED' ELSE access_state END FROM billing.training_access WHERE plan_id=:id",nativeQuery=true)
+    @Query(value="SELECT CASE WHEN valid_until <= CURRENT_TIMESTAMP THEN 'EXPIRED' ELSE access_state END FROM registos.training_effective_access WHERE plan_id=:id",nativeQuery=true)
     Optional<String> accessState(@Param("id") UUID id);
     interface AccessNotice {
         UUID getPlanId();

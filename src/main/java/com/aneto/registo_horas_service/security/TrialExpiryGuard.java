@@ -51,6 +51,12 @@ public class TrialExpiryGuard implements WebMvcConfigurer {
     }
 
     boolean entitled(UUID actor, String plan) {
+        if ("PLANOS_TREINOS".equals(plan) && db.sql("""
+                SELECT EXISTS (SELECT 1 FROM registos.training_acquisition a
+                    JOIN auth.tb_users u ON u.public_id=a.client_id
+                    WHERE a.client_id=:actor AND a.source='PURCHASE'
+                      AND u.enabled AND u.role IN ('USER','ESTAGIARIO'))
+                """).param("actor",actor).query(Boolean.class).single()) return true;
         return db.sql("""
                 SELECT EXISTS (SELECT 1 FROM registos.personal_access
                                WHERE account_id = :actor AND plan = :plan)

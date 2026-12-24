@@ -36,6 +36,38 @@ public class TrainingAiQuotaService {
         this.userTokens = userTokens;
     }
 
+    // Uma autorização única, independente da mudança de dia e de reinícios.
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void reserveCertification(int globalCalls, int globalTokens) {
+        reserve(12000, globalCalls, globalTokens);
+        reserveCampaign();
+    }
+
+    static long nanoUsd(int input,int output) {
+        return 750L*input + 3750L*output;
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void reserveFinancial(java.util.UUID command,int input,int output) {
+        if(input<1 || input>10000 || output<1 || output>2000) throw new LimitReached();
+        reserveCertification(3,36000);
+        if(repository.hold(command,input,output,nanoUsd(input,output))!=1) throw new LimitReached();
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void reconcile(java.util.UUID command,String state,Integer input,Integer output,long elapsed) {
+        boolean known=input!=null && output!=null && input>=0 && output>=0;
+        if(repository.settle(command,state,known?input:null,known?output:null,
+                known?nanoUsd(input,output):null,elapsed)!=1) throw new LimitReached();
+    }
+
+    void reserveCampaign() {
+        // 10 000 entrada + 2 000 saída, em milionésimos de USD, arredondamento por excesso.
+        int maxCost = 10000 * 75 / 100 + 2000 * 375 / 100;
+        if (repository.reserve(LocalDate.of(2026,12,24), "cert47-gemini-flash", 12000,
+                Math.min(3, 100000 / maxCost), 36000) != 1) throw new LimitReached();
+    }
+
     @Transactional
     public void reserve(int estimate, int globalCalls, int globalTokens) {
         var actor = SecurityContextHolder.getContext().getAuthentication();

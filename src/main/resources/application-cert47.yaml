@@ -1,0 +1,23 @@
+spring:
+  ai:
+    retry:
+      max-attempts: 1
+    openai:
+      base-url: http://127.0.0.1:1
+      api-key: simulated-only
+training:
+  prescription:
+    v1-only: true
+  generation:
+    max-retries: 0
+  ai-personalization:
+    provider-enabled: true
+    max-output-tokens: 1200
+    model: gemini-3.8-flash
+    max-retries: 0
+    max-user-tokens-per-day: 36000
+    max-tokens-per-day: 36000
+    max-calls-per-day: 3
+    max-user-calls-per-day: 3
+    input-usd-per-million: 0.75
+    output-usd-per-million: 3.75

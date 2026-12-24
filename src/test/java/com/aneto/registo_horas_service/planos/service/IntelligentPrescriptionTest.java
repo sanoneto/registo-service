@@ -569,6 +569,15 @@ class IntelligentPrescriptionTest {
     @ParameterizedTest
     @ValueSource(strings = {"nasm_estabilizacao","nasm_resistencia_forca","nasm_hipertrofia","nasm_forca_maxima","nasm_potencia"})
     void eligibleSyntheticWeekForEachPhase(String protocol) {
+        syntheticWeek(protocol,40);
+    }
+
+    @Test
+    void commercialCatalog47() {
+        syntheticWeek("nasm_hipertrofia",75);
+    }
+
+    private void syntheticWeek(String protocol,int minutes) {
         var rule = registry.require(protocol);
         var goal = switch (rule.phase()) {
             case STABILIZATION_ENDURANCE -> Goal.BALANCE;
@@ -585,7 +594,7 @@ class IntelligentPrescriptionTest {
         }
         fixtures(rows);
         var observed = goal == Goal.POWER ? Set.of(1101L,1102L,1103L,1104L,1105L,1106L) : Set.<Long>of();
-        var input = context(protocol, goal, Level.HIGH, 40, 2, Set.of(), observed);
+        var input = context(protocol, goal, Level.HIGH, minutes, 2, Set.of(), observed);
         var result = engine.generate(input);
         assertNotNull(result.plan(), result.status()+result.issues());
         assertEquals(2, result.plan().sessions().size());
@@ -615,7 +624,7 @@ class IntelligentPrescriptionTest {
                 com.aneto.registo_horas_service.planos.dto.ClinicalScreening.FunctionalCapacity.INDEPENDENT);
         var profile = com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder()
                 .age(36).exerciseHistory("advanced_2_5y").pathology("Nenhuma").clinicalScreening(screening)
-                .frequencyPerWeek(2).durationPerSession("40 min").objective(goal.name())
+                .frequencyPerWeek(2).durationPerSession(minutes+" min").objective(goal.name())
                 .prescriptionIntake(new com.aneto.registo_horas_service.planos.dto.request.PrescriptionIntake(
                         goal, input.availability(), Set.of(), rule.preparation(), Recovery.NORMAL,
                         observed.stream().collect(java.util.stream.Collectors.toMap(id -> id, id -> 4L)))).build();
@@ -741,6 +750,146 @@ class IntelligentPrescriptionTest {
             assertNotEquals(result.plan(),engine.generate(ctx,result.plan()).plan());
         }
         assertTrue(errors.isEmpty(),errors.toString());
+    }
+
+    TrainingPlanResponse certifiedWeek(UUID client, UUID coach, UUID planId, UUID command,
+            com.aneto.registo_horas_service.planos.service.Impl.PlanoDbStorage storage,
+            TrainingAiQuotaService quota) {
+        var rows=new ArrayList<ExerciseCatalogMetadata>();
+        for(var base:generalFixtures()){
+            if(base.getExerciseId()==1006) continue;
+            var m=base.getMetadata();
+            rows.add(row(base.getExerciseId(),m.patterns().iterator().next(),m.primaryMuscles().iterator().next(),
+                Level.LOW,Set.of(Equipment.DUMBBELL),m.laterality()));
+        }
+        rows.add(row(1007,Pattern.VERTICAL_PUSH,Muscle.DELTOIDS,Level.LOW,Set.of(Equipment.DUMBBELL),Laterality.BILATERAL));
+        rows.add(row(1008,Pattern.VERTICAL_PULL,Muscle.LATISSIMUS_DORSI,Level.LOW,Set.of(Equipment.CABLE),Laterality.BILATERAL));
+        for(long n:new long[]{1010,1011}){
+            var core=new ExerciseCatalogMetadata(n);
+            core.setRevision(4);core.setState(State.VERIFIED);
+            core.setMetadata(new ExerciseMetadata(Set.of(Muscle.ABDOMINALS),Set.of(Muscle.OBLIQUES),
+                Set.of(n==1010?Pattern.ANTI_EXTENSION:Pattern.ANTI_ROTATION),Set.of(Plane.SAGITTAL),
+                Set.of(Equipment.MAT),Set.of(),Level.LOW,Level.LOW,Level.LOW,Level.LOW,Laterality.ALTERNATING,
+                Set.of(Contraction.ISOMETRIC),Articulation.MULTI_JOINT,EnumSet.allOf(OptPhase.class),
+                EnumSet.allOf(Goal.class),EnumSet.allOf(Level.class),Set.of(Capacity.INDEPENDENT),Set.of(),Set.of(ProtocolRegistry.NASM_MODEL)));
+            rows.add(core);
+        }
+        fixtures(rows);
+        when(catalogue.findAllById(any())).thenAnswer(call->{
+            var ids=new HashSet<Long>();
+            call.<Iterable<Long>>getArgument(0).forEach(ids::add);
+            return rows.stream().filter(r->ids.contains(r.getExerciseId())).toList();
+        });
+        // Synthetic movement-specific roles, no default calf attribution.
+        for(var r:rows){
+            var m=r.getMetadata();
+            var synergists=switch(m.patterns().iterator().next()){
+                case SQUAT -> Set.of(Muscle.GLUTEALS);
+                case LUNGE -> Set.of(Muscle.QUADRICEPS);
+                case HINGE -> Set.of(Muscle.GLUTEALS,Muscle.ERECTOR_SPINAE);
+                case HORIZONTAL_PUSH -> Set.of(Muscle.DELTOIDS,Muscle.TRICEPS);
+                case HORIZONTAL_PULL -> Set.of(Muscle.BICEPS,Muscle.LATISSIMUS_DORSI);
+                case VERTICAL_PULL -> Set.of(Muscle.BICEPS);
+                default -> m.secondaryMuscles();
+            };
+            r.setMetadata(new ExerciseMetadata(m.primaryMuscles(),synergists,m.patterns(),m.planes(),m.equipment(),
+                m.alternativeEquipment(),m.difficulty(),m.stabilityDemand(),m.motorControlDemand(),m.impact(),
+                m.laterality(),m.contractions(),m.articulation(),m.optPhases(),m.goals(),m.experience(),
+                m.functionalCapacity(),m.restrictions(),Set.of(ProtocolRegistry.NASM_MODEL)));
+        }
+        var labels=Map.of(1001L,"Agachamento",1002L,"Press de peito no solo",1003L,"Remada",1004L,"Dobradiça da anca unilateral",
+            1005L,"Afundo",1007L,"Press vertical com halteres",1008L,"Puxada vertical",1010L,"Anti-extensão alternada",1011L,"Anti-rotação alternada");
+        when(exercises.findAllById(any())).thenAnswer(call->{
+            var ids=new HashSet<Long>();
+            call.<Iterable<Long>>getArgument(0).forEach(ids::add);
+            return rows.stream().filter(r->ids.contains(r.getExerciseId())).map(r->Exercises.builder()
+                .id(r.getExerciseId()).name(labels.get(r.getExerciseId())).build()).toList();
+        });
+        rows.forEach(r->when(catalogue.findById(r.getExerciseId())).thenReturn(Optional.of(r)));
+        var actor=mock(org.springframework.security.core.Authentication.class);
+        var auth=mock(TrainingExecutionAuthorization.class);
+        var current=com.aneto.registo_horas_service.planos.dto.response.PlanoResponseDTO.builder()
+            .id(planId.toString()).clienteId(client).contaAssociada(true).nomeAluno(client.toString())
+            .especialista(coach.toString()).link("plan").estadoPedido("PENDENTE").build();
+        when(actor.getName()).thenReturn(coach.toString());
+        when(auth.requireIdentity(actor)).thenReturn(coach.toString());
+        when(auth.hasRole(actor,"ESPECIALISTA")).thenReturn(true);
+        when(auth.loadPlan(planId,true)).thenReturn(current);
+        when(auth.isAssignedSpecialist(current,actor)).thenReturn(true);
+        var history=mock(TrainingHistoryService.class);
+        when(history.recentForPrescription(eq(current),eq(actor),any())).thenReturn(List.of(
+            TrainingProgressionServiceTest.observation(client,4,4),TrainingProgressionServiceTest.observation(client,9,4)));
+        var progression=new TrainingProgressionService(history,new RecoveryPolicy(),new ProgressionPolicy("fixture",2,2),
+            new PhaseTransitionService(registry,opt),registry,engine,eligibility,catalogue);
+        var service=new PrescriptionGeneration(auth,new ClinicalEligibilityService(),history,progression,engine,registry,opt,
+            mock(PlanoService.class),mock(com.aneto.registo_horas_service.planos.service.Impl.PlanoRegistoHelper.class),
+            storage,catalogue,exercises,mock(jakarta.persistence.EntityManager.class),null);
+        var env=new org.springframework.mock.env.MockEnvironment();
+        env.setActiveProfiles("test","cert47");
+        var json=new ObjectMapper().findAndRegisterModules();
+        var sim=new CommercialSimulation(quota,json);
+        var gate=new AiPersonalizationGateway(null,json,env,quota,true,"gemini-3.8-flash",3000,1200,3,36000,
+            new java.math.BigDecimal("0.75"),new java.math.BigDecimal("3.75"));
+        org.springframework.test.util.ReflectionTestUtils.setField(gate,"simulation",sim);
+        org.springframework.test.util.ReflectionTestUtils.setField(service,"simulation",sim);
+        org.springframework.test.util.ReflectionTestUtils.setField(service,"v1Only",true);
+        org.springframework.test.util.ReflectionTestUtils.setField(service,"personalization",
+            new ControlledAiPersonalizationService(engine,new ExerciseRanker(policy),gate));
+        String protocol="nasm_hipertrofia";
+        var profile=com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder().age(36)
+            .heightCm(175d).weightKg(70d).protocol(protocol).exerciseHistory("advanced_2_5y").pathology("Nenhuma")
+            .clinicalScreening(new com.aneto.registo_horas_service.planos.dto.ClinicalScreening(true,false,false,
+                com.aneto.registo_horas_service.planos.dto.ClinicalScreening.FunctionalCapacity.INDEPENDENT))
+            .frequencyPerWeek(2).durationPerSession("75 min").objective("HYPERTROPHY")
+            .prescriptionIntake(new com.aneto.registo_horas_service.planos.dto.request.PrescriptionIntake(Goal.HYPERTROPHY,
+                List.of(new Availability(DayOfWeek.MONDAY,75),new Availability(DayOfWeek.THURSDAY,75)),
+                Set.of(Equipment.MAT,Equipment.DUMBBELL,Equipment.CABLE),registry.require(protocol).preparation(),Recovery.NORMAL,Map.of())).build();
+        try {
+            var generated=sim.commercial(command,()->service.generate(profile,client.toString(),"plan",planId.toString(),actor,false));
+            assertNull(generated.getClinicalReview());
+            assertNotNull(generated.getProgressionSnapshot());
+            var result=generated.getDeterministicPrescription();
+            assertEquals(2,result.plan().sessions().size());
+            assertFalse(result.muscleVolume().containsKey(Muscle.CALVES));
+            assertNotNull(result.muscleVolume().get(Muscle.PECTORALS));
+            assertTrue(result.sessionSeconds().values().stream().allMatch(v->v>0 && v<=75*60*93/100));
+            return generated;
+        } finally { gate.shutdown(); }
+    }
+
+    @Test void operationalMarginRange(){
+        var service=new PrescriptionGeneration(null,null,null,null,null,null,null,null,null,null,null,null,null,null);
+        service.setMarginPercent(5);
+        service.setMarginPercent(10);
+        assertThrows(IllegalArgumentException.class,()->service.setMarginPercent(4));
+        assertThrows(IllegalArgumentException.class,()->service.setMarginPercent(11));
+    }
+
+    @Test void exerciseEffortAndHistory(){
+        var ctx=context("nasm_hipertrofia",Goal.HYPERTROPHY,Level.HIGH,75,2,Set.of(Equipment.DUMBBELL),Set.of());
+        var rule=registry.require(ctx.protocolId());
+        var limits=policy.limits(ctx,rule);
+        var c=new ExerciseEligibilityFilter.Candidate(1004,4,"Unilateral",generalFixtures().get(3).getMetadata());
+        var first=TrainingQuality.dose(ctx,rule,c,limits);
+        assertTrue(TrainingQuality.extraReserve(ctx,c));
+        assertEquals(0,first.increase());
+        var tolerated=new Context(ctx.protocolId(),ctx.readiness(),ctx.experience(),ctx.recovery(),ctx.equipment(),
+            Set.of(),ctx.availability(),Set.of(),Set.of(),Map.of(1004L,true),Set.of(),2,Set.of());
+        var effort=new Context(ctx.protocolId(),ctx.readiness(),ctx.experience(),ctx.recovery(),ctx.equipment(),
+            Set.of(),ctx.availability(),Set.of(),Set.of(),Map.of(1004L,true),Set.of(),2,Set.of(1004L));
+        var target=TrainingQuality.dose(tolerated,rule,c,limits);
+        assertTrue(target.repetitions()>first.repetitions());
+        assertTrue(target.rest()<first.rest());
+        assertEquals(0,TrainingQuality.dose(effort,rule,c,limits).increase());
+        assertTrue(TrainingQuality.extraReserve(effort,c));
+    }
+
+    @Test void completeV1Week() {
+        var db=mock(com.aneto.registo_horas_service.planos.service.Impl.PlanoDbStorage.class);
+        var quota=mock(TrainingAiQuotaService.class);
+        var plan=certifiedWeek(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),db,quota);
+        verify(db).save("plan",plan);
+        verify(quota).reserveFinancial(any(),anyInt(),eq(1200));
     }
 
     private static List<ExerciseCatalogMetadata> generalFixtures() {

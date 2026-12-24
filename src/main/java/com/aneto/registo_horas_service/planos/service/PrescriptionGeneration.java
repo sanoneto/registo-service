@@ -34,8 +34,18 @@ import com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Goal;
 public class PrescriptionGeneration {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private HybridTrainingPolicy hybrid;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private CommercialSimulation simulation;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private ControlledAiPersonalizationService personalization;
     @org.springframework.beans.factory.annotation.Value("${training.prescription.v1-only:false}")
     private boolean v1Only;
+    private int marginPercent=7;
+    @org.springframework.beans.factory.annotation.Value("${training.prescription.operational-margin-percent:7}")
+    void setMarginPercent(int value) {
+        if(value<5 || value>10) throw new IllegalArgumentException("Margem operacional entre 5 e 10%");
+        marginPercent=value;
+    }
 
     @org.springframework.beans.factory.annotation.Value("${training.prescription.commercial:false}")
     private boolean commercial;
@@ -219,6 +229,16 @@ public class PrescriptionGeneration {
             throw refused(generated.status() + ": " + String.join(", ", generated.issues()));
         }
 
+        if(simulation!=null && simulation.active()){
+            if(!v1Only || personalization==null || !generated.issues().isEmpty()) throw refused("V1_REQUIRED");
+            var outcome=personalization.personalize(evaluation.context(),generated,
+                    com.aneto.registo_horas_service.planos.dto.AiPersonalization.Style.CONCISE,true,true);
+            if(outcome.state()!=com.aneto.registo_horas_service.planos.dto.AiPersonalization.State.ACCEPTED)
+                throw refused("AI_GENERATION_REFUSED");
+            generated=outcome.prescription();
+        }
+        if (v1Only && generated.plan().sessions().size()!=request.getFrequencyPerWeek())
+            throw refused("V1_FREQUENCY_MISMATCH");
         var ids = generated.plan().sessions().stream().flatMap(session -> session.blocks().stream())
                 .flatMap(block -> block.items().stream()).map(item -> item.dose().exerciseId())
                 .distinct().sorted().toList();
@@ -258,6 +278,17 @@ public class PrescriptionGeneration {
         if (!quality.gaps().isEmpty()) response.setSummary(response.getSummary() + " · Cobertura incompleta: " + String.join(", ", quality.gaps()));
         if(insights!=null)response.setSummary(response.getSummary()+insights.generated(planId,evaluation.context(),result,orchestrator.currentCandidates(evaluation.context())));
         if(request.getRoutine()!=null) response.setSummary(response.getSummary()+request.getRoutine().guidance());
+        if(v1Only){
+            var preview=evaluation.preview();
+            var step=preview.transition();
+            var decisions=preview.recommendations().stream().map(TrainingProgressionService.Recommendation::decision)
+                    .filter(d->ids.contains(d.exerciseId())).toList();
+            String criteria=progression.criteria();
+            response.setSummary(response.getSummary()+" Margem operacional mínima de "+marginPercent+"%. "+criteria);
+            response.setProgressionSnapshot(new TrainingPlanResponse.ProgressionSnapshot(
+                criteria,
+                step.action().name(),step.reasons(),decisions));
+        }
         var createProfile = creationProfile(request);
         storage.save(key, response);
         records.upsert(owner, current == null ? createProfile : request, key, planId, week(current),
@@ -378,6 +409,11 @@ public class PrescriptionGeneration {
         stored.setHybridReview(hybrid == null ? null : hybrid.review(evaluation,
                 registry.require(evaluation.context().protocolId()), result, fatLoss(profile) || profile.getCommercialGoal() != null, Boolean.TRUE.equals(profile.getMaintenance()), true, orchestrator.currentCandidates(evaluation.context()).values(),
                         weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)));
+        if(stored.getProgressionSnapshot()!=null){
+            // A manual change invalidates recommendations tied to the previous dose.
+            stored.setProgressionSnapshot(new TrainingPlanResponse.ProgressionSnapshot(
+                "Reavaliar a dose editada antes de progredir.","PROFESSIONAL_REVIEW",List.of(),List.of()));
+        }
         stored.setClinicalReview(null);
         stored.setReviewRequiredForEdits(true);
         stored.setValidationStatus("VALIDACAO_TECNICA");
@@ -545,10 +581,14 @@ public class PrescriptionGeneration {
             if (Boolean.TRUE.equals(profile.getMaintenance())) throw refused("GOAL_PROTOCOL_MISMATCH");
             profile.setObjective("Redução de massa gorda");
         }
+        // Reserve time before planning and warm-up allocation. Never shrink an archived intake.
+        var budget = v1Only && owner!=null ? availability.stream()
+                .map(a->new Availability(a.day(),a.minutes()*(100-marginPercent)/100)).toList()
+                : List.copyOf(availability);
         var context = new Context(profile.getProtocol(),
                 new OptPhasePolicy.Readiness(OptPhasePolicy.Screening.CLEARED, resistanceGoal(input.goal()),
                         Set.copyOf(input.professionallyObservedPreparation()), Capacity.INDEPENDENT, List.of(), assessment != null),
-                level, initialRecovery(profile), Set.copyOf(input.equipment()), Set.of(), List.copyOf(availability),
+                level, initialRecovery(profile), Set.copyOf(input.equipment()), Set.of(), budget,
                 v1Only ? Set.copyOf(TrainingQuality.coveragePatterns()) : Set.of(),
                 preferred == null ? Set.of() : Set.copyOf(preferred), Map.of(), Set.copyOf(power.keySet()), strengthDays);
         if (v1Only && (!TrainingQuality.v1Profile(context) || profile.getCommercialGoal() != null
@@ -589,7 +629,9 @@ public class PrescriptionGeneration {
                             .tempo(item.holdSeconds() > 0 ? item.holdSeconds() + "s" : tempo)
                             .rpe(block.purpose() == Purpose.WORK && item.holdSeconds() == 0 && dose.percent1rm() != null
                                     && dose.percent1rm() < 85 && dose.tempo() != ProtocolRegistry.Tempo.EXPLOSIVE_INTENT
-                                    ? (context.recovery() == Recovery.REDUCED || context.experience() == com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Level.LOW
+                                    ? (context.recovery() == Recovery.REDUCED || (TrainingQuality.v1Profile(context) && (TrainingQuality.extraReserve(context,candidate)
+                                        || (dose.sets()==registry.require(context.protocolId()).sequence().getFirst().sets().min()
+                                            && !Boolean.TRUE.equals(context.latestTolerated().get(dose.exerciseId()))))) || context.experience() == com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Level.LOW
                                         ? "até 7/10 (≥3 RIR estimadas)" : "até 8/10 (≥2 RIR estimadas)") : null)
                             .rest(rest + "s").intensity(block.purpose() == Purpose.CORE ? "Controlo técnico por lado" :
                                     dose.percent1rm() == null ? null : dose.percent1rm() + "% 1RM")
@@ -605,7 +647,7 @@ public class PrescriptionGeneration {
     private static UserProfileRequest creationProfile(UserProfileRequest request) {
         if (request.privateRecipient()) return UserProfileRequest.builder().objective(request.getObjective())
                 .studentName(request.getStudentName()).alunoTempId(request.getAlunoTempId()).build();
-        return UserProfileRequest.builder().objective(request.getObjective()).build();
+        return UserProfileRequest.builder().objective(request.getObjective()).requestedSpecialistId(request.getRequestedSpecialistId()).build();
     }
 
     private String specialist(Authentication actor) {

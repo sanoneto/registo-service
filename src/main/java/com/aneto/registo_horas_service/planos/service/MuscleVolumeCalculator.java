@@ -25,7 +25,8 @@ public class MuscleVolumeCalculator {
                             days.computeIfAbsent(muscle, ignored -> EnumSet.noneOf(DayOfWeek.class)).add(session.day());
                         }
                     });
-                    itemMetadata.secondaryMuscles().forEach(muscle -> {
+                    // Never count a primary mover a second time as a synergist.
+                    itemMetadata.secondaryMuscles().stream().filter(m -> !itemMetadata.primaryMuscles().contains(m)).forEach(muscle -> {
                         add(counts, muscle, block.purpose(), 0, sets);
                         if (block.purpose() == Purpose.WORK || block.purpose() == Purpose.CORE) {
                             indirectDays.computeIfAbsent(muscle, ignored -> EnumSet.noneOf(DayOfWeek.class)).add(session.day());

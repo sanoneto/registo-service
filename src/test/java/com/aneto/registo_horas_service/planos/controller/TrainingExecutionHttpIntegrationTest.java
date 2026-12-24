@@ -54,7 +54,60 @@ class TrainingExecutionHttpIntegrationTest {
     private final PlanoDbStorage storage = mock(PlanoDbStorage.class);
     private final WorkoutSessionRepository sessions = mock(WorkoutSessionRepository.class);
     private final ObjectMapper json = new ObjectMapper();
+    private final com.aneto.registo_horas_service.planos.repository.PlanoRepository directory = mock(com.aneto.registo_horas_service.planos.repository.PlanoRepository.class);
+    private final com.aneto.registo_horas_service.planos.service.TrainingRights rights=mock(com.aneto.registo_horas_service.planos.service.TrainingRights.class);
     private MockMvc mvc;
+
+    @Test
+    void commercialLimitsRequireVerifiedAdmin() throws Exception {
+        var path="/api/v1/training/rights/"+OWNER+"/limits";
+        for (String role:List.of("USER","ESPECIALISTA","ADMIN")) {
+            mvc.perform(put(path).header("Authorization",bearer(OTHER,role))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"maxActive\":4,\"regenerations\":2}"))
+                .andExpect(status().is(role.equals("ADMIN")?204:403));
+        }
+        verify(rights,only()).configure(UUID.fromString(OWNER),4,null,2);
+    }
+
+    @Test
+    void clientSelection() throws Exception {
+        var selected=UUID.fromString(REVIEWER);
+        when(plans.eligibleSpecialist(selected)).thenReturn(true);
+        when(rights.submit(any(),eq(UUID.fromString(OWNER)),isNull(),any(),any()))
+                .thenReturn(PlanoResponseDTO.builder().id(PLAN.toString()).link("private").build());
+        for(String choice:List.of(OTHER,REVIEWER,"")){
+            var payload=new java.util.HashMap<String,String>();
+            payload.put("studentName","fake");
+            if(!choice.isEmpty())payload.put("requestedSpecialistId",choice);
+            var result=mvc.perform(post("/api/v1/training/plan").header("Authorization",bearer(OWNER,"USER"))
+                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(payload)));
+            if(choice.equals(OTHER)) result.andExpect(status().isForbidden());
+            else result.andExpect(status().isAccepted()).andExpect(content().json(
+                    json.writeValueAsString(java.util.Map.of("id",PLAN,"requestAccepted",true)),true));
+        }
+        verify(rights).submit(argThat(p->selected.equals(p.getRequestedSpecialistId()) && p.getStudentName()==null),eq(UUID.fromString(OWNER)),isNull(),any(),any());
+        verify(rights).submit(argThat(p->p.getRequestedSpecialistId()==null),eq(UUID.fromString(OWNER)),isNull(),any(),any());
+    }
+
+    @Test
+    void exclusiveQueue() throws Exception {
+        String url="/api/v1/planos/pedidos-gerais";
+        String specialist=bearer(REVIEWER,"ESPECIALISTA");
+        when(directory.eligibleSpecialist(UUID.fromString(REVIEWER))).thenReturn(true);
+        when(directory.openRequests()).thenReturn(List.of(PLAN));
+        for (String role:List.of("USER","ADMIN","ESPECIALISTA"))
+            mvc.perform(get(url).header("Authorization",bearer(OTHER,role))).andExpect(status().isForbidden());
+        mvc.perform(get(url).header("Authorization",specialist)).andExpect(status().isOk())
+            .andExpect(content().json(json.writeValueAsString(java.util.Map.of("revision",0,"requests",List.of(PLAN))),true));
+        var listener=mvc.perform(get(url+"/alteracoes?since=0").header("Authorization",specialist))
+            .andExpect(request().asyncStarted()).andReturn();
+        when(plans.claimOpenRequest(PLAN,UUID.fromString(REVIEWER))).thenReturn(true,false);
+        for(int code:List.of(200,403))
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/planos/{id}/atualizar-status",PLAN)
+                .header("Authorization",specialist).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("estadoPedido","A PROCESSAR")))).andExpect(status().is(code));
+        listener.getAsyncResult(500);
+    }
     private String secret;
 
     @BeforeEach
@@ -65,10 +118,10 @@ class TrainingExecutionHttpIntegrationTest {
         var authorization = new TrainingExecutionAuthorization(plans, storage, new ClinicalEligibilityService());
         var execution = new TrainingExecutionService(plans, training, authorization, sessions, mock(com.aneto.registo_horas_service.planos.service.TrainingHistoryService.class));
         var controller = new TrainingController(training, plans, mock(GuideProgressRepository.class), sessions,
-                execution, authorization);
+                execution, authorization, rights);
         var principalFilter = new org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter();
         principalFilter.afterPropertiesSet();
-        mvc = standaloneSetup(controller, new PlanoController(mock(com.aneto.registo_horas_service.planos.service.PlanLifecycleService.class), plans, execution, authorization))
+        mvc = standaloneSetup(controller, new TrainingRightsController(rights,authorization), new PlanRequestController(directory, authorization, execution), new PlanoController(mock(com.aneto.registo_horas_service.planos.service.PlanLifecycleService.class), plans, execution, authorization))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addFilters(new GatewayAuthFilter(TrainingBearerTestSupport.identity(secret)), principalFilter).build();
     }

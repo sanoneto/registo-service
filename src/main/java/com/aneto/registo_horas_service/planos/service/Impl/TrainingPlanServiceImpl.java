@@ -114,6 +114,34 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     }
 
     @Override
+    @Transactional
+    public PlanoResponseDTO submitRequest(UserProfileRequest profile, String client) {
+        profileValidation.validateRequest(profile, true);
+        var screening = profile.getClinicalScreening();
+        if (screening == null || screening.activeRegularly() == null || screening.concerningSymptoms() == null
+                || screening.knownCondition() == null || screening.functionalCapacity() == null) {
+            throw new IllegalArgumentException("Complete a triagem clínica.");
+        }
+        var intake = profile.getPrescriptionIntake();
+        if (profile.privateRecipient() || (intake != null && (intake.initialAssessment() != null
+                || (intake.observedPowerRevisions() != null && !intake.observedPowerRevisions().isEmpty())
+                || (intake.professionallyObservedPreparation() != null && !intake.professionallyObservedPreparation().isEmpty())))) {
+            throw new org.springframework.security.access.AccessDeniedException("A avaliação é reservada ao especialista.");
+        }
+        // O pedido contém só o questionário. A prescrição e a revisão são atos profissionais distintos.
+        profile.setStudentUsername(client);
+        profile.setProtocol(null);
+        String key = gerarCaminhoPadrao(client);
+        var receipt = planoRegistoHelper.upsert(client, profile, key, null, 1, false, EstadoPedido.PENDENTE, null, null);
+        if (!UUID.fromString(client).equals(receipt.getClienteId())) {
+            throw new org.springframework.security.access.AccessDeniedException("Conta não confirmada.");
+        }
+        planoStorage.save(key, TrainingPlanResponse.builder().userProfile(profile).plan(java.util.List.of())
+                .reviewRequiredForEdits(true).validationStatus("AGUARDA_REVISAO").build());
+        return receipt;
+    }
+
+    @Override
     public PlanoResponseDTO iniciarGeracaoAssincrona(UserProfileRequest request, String username, String planId, String specialist) {
         if ((commercial || v1Only || request != null && (request.getPrescriptionIntake() != null || request.getRoutine()!=null)) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE");
@@ -431,7 +459,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             if (plan.getClinicalReview() != null && ClinicalEligibilityService.POLICY_VERSION
                     .equals(plan.getClinicalReview().policyVersion())) {
                 plan.setValidationStatus("REVISTO_POR_PROFISSIONAL");
-            } else if (needsReview) {
+            } else if (needsReview && !"AGUARDA_REVISAO".equals(plan.getValidationStatus())) {
                 plan.setValidationStatus("LEGADO_SEM_REVISAO_REGISTADA");
             }
         });
@@ -497,7 +525,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         PlanoResponseDTO existente = buscarPlanoPorId(planId)
                 .orElseThrow(() -> new EntityNotFoundException("Plano não encontrado para o ID: " + planId));
 
-        String especialista = resolverEspecialista(request, username);
+        String especialista = existente.getEspecialista();
 
         PlanoRequestDTO dto = PlanoRequestDTO.builder()
                 .nomeAluno(existente.getNomeAluno())

@@ -137,26 +137,18 @@ public class TrainingExecutionService {
 
     @Transactional
     public PlanoResponseDTO claim(UUID id, String requestedStatus, Authentication actor) {
-        String principal = authorization.requireIdentity(actor);
-        var plan = authorization.loadPlan(id, true);
-        String assigned = plan.getEspecialista();
-        if (assigned != null && !assigned.isBlank() && !"Sem Especialista".equals(assigned)) {
-            authorization.requirePublisher(plan, actor);
-            // Accept a repeat claim without reassigning the reviewer.
-            return plan;
-        }
-        if (!authorization.hasRole(actor, "ADMIN")) {
+        authorization.requireSpecialist(actor);
+        UUID specialist = UUID.fromString(authorization.requireIdentity(actor));
+        if (!"A PROCESSAR".equals(requestedStatus) || !plans.claimOpenRequest(id, specialist)) {
             throw authorization.inaccessiblePlan();
         }
-        if (!"PENDENTE".equals(plan.getEstadoPedido()) || !"A PROCESSAR".equals(requestedStatus))
-            throw authorization.inaccessiblePlan();
-        plans.changeOfProgress(id.toString(), principal, requestedStatus);
+        // A atribuição não altera o estado de revisão nem publica o plano.
         return plans.getByPlanoById(id);
     }
 
     @Transactional
     public void editPrescription(UUID id, TrainingPlanResponse prescription, Authentication actor) {
-        authorization.requirePlanAccess(authorization.loadPlan(id, true), actor);
+        authorization.requirePublisher(authorization.loadPlan(id, true), actor);
         trainingPlans.updatePlan(prescription, actor.getName(), id.toString());
     }
 

@@ -55,7 +55,7 @@ public class PlanLifecycleService {
     private Decision decide(PlanoResponseDTO p, Authentication actor, LocalDate today,
                             java.util.function.BooleanSupplier check) {
         boolean assigned = auth.isAssignedSpecialist(p,actor);
-        boolean manage = assigned || auth.hasRole(actor,"ADMIN") && !TrainingExecutionAuthorization.privateDraft(p);
+        boolean manage = assigned;
         boolean closed = "FECHADO".equals(p.getEstadoPedido());
         boolean pending = "PENDENTE".equals(p.getEstadoPedido());
         boolean linked = p.isContaAssociada();
@@ -63,16 +63,16 @@ public class PlanLifecycleService {
         boolean access = p.getAcesso()==null || "ACTIVE".equals(p.getAcesso());
         boolean future = p.getDataInicio()!=null && LocalDate.parse(p.getDataInicio()).isAfter(today);
         boolean run = p.isDisponivel() && executable(p,today) && access;
-        boolean unassigned=p.getEspecialista()==null || p.getEspecialista().isBlank()
-                || "Sem Especialista".equals(p.getEspecialista());
+        boolean unassigned=!assigned && (p.getEspecialista()==null || p.getEspecialista().isBlank()
+                || "Sem Especialista".equals(p.getEspecialista()));
         String next, reason="", review="Por confirmar";
         boolean activate=false, reopen=false;
         if ("ERRO".equals(p.getEstadoPedido())) {
             next=manage?"Completar avaliação":"Aguardar correção"; reason="A geração não foi concluída.";
         } else if ("A PROCESSAR".equals(p.getEstadoPedido())) {
             next="Aguardar geração"; reason="O plano ainda está em preparação.";
-        } else if (pending && unassigned && auth.hasRole(actor,"ADMIN")) {
-            next="Preparar plano"; reason="O pedido ainda não tem responsável.";
+        } else if (pending && unassigned) {
+            next="A aguardar especialista"; reason="O pedido ainda não tem responsável.";
         } else if (!linked) {
             next=manage?"Associar cliente":"Aguardar associação"; reason=manage?"Confirme a avaliação do praticante. A associação mantém o plano pendente.":"Aguarde a associação pelo responsável.";
         } else if (expired(p,today)) {

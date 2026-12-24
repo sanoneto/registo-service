@@ -57,15 +57,9 @@ public class TrainingExecutionAuthorization {
         profile.setAlunoTempId("private:" + UUID.randomUUID());
     }
 
-    // Only GET handlers may use historical bindings. All mutations retain requirePlanAccess.
     public PlanoResponseDTO requirePlanRead(String planId, Authentication actor) {
-        String principal = requireIdentity(actor);
-        UUID id = UUID.fromString(planId);
-        var plan = loadPlan(id, false);
-        if (privateDraft(plan)) return requirePlanAccess(plan, actor);
-        if (hasRole(actor, "ADMIN") || isAssignedSpecialist(plan, actor) || isOwner(plan, actor)
-                || (hasRole(actor,"ESPECIALISTA") && plans.legacyRead(id,true,principal))) return plan;
-        throw inaccessiblePlan();
+        requireIdentity(actor);
+        return requirePlanAccess(loadPlan(UUID.fromString(planId), false), actor);
     }
 
     public PlanoResponseDTO requirePlanAccess(String planId, Authentication actor) {
@@ -77,7 +71,7 @@ public class TrainingExecutionAuthorization {
     public PlanoResponseDTO requirePlanAccess(PlanoResponseDTO plan, Authentication actor) {
         requireIdentity(actor);
         if (privateDraft(plan) && !isAssignedSpecialist(plan, actor)) throw inaccessiblePlan();
-        if (!hasRole(actor, "ADMIN") && !isAssignedSpecialist(plan, actor) && !isOwner(plan, actor)) {
+        if (!isAssignedSpecialist(plan, actor) && !isOwner(plan, actor)) {
             throw inaccessiblePlan();
         }
         return plan;
@@ -175,8 +169,7 @@ public class TrainingExecutionAuthorization {
     public void requirePublisher(PlanoResponseDTO plan, Authentication actor) {
         if (privateDraft(plan) && !isAssignedSpecialist(plan, actor)) throw inaccessiblePlan();
         requireIdentity(actor);
-        if (!hasRole(actor, "ADMIN")
-                && !isAssignedSpecialist(plan, actor)) {
+        if (!isAssignedSpecialist(plan, actor)) {
             throw inaccessiblePlan();
         }
     }
@@ -194,7 +187,7 @@ public class TrainingExecutionAuthorization {
     }
 
     boolean publicationReview(PlanoResponseDTO plan, TrainingPlanResponse content) {
-        if (content==null) throw inaccessiblePlan();
+        if (content==null || "AGUARDA_REVISAO".equals(content.getValidationStatus())) throw inaccessiblePlan();
         if (privateDraft(plan)) throw inaccessiblePlan();
         if (EstadoPedido.A_PROCESSAR.getDescricao().equals(plan.getEstadoPedido())
                 || EstadoPedido.ERRO.getDescricao().equals(plan.getEstadoPedido())) {

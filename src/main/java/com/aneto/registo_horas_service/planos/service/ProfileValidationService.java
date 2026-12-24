@@ -21,6 +21,13 @@ public class ProfileValidationService {
     }
 
     public void validate(UserProfileRequest profile, boolean deterministic) {
+        validateRequest(profile, deterministic);
+        if (!(deterministic && "nasm_resistencia_forca".equals(profile.getProtocol()))) {
+            profile.setProtocol(TrainingProtocol.fromId(profile.getProtocol()).getId());
+        }
+    }
+
+    public void validateRequest(UserProfileRequest profile, boolean deterministic) {
         if (profile == null) throw new IllegalArgumentException("Informe o perfil do praticante.");
         if (profile.getBodyAssessment() != null) {
             if (!deterministic) throw new IllegalArgumentException("Avaliacao corporal apenas no motor local.");
@@ -51,9 +58,7 @@ public class ProfileValidationService {
         if (profile.getMealsPerDay() != null && profile.getMealsPerDay() < 1) {
             throw new IllegalArgumentException("O número de refeições deve ser positivo.");
         }
-        if (!(deterministic && "nasm_resistencia_forca".equals(profile.getProtocol()))) {
-            profile.setProtocol(TrainingProtocol.fromId(profile.getProtocol()).getId());
-        }
+
     }
 
     private boolean isPositiveFinite(Double value) {

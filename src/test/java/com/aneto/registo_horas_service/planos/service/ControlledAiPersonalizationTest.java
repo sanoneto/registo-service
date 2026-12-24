@@ -186,6 +186,30 @@ class ControlledAiPersonalizationTest {
     }
 
     @Test
+    void certificationRejectsExternalTransportAndNeverRetries() {
+        var env = new MockEnvironment();
+        env.setActiveProfiles("test","cert47");
+        var quota = mock(TrainingAiQuotaService.class);
+        var gate = new AiPersonalizationGateway(providers,json,env,quota,true,"gemini-3.8-flash",
+                1500,700,3,36000,new BigDecimal("0.75"),new BigDecimal("3.75"));
+        open.add(gate);
+        var offer = new Offer("v1",Goal.GENERAL_FITNESS,Style.TECHNIQUE_FOCUSED,1,false,List.of());
+        when(providers.getIfAvailable()).thenReturn(model);
+        assertEquals(Reason.BUDGET,gate.propose(offer).reason());
+        verifyNoInteractions(model,quota);
+        var sim = mock(AiPersonalizationGateway.Simulator.class);
+        when(providers.getIfAvailable()).thenReturn(sim);
+        when(sim.call(any(Prompt.class))).thenThrow(new TransientAiException("timeout"));
+        assertEquals(Reason.BUDGET,gate.propose(new Offer("x".repeat(10001),offer.goal(),offer.style(),1,false,List.of())).reason());
+        verifyNoInteractions(sim,quota);
+        assertEquals(1,gate.propose(offer).metrics().attempts());
+        doThrow(new TrainingAiQuotaService.LimitReached()).when(quota).reserveCertification(3,36000);
+        assertEquals(Reason.BUDGET,gate.propose(offer).reason());
+        verify(sim,times(1)).call(any(Prompt.class));
+        verify(quota,times(2)).reserveCertification(3,36000);
+    }
+
+    @Test
     void retryBudgetAllowsOneTransientRetryAndProgressionOnlyAcceptsNarration() {
         setUpRows();
         var ctx = context("nasm_estabilizacao", Goal.GENERAL_FITNESS);
@@ -270,6 +294,33 @@ class ControlledAiPersonalizationTest {
         var ranker = new ExerciseRanker(policy);
         engine = new PrescriptionOrchestrator(registry, opt, eligibility,
                 new WeeklyPrescriptionPlanner(ranker, duration, volume, validator, policy), validator, duration, volume);
+    }
+
+    void commercialSequence(TrainingAiQuotaService quota,boolean live) {
+        setUpRows();
+        var env=new MockEnvironment();
+        env.setActiveProfiles("test","cert47");
+        var gate=new AiPersonalizationGateway(providers,json,env,quota,true,"gemini-3.8-flash",
+                1500,1200,3,36000,new BigDecimal("0.75"),new BigDecimal("3.75"));
+        var sim=live ? new GeminiCert47(quota,json) : new CommercialSimulation(quota,json);
+        org.springframework.test.util.ReflectionTestUtils.setField(gate,"simulation",sim);
+        var ai=new ControlledAiPersonalizationService(engine,new ExerciseRanker(policy(8)),gate);
+        var ctx=context("nasm_estabilizacao",Goal.GENERAL_FITNESS);
+        var baseline=base(ctx,3,20,7001,7001);
+        try {
+            for(int i=0;i<4;i++){
+                var outcome=sim.commercial(java.util.UUID.randomUUID(),()->
+                    ai.personalize(ctx,baseline,Style.CONCISE,true,true));
+                if(i==3) assertEquals(Reason.BUDGET,outcome.reason());
+                else {
+                    assertEquals(com.aneto.registo_horas_service.planos.dto.AiPersonalization.State.ACCEPTED,outcome.state());
+                    assertEquals(1,outcome.metrics().attempts());
+                    if(live) assertNotNull(engine.validateManual(ctx,outcome.prescription().plan()).plan());
+                    else assertEquals(baseline,outcome.prescription());
+                }
+            }
+            verifyNoInteractions(providers,model);
+        } finally { gate.shutdown(); }
     }
 
     private PrescriptionPolicy policy(int max) {

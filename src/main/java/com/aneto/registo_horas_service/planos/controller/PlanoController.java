@@ -95,13 +95,6 @@ public class PlanoController {
         return ResponseEntity.noContent().build();
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA')")
-    @PatchMapping("/{id}/atualizar-status")
-    public ResponseEntity<PlanoResponseDTO> atualizarStatusPedido(
-            @PathVariable UUID id, @RequestBody Map<String, String> body, Authentication authentication) {
-        String novoEstado = body != null ? body.get("estadoPedido") : null;
-        return ResponseEntity.ok(execution.claim(id, novoEstado, authentication));
-    }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'ESPECIALISTA')")
     @PostMapping("/{id}/reativar")

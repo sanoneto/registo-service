@@ -45,17 +45,32 @@ public class TrainingController {
 
     private final TrainingExecutionService execution;
     private final TrainingExecutionAuthorization executionAuthorization;
+    private final com.aneto.registo_horas_service.planos.service.TrainingRights rights;
 
     @PostMapping("/plan")
     @PreAuthorize("hasRole('ADMIN') or hasRole('ESPECIALISTA') or hasRole('ESTAGIARIO') or hasRole('USER')")
     public ResponseEntity<?> generatePlan(
+            @RequestHeader(value="Idempotency-Key",required=false) UUID command,
             @RequestBody(required = false) UserProfileRequest request,
             @RequestHeader(value = X_USER_ID, required = false) String username,
             @RequestParam(value = "id", required = false) String planId) {
 
         long inicio = System.currentTimeMillis();
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        executionAuthorization.requirePlanAccess(planId, auth);
+        var existing = executionAuthorization.requirePlanAccess(planId, auth);
+        if (existing != null && request != null) executionAuthorization.requirePublisher(existing, auth);
+        boolean client = executionAuthorization.hasRole(auth, "USER") || executionAuthorization.hasRole(auth, "ESTAGIARIO");
+        if (request != null && !client && !executionAuthorization.hasRole(auth, "ESPECIALISTA")) {
+            throw executionAuthorization.inaccessiblePlan();
+        }
+        if (request != null && request.getRequestedSpecialistId() != null
+                && (!client || existing != null || !planoService.eligibleSpecialist(request.getRequestedSpecialistId()))) {
+            throw executionAuthorization.inaccessiblePlan();
+        }
+        if (request != null && client) {
+            request.setStudentName(null);
+            request.setAlunoTempId(null);
+        }
         username = executionAuthorization.requireIdentity(auth);
         if (request != null && request.getStudentUsername() != null
                 && !request.getStudentUsername().isBlank()
@@ -113,10 +128,17 @@ public class TrainingController {
             return ResponseEntity.ok(response);
         }
 
-        PlanoResponseDTO planoIniciado = trainingPlanService.iniciarGeracaoAssincrona(request, username, planId,
+        UUID subject=existing!=null ? existing.getClienteId()
+                : (client || temAlunoComConta) ? UUID.fromString(username) : null;
+        if (existing!=null && existing.isContaAssociada() && subject==null)
+            throw executionAuthorization.inaccessiblePlan();
+        PlanoResponseDTO planoIniciado = subject!=null
+                ? rights.submit(request,subject,existing==null?null:UUID.fromString(planId),command,auth)
+                : trainingPlanService.iniciarGeracaoAssincrona(request, username, planId,
                 executionAuthorization.hasRole(auth, "ESPECIALISTA") ? auth.getName() : null);
         log.info("[generatePlan] Geração assíncrona iniciada | planId='{}' | {} ms",
                 planoIniciado.getId(), System.currentTimeMillis() - inicio);
+        if (client) return ResponseEntity.accepted().body(Map.of("id", planoIniciado.getId(), "requestAccepted", true));
         return ResponseEntity.accepted().body(planoIniciado);
     }
 

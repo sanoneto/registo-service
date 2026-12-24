@@ -43,6 +43,8 @@ public class AiPersonalizationGateway {
     private final ObjectMapper json;
     private final ObjectReader strictReader;
     private final Environment environment;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private CommercialSimulation simulation;
     private final TrainingAiQuotaService quota;
     private final boolean enabled;
     private final String model;
@@ -93,8 +95,19 @@ public class AiPersonalizationGateway {
         return enabled && environment.acceptsProfiles(Profiles.of("(dev | test) & !prod & !production"));
     }
 
+    // Nenhum transporte externo em cert47 enquanto não existir contagem vinculativa do fornecedor.
+    interface Simulator extends ChatModel {}
+
     Reply propose(Offer offer) {
+        boolean certification = environment.matchesProfiles("cert47");
+        int retries = certification ? 0 : environment.getProperty("training.ai-personalization.max-retries", Integer.class, 1);
+        if (retries < 0 || retries > 1) return new Reply(null, Reason.BUDGET, Metrics.none());
         if (!availableByPolicy()) return new Reply(null, Reason.PROVIDER_DISABLED, Metrics.none());
+        if(certification && simulation!=null && simulation.active()){
+            if(!"gemini-3.8-flash".equals(model)) return new Reply(null,Reason.BUDGET,Metrics.none());
+            try { return simulation.send(offer,maxOutputTokens,timeoutMs,executor); }
+            catch(TrainingAiQuotaService.LimitReached denied){ return new Reply(null,Reason.BUDGET,Metrics.none()); }
+        }
         final ChatModel provider;
         final String body;
         try {
@@ -107,15 +120,19 @@ public class AiPersonalizationGateway {
         int bytes = body.getBytes(StandardCharsets.UTF_8).length;
         if (bytes > 6500) return new Reply(null, Reason.BUDGET, Metrics.none());
         int reserve = bytes + SYSTEM.getBytes(StandardCharsets.UTF_8).length + 256 + maxOutputTokens;
+        if (certification && (!(provider instanceof Simulator) || reserve - maxOutputTokens > 10000
+                || maxOutputTokens > 2000 || !"gemini-3.8-flash".equals(model)))
+            return new Reply(null, Reason.BUDGET, Metrics.none());
         long start = System.nanoTime();
         long deadline = start + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
         var options = OpenAiChatOptions.builder().withModel(model).withTemperature(0.0).withMaxTokens(maxOutputTokens)
                 .withN(1).withTools(List.of()).withToolChoice("none").withProxyToolCalls(true).build();
         var prompt = new Prompt(List.of(new SystemMessage(SYSTEM), new UserMessage(body)), options);
 
-        for (int attempt = 1; attempt <= 2; attempt++) {
+        for (int attempt = 1; attempt <= 1 + retries; attempt++) {
             try {
-                quota.reserve(reserve, maxCallsPerDay, maxTokensPerDay);
+                if (certification) quota.reserveCertification(maxCallsPerDay, maxTokensPerDay);
+                else quota.reserve(reserve, maxCallsPerDay, maxTokensPerDay);
             } catch (TrainingAiQuotaService.LimitReached | org.springframework.dao.DataAccessException
                      | org.springframework.transaction.TransactionException ex) {
                 return new Reply(null, Reason.BUDGET, metrics(null, attempt - 1, start));
@@ -151,7 +168,7 @@ public class AiPersonalizationGateway {
                 Thread.currentThread().interrupt();
                 return new Reply(null, Reason.PROVIDER_UNAVAILABLE, metrics(null, attempt, start));
             } catch (ExecutionException ex) {
-                if (!(ex.getCause() instanceof TransientAiException) || attempt == 2 || System.nanoTime() >= deadline) {
+                if (!(ex.getCause() instanceof TransientAiException) || attempt == 1 + retries || System.nanoTime() >= deadline) {
                     return new Reply(null, Reason.PROVIDER_UNAVAILABLE, metrics(null, attempt, start));
                 }
             }

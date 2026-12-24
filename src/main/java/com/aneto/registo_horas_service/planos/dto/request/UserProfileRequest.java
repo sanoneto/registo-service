@@ -25,6 +25,8 @@ public class UserProfileRequest {
         return recipientMode == RecipientMode.NEW_CLIENT || recipientMode == RecipientMode.DRAFT;
     }
     private String studentUsername;
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    private java.util.UUID requestedSpecialistId;
 
     @NotNull(message = "Tipo de corpo é obrigatório")
     private BodyType bodyType;

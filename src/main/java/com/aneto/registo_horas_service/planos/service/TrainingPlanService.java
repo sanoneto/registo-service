@@ -32,6 +32,8 @@ public interface TrainingPlanService {
     void associarPlanoAConta(String planId, String novoUsername);
 
 
+    PlanoResponseDTO submitRequest(UserProfileRequest profile, String client);
+
     PlanoResponseDTO iniciarGeracaoAssincrona(UserProfileRequest request, String username, String planId, String specialist);
 
     PlanoStatusResponse getStatusDoPlano(String planId);

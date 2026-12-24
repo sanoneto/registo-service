@@ -37,6 +37,17 @@ public class PlanoServiceImpl implements PlanoService {
     private final EntityManager entityManager;
 
     @Override
+    public boolean eligibleSpecialist(UUID actor) {
+        return repository.eligibleSpecialist(actor);
+    }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public boolean claimOpenRequest(UUID id, UUID actor) {
+        return repository.claimOpenRequest(id, actor) == 1;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public boolean commercialAccessBlocked(String planId) {
         return repository.accessState(UUID.fromString(planId))
@@ -305,19 +316,6 @@ public class PlanoServiceImpl implements PlanoService {
         log.info("[updatePlano] Plano atualizado | id={} | dataFechado={}", uuid, plano.getDataFechado());
     }
 
-    @Override
-    @Transactional
-    public void changeOfProgress(String planId, String username, String newStatus) {
-        Plano plano = repository.findById(UUID.fromString(planId))
-                .orElseThrow(() -> new RuntimeException("Plano não encontrado"));
-
-        if (plano.getEstadoPedido() == EstadoPedido.PENDENTE) {
-            plano.setEspecialista(username);
-            repository.save(plano);
-            log.info("[changeOfProgress] Plano {} associado a '{}' (estado mantido em {})",
-                    planId, username, plano.getEstadoPedido());
-        }
-    }
 
     @Override
     @Transactional

@@ -2,10 +2,16 @@ package com.aneto.registo_horas_service.planos.service;
 
 import com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Muscle;
 import com.aneto.registo_horas_service.planos.dto.TrainingHistory.*;
+import com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session;
 import com.aneto.registo_horas_service.planos.service.OptPhasePolicy.ExerciseDose;
 import com.aneto.registo_horas_service.planos.service.ProgressionPolicy.Action;
 import org.junit.jupiter.api.Test;
 
+import com.aneto.registo_horas_service.planos.dto.ClinicalScreening;
+import com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.*;
+import com.aneto.registo_horas_service.planos.dto.Prescription.*;
+import com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest;
+import com.aneto.registo_horas_service.planos.repository.ExerciseCatalogMetadataRepository;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
@@ -18,6 +24,39 @@ class ProgressionRecoveryTest {
     private final ProtocolRegistry registry = new ProtocolRegistry();
     private final RecoveryPolicy recovery = new RecoveryPolicy();
     private final ProgressionPolicy progression = new ProgressionPolicy("fixture", 2, 2);
+
+    @Test
+    void commercialSyntheticHistoryEligibility() {
+        var catalogue=org.mockito.Mockito.mock(ExerciseCatalogMetadataRepository.class);
+        var progressionService=new TrainingProgressionService(null,recovery,progression,null,registry,null,null,catalogue);
+        var phases=new OptPhasePolicy(registry,catalogue);
+        var profile=UserProfileRequest.builder().age(36).heightCm(175d).weightKg(70d)
+                .objective("HYPERTROPHY").protocol("nasm_hipertrofia").pathology("Nenhuma")
+                .frequencyPerWeek(2).durationPerSession("75 min").exerciseHistory("advanced_2_5y")
+                .clinicalScreening(new ClinicalScreening(true,false,false,ClinicalScreening.FunctionalCapacity.INDEPENDENT)).build();
+        new ProfileValidationService().validate(profile,true);
+        new ClinicalEligibilityService().requireAutomaticEligibility(profile,true);
+        var rule=registry.require(profile.getProtocol());
+        var readiness=new OptPhasePolicy.Readiness(OptPhasePolicy.Screening.CLEARED,Goal.HYPERTROPHY,
+                Set.of(ProtocolRegistry.Preparation.FOUNDATIONAL_CONTROL,ProtocolRegistry.Preparation.REPEATED_TOLERANCE),
+                Capacity.INDEPENDENT,List.of());
+        var context=new Context(profile.getProtocol(),readiness,Level.HIGH,Recovery.NORMAL,
+                Set.of(Equipment.MAT,Equipment.DUMBBELL),Set.of(),List.of(new Availability(DayOfWeek.MONDAY,75),
+                new Availability(DayOfWeek.THURSDAY,75)),Set.of(),Set.of(),Map.of(),Set.of());
+        var latest=session(2,8,"50",Completion.COMPLETE,GOOD,Symptom.NONE,Source.PROFESSIONAL_OBSERVED,7L);
+        var prior=session(5,8,"50",Completion.COMPLETE,GOOD,Symptom.NONE,Source.PROFESSIONAL_OBSERVED,7L);
+        var declared=session(5,8,"50",Completion.COMPLETE,GOOD,Symptom.NONE,Source.PRACTITIONER_DECLARED,7L);
+        var stale=session(29,8,"50",Completion.COMPLETE,GOOD,Symptom.NONE,Source.PROFESSIONAL_OBSERVED,7L);
+        for(var history:List.of(List.<Session>of(),List.of(latest),List.of(latest,declared),List.of(latest,stale))){
+            var screened=progressionService.screeningContext(context,TODAY,history);
+            assertTrue(phases.preparationIssues(rule,screened.readiness()).contains("INSUFFICIENT_OBSERVED_HISTORY"));
+        }
+        var eligible=progressionService.screeningContext(context,TODAY,List.of(latest,prior));
+        assertTrue(TrainingQuality.v1Profile(eligible));
+        assertEquals(List.of(),phases.preparationIssues(rule,eligible.readiness()));
+        var symptom=session(2,8,"50",Completion.COMPLETE,GOOD,Symptom.REQUIRES_REVIEW,Source.PROFESSIONAL_OBSERVED,7L);
+        assertFalse(phases.preparationIssues(rule,progressionService.screeningContext(context,TODAY,List.of(symptom,prior)).readiness()).isEmpty());
+    }
 
     @Test
     void missingEvidenceDoesNotInventRecoveryOrProgression() {
@@ -122,7 +161,7 @@ class ProgressionRecoveryTest {
                     Technique.CONTROLLED, symptom, true, completion == Completion.COMPLETE, null);
             sets.add(new SetRecord(input, 6, 12, new BigDecimal(kilograms), 3, Set.of(Muscle.PECTORALS)));
         }
-        var date = TODAY.minus(Duration.ofDays(daysAgo));
+        var date = TODAY.minus(java.time.Duration.ofDays(daysAgo));
         var key = new UUID(0, daysAgo);
         return new Session(key, new UUID(0, 1000), "fixture-version", "fixture", date,
                 date.atOffset(ZoneOffset.UTC).toLocalDate(), date, "synthetic",

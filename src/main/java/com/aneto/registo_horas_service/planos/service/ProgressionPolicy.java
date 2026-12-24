@@ -25,6 +25,14 @@ public class ProgressionPolicy {
     private final int loadStepPercent;
     private final int minExposures;
 
+    String criteria(){
+        return "Manter a dose sem histórico comparável. Para rever a progressão de cada exercício, registar pelo menos "
+            + minExposures + " sessões em dias diferentes com a mesma carga e prescrição, séries completas, técnica controlada, "
+            + "boa tolerância, sem sintomas e recuperação adequada. Registar RIR ≥ 2 ou RPE ≤ 8, respeitando a reserva individual. "
+            + "Com a meta cumprida, avaliar mais uma repetição dentro da faixa. No limite superior, rever com o especialista "
+            + "uma subida de " + loadStepPercent + "% da carga registada. Sem aumento automático da carga.";
+    }
+
     public ProgressionPolicy(@Value("${training.progression.version:proact-progression-v1}") String version,
                              @Value("${training.progression.load-step-percent:2}") int loadStepPercent,
                              @Value("${training.progression.comparable-exposures:2}") int minExposures) {

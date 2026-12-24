@@ -49,6 +49,12 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
      * Ignora rotas do Actuator e Documentação para não barrar o Health Check do Coolify.
      */
     @Override
+    protected boolean shouldNotFilterAsyncDispatch() {
+        // Revalidar o bearer e a sessão também no retorno de DeferredResult.
+        return false;
+    }
+
+    @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
         return isUnder(path, "/api/v1/contabilista") || isUnder(path, "/internal/faturas/email") ||

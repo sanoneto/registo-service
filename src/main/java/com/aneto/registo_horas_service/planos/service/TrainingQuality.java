@@ -73,6 +73,13 @@ public final class TrainingQuality {
         return Math.min(gap, 7 + days.getFirst().getValue() - days.getLast().getValue());
     }
 
+    static boolean extraReserve(Context ctx, Candidate c) {
+        var m=c.metadata();
+        return ctx.highEffortIds().contains(c.id()) || Boolean.FALSE.equals(ctx.latestTolerated().get(c.id()))
+                || m.stabilityDemand()==Level.HIGH || m.motorControlDemand()==Level.HIGH
+                || (m.laterality()!=Laterality.BILATERAL && !Boolean.TRUE.equals(ctx.latestTolerated().get(c.id())));
+    }
+
     record Target(int sets, int repetitions, int increase, int rest) {}
     static Target dose(Context ctx, Rule rule, Candidate c, PrescriptionPolicy.Limits limits) {
         var d = rule.sequence().getFirst();
@@ -80,6 +87,7 @@ public final class TrainingQuality {
                 || ctx.readiness().capacity() != Capacity.INDEPENDENT;
         boolean demanding = c.metadata().stabilityDemand() == Level.HIGH || c.metadata().motorControlDemand() == Level.HIGH;
         boolean growth = ctx.readiness().goal() == Goal.HYPERTROPHY;
+        if (v1Profile(ctx)) demanding |= extraReserve(ctx,c);
         boolean trained = !conservative && ctx.experience() == Level.HIGH;
         boolean tolerated = Boolean.TRUE.equals(ctx.latestTolerated().get(c.id()));
         int sets = d.sets().min();

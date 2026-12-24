@@ -121,7 +121,10 @@ public class BodyTimeline {
             if(!subject.equals(id)&&!id.toString().equals(p.getEspecialista()))continue;
             var access=auth.loadPlan(p.getId(),false);
             if(!subject.toString().equals(access.getNomeAluno())||!access.isContaAssociada())continue;
-            if(subject.equals(id)) auth.requireOwner(access,actor);
+            if(subject.equals(id)) {
+                if (!access.isDisponivel()) continue;
+                auth.requireOwner(access,actor);
+            }
             else if(!auth.isAssignedSpecialist(access,actor))continue;
             var assessment=storage.load(p.getLink()).map(t->t.getUserProfile()).map(u->u.getBodyAssessment()).orElse(null);
             if(assessment!=null)for(var r:assessment.readings()){

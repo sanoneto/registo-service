@@ -70,7 +70,7 @@ class TrainingPlanPostgresIT {
                         .getTotalElements());
                 assertEquals(0, plans.findVisiblePlans(false, true, "other-id", null, null, page)
                         .getTotalElements());
-                assertEquals(2, plans.findVisiblePlans(true, false, "admin-id", null, null, page)
+                assertEquals(0, plans.findVisiblePlans(true, false, "admin-id", null, null, page)
                         .getTotalElements());
                 assertTrue(plans.findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(
                         "alu", EstadoPlano.ATIVO, EstadoPedido.FINALIZADO).isEmpty());

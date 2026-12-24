@@ -35,9 +35,15 @@ public class Training {
     private final TrainingPromptBuilder promptBuilder;
     private final ClinicalEligibilityService clinicalEligibilityService;
 
-    private static final int MAX_RETRIES = 5;
+    @org.springframework.beans.factory.annotation.Value("${training.generation.max-retries:5}")
+    private int retries = 5;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.core.env.Environment environment;
 
     public TrainingPlanResponse generateTrainingPlan(UserProfileRequest userRequest, List<String> exerciciosDoS3, int weekNumber) {
+        if (environment != null && environment.matchesProfiles("cert47"))
+            throw new IllegalStateException("Gerador legado bloqueado em certificação.");
+        if (retries < 0 || retries > 5) throw new IllegalArgumentException("Repetições inválidas");
 
         clinicalEligibilityService.requireAutomaticEligibility(userRequest);
 
@@ -105,7 +111,7 @@ public class Training {
         String promptBaseSanitizado = sanitizarJsonDecimais(prompt);
         String ultimoFeedbackErro = "";
 
-        for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+        for (int attempt = 0; attempt <= retries; attempt++) {
             Set<String> nomesUsadosNestaTentativa = new HashSet<>();
             try {
                 String promptFinal = ultimoFeedbackErro.isEmpty()
@@ -146,9 +152,9 @@ public class Training {
                         .build();
 
             } catch (Exception e) {
-                log.warn("[Generation Retry] Tentativa {}/{} falhou. Motivo: {}", attempt + 1, MAX_RETRIES + 1, e.getMessage());
-                if (attempt >= MAX_RETRIES) {
-                    throw new RuntimeException("Falha crítica na geração do plano de treino após " + (MAX_RETRIES + 1) + " tentativas.", e);
+                log.warn("[Generation Retry] Tentativa {}/{} falhou. Motivo: {}", attempt + 1, retries + 1, e.getMessage());
+                if (attempt >= retries) {
+                    throw new RuntimeException("Falha crítica na geração do plano de treino após " + (retries + 1) + " tentativas.", e);
                 }
                 ultimoFeedbackErro = promptBuilder.buildFeedbackDeErro(
                         e.getMessage(),

@@ -51,6 +51,11 @@ public class TrainingPlanResponse implements Serializable {
 
     private ClinicalReview clinicalReview;
 
+    public record ProgressionSnapshot(String strategy, String phaseAction, List<String> reasons,
+            List<com.aneto.registo_horas_service.planos.service.ProgressionPolicy.Decision> decisions) {}
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private ProgressionSnapshot progressionSnapshot;
+
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     public record Week(int week, String instruction, Integer workSets, Integer dynamicReps, Integer seconds) {}
     public record HybridReview(String version, String cycle, String progression, String aerobic, List<String> alerts, List<Week> weeks) {}
