@@ -1,7 +1,3 @@
 spring:
   flyway:
     enabled: false
-  servlet:
-    multipart:
-      max-file-size: 64MB
-      max-request-size: 65MB

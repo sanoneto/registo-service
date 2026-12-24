@@ -39,7 +39,35 @@ public final class StudioMedia {
     public static byte[] validate(Row row, MultipartFile video) throws IOException, InterruptedException {
         if (!row.file().equals(video.getOriginalFilename())||!"video/mp4".equals(video.getContentType())
             || video.getSize()>64L*1024*1024) throw new IllegalArgumentException();
-        var bytes=video.getBytes();
+        return validateBytes(row,video.getBytes());
+    }
+
+    // Big-endian UTF-8 metadata length, JSON metadata, then exactly the declared MP4 bytes.
+    private record Metadata(String manifest, String filename, String type) {}
+    public record Upload(Row row, byte[] bytes) {}
+
+    public static Upload readUpload(InputStream input, long size) throws IOException, InterruptedException {
+        final int maxFile = 64 * 1024 * 1024;
+        final int maxMetadata = 32 * 1024;
+        if (size < 37 || size > maxFile + maxMetadata + 4) throw new IllegalArgumentException();
+        var stream = new DataInputStream(input);
+        int length = stream.readInt();
+        long remaining = size - 4 - length;
+        if (length <= 0 || length > maxMetadata || remaining < 32 || remaining > maxFile)
+            throw new IllegalArgumentException();
+        var meta = new ObjectMapper().readerFor(Metadata.class)
+                .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .<Metadata>readValue(stream.readNBytes(length));
+        if (meta == null || meta.manifest() == null || !"video/mp4".equals(meta.type()))
+            throw new IllegalArgumentException();
+        var row = parse(meta.manifest());
+        if (!row.file().equals(meta.filename())) throw new IllegalArgumentException();
+        var bytes = new byte[(int) remaining];
+        stream.readFully(bytes);
+        if (stream.read() != -1) throw new IllegalArgumentException();
+        return new Upload(row, validateBytes(row, bytes));
+    }
+    private static byte[] validateBytes(Row row, byte[] bytes) throws IOException, InterruptedException {
         if (!digest(bytes).equals(row.sha256()) || bytes.length<32 ||
             !new String(bytes,4,4,java.nio.charset.StandardCharsets.US_ASCII).equals("ftyp")) throw new IllegalArgumentException();
         var input=Files.createTempFile("studio-", ".mp4");

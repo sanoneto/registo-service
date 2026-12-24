@@ -24,18 +24,18 @@ class StudioStorageTest {
         var env = new MockEnvironment();
         env.setActiveProfiles("studio-prod");
         var limits = new MultipartProperties();
-        limits.setMaxFileSize(DataSize.ofMegabytes(64));
-        limits.setMaxRequestSize(DataSize.ofMegabytes(65));
+        limits.setMaxFileSize(DataSize.ofMegabytes(10));
+        limits.setMaxRequestSize(DataSize.ofMegabytes(10));
         for (String bucket : new String[]{"shared","studio-dev-private","invalid/name"}) {
             assertThrows(IllegalStateException.class, () -> config.productionStudioStore(
                     env,limits,account,bucket,"fake","fake","shared"));
         }
         env.addActiveProfile("studio-dev");
         assertThrows(IllegalStateException.class, () -> config.productionStudioStore(
-                env,limits,account,"private-review","fake","fake","shared"));
+                env,limits,account,"studio-prod-private","fake","fake","shared"));
         env.setActiveProfiles("studio-prod");
         limits.setMaxFileSize(DataSize.ofMegabytes(128));
         assertThrows(IllegalStateException.class, () -> config.productionStudioStore(
-                env,limits,account,"private-review","fake","fake","shared"));
+                env,limits,account,"studio-prod-private","fake","fake","shared"));
     }
 }

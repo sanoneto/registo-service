@@ -65,7 +65,7 @@ public class R2Config {
                 || !account.matches("[0-9a-f]{32}") || !"studio-prod-private".equals(bucket)
                 || bucket.equals(sharedBucket) || bucket.equals("studio-dev-private")
                 || key.isBlank() || secret.isBlank() || key.equals(accessKey) || secret.equals(secretKey)
-                || !limits.isEnabled() || limits.getMaxFileSize().toBytes()!=64L*1024*1024 || limits.getMaxRequestSize().toBytes()!=65L*1024*1024)
+                || !limits.isEnabled() || limits.getMaxFileSize().toBytes()!=10L*1024*1024 || limits.getMaxRequestSize().toBytes()!=10L*1024*1024)
             throw new IllegalStateException("Configuração privada do Video Studio inválida");
         var probe = new ProcessBuilder("ffprobe","-version").redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();

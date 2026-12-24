@@ -24,4 +24,19 @@ class StudioMediaTest {
             assertThrows(IllegalArgumentException.class,()->StudioMedia.validate(row,bad));
         }
     }
+    @Test void boundedUploadRefusesInvalidLengthsAndWrongName() throws Exception {
+        byte[] empty = new byte[0];
+        for (long size : new long[]{-1, 0, 65L * 1024 * 1024}) {
+            assertThrows(IllegalArgumentException.class, () ->
+                StudioMedia.readUpload(new java.io.ByteArrayInputStream(empty),size));
+        }
+        byte[] header = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsBytes(
+                java.util.Map.of("manifest",HEADER+ROW,"filename","other.mp4","type","video/mp4"));
+        var data=java.nio.ByteBuffer.allocate(4+header.length+32).putInt(header.length).put(header).array();
+        assertThrows(IllegalArgumentException.class, () ->
+                StudioMedia.readUpload(new java.io.ByteArrayInputStream(data),data.length));
+        java.nio.ByteBuffer.wrap(data).putInt(Integer.MAX_VALUE);
+        assertThrows(IllegalArgumentException.class, () ->
+                StudioMedia.readUpload(new java.io.ByteArrayInputStream(data),data.length));
+    }
 }

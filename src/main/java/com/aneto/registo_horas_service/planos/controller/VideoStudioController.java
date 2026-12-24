@@ -46,6 +46,17 @@ public class VideoStudioController {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Verifique o manifesto, o SHA-256 e o formato do MP4.");
         }
     }
+    @PostMapping(value=ROOT,consumes=MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    public VideoStudioService.Item uploadStream(jakarta.servlet.http.HttpServletRequest request,
+                                                 Authentication auth) throws InterruptedException {
+        var actor=reviewer(auth);
+        try {
+            var upload=StudioMedia.readUpload(request.getInputStream(),request.getContentLengthLong());
+            return studio.upload(upload.row(),upload.bytes(),actor);
+        } catch(IllegalArgumentException | IOException ex) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Verifique o manifesto, o SHA-256 e o formato do MP4.");
+        }
+    }
     public record Decision(String preview,long revision,@NotNull Stage state,@NotBlank @Size(max=500) String reason){}
     @PostMapping(ROOT+"/{id}/{sha}")
     public VideoStudioService.Item review(@PathVariable long id,@PathVariable String sha,@Valid @RequestBody Decision request,
