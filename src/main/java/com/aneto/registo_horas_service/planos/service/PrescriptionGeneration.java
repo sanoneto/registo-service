@@ -129,7 +129,7 @@ public class PrescriptionGeneration {
                 var result = orchestrator.validateManual(evaluation.context(), generated.plan());
                 if (result.plan() == null) throw refused("CATALOG_OR_PRESCRIPTION_CHANGED");
                 var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
-                boolean valid = (!v1Only && (hybrid == null || request.privateRecipient())) || quality.gaps().isEmpty();
+                boolean valid = (!v1Only && hybrid == null) || quality.gaps().isEmpty();
                 options.add(new PhaseOption(rule.id(), name, valid, valid ? "ELIGIBLE" : "V1_INCOMPLETE_COVERAGE",
                         count, quality.gaps(), result.plan().sessions().size()));
             } catch (com.aneto.registo_horas_service.planos.exception.ClinicalReviewRequiredException ex) {
@@ -240,7 +240,8 @@ public class PrescriptionGeneration {
                 .primaryObjective(request.getObjective()).summary(registry.require(context.protocolId()).label() + TrainingQuality.guidance(evaluation.context(), result))
                 .validationStatus("VALIDACAO_TECNICA").reviewRequiredForEdits(true)
                 .hybridReview(hybrid == null ? null : hybrid.review(evaluation, registry.require(context.protocolId()),
-                        result, request.getCommercialGoal() != null, Boolean.TRUE.equals(request.getMaintenance()), false))
+                        result, request.getCommercialGoal() != null, Boolean.TRUE.equals(request.getMaintenance()), false, orchestrator.currentCandidates(evaluation.context()).values(),
+                        weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)))
                 .deterministicPrescription(result).plan(toClassic(result, ids, evaluation.context())).build();
         if (body != null) {
             var longitudinal = request.privateRecipient() ? "" : timeline.guidance(UUID.fromString(owner),actor,body,sessions,
@@ -248,7 +249,7 @@ public class PrescriptionGeneration {
             response.setSummary(response.getSummary() + body.guidance() + longitudinal);
         }
         var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
-        if ((v1Only || (hybrid != null && !request.privateRecipient())) && !quality.gaps().isEmpty())
+        if ((v1Only || hybrid != null) && !quality.gaps().isEmpty())
             throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
         if (!quality.gaps().isEmpty()) response.setSummary(response.getSummary() + " · Cobertura incompleta: " + String.join(", ", quality.gaps()));
         if(insights!=null)response.setSummary(response.getSummary()+insights.generated(planId,evaluation.context(),result,orchestrator.currentCandidates(evaluation.context())));
@@ -360,7 +361,7 @@ public class PrescriptionGeneration {
         var result = orchestrator.validateManual(evaluation.context(), next);
         if (result.plan() == null) throw refused(String.join(", ", result.issues()));
         var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
-        if ((v1Only || (hybrid != null && !TrainingExecutionAuthorization.privateDraft(current))) && !quality.gaps().isEmpty())
+        if ((v1Only || hybrid != null) && !quality.gaps().isEmpty())
             throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
         if (!persist) {
             return TrainingPlanResponse.builder().deterministicPrescription(result).build();
@@ -370,7 +371,8 @@ public class PrescriptionGeneration {
         stored.setPlan(toClassic(result, ids, evaluation.context()));
         stored.setDeterministicPrescription(result);
         stored.setHybridReview(hybrid == null ? null : hybrid.review(evaluation,
-                registry.require(evaluation.context().protocolId()), result, profile.getCommercialGoal() != null, Boolean.TRUE.equals(profile.getMaintenance()), true));
+                registry.require(evaluation.context().protocolId()), result, profile.getCommercialGoal() != null, Boolean.TRUE.equals(profile.getMaintenance()), true, orchestrator.currentCandidates(evaluation.context()).values(),
+                        weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)));
         stored.setClinicalReview(null);
         stored.setReviewRequiredForEdits(true);
         stored.setValidationStatus("VALIDACAO_TECNICA");

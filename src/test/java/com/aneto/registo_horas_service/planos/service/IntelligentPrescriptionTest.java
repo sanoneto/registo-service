@@ -485,6 +485,45 @@ class IntelligentPrescriptionTest {
         }
     }
 
+    @Test
+    void hybridCardioRequiresEvidenceAndRespectsEachSlot() {
+        var ctx = general(45,3);
+        var bike = new ExerciseEligibilityFilter.Candidate(5001,1,"DEV cycle",
+                row(5001, Pattern.LOCOMOTION,Muscle.QUADRICEPS,Level.LOW,Set.of(Equipment.BIKE),Laterality.BILATERAL).getMetadata());
+        var slot = new Availability(DayOfWeek.TUESDAY,20);
+        assertTrue(HybridTrainingPolicy.aerobicDose(ctx,slot,List.of(bike)).contains("Não prescrever"));
+        var unknown = context(ctx.protocolId(),Goal.GENERAL_FITNESS,Level.LOW,45,3,Set.of(Equipment.BIKE),Set.of());
+        assertTrue(HybridTrainingPolicy.aerobicDose(unknown,slot,List.of(bike)).contains("Confirmar tolerância"));
+        var ready = new Context(ctx.protocolId(),ctx.readiness(),ctx.experience(),ctx.recovery(),unknown.equipment(),
+                Set.of(),List.of(slot),Set.of(),Set.of(),Map.of(5001L,true),Set.of());
+        assertTrue(HybridTrainingPolicy.aerobicDose(ready,slot,List.of(bike)).contains("Total 20 min"));
+        assertTrue(HybridTrainingPolicy.aerobicDose(ready,new Availability(DayOfWeek.TUESDAY,90),List.of(bike)).contains("Total 30 min"));
+    }
+
+    @Test
+    void hybridWeeklyDoseUsesRevalidationAndKeepsTheBaseIntact() {
+        fixtures(generalFixtures());
+        var ctx = context("nasm_hipertrofia",Goal.HYPERTROPHY,Level.HIGH,75,3,EnumSet.allOf(Equipment.class),Set.of());
+        var base = engine.generate(ctx);
+        assertNotNull(base.plan(),base.issues().toString());
+        var policy = new HybridTrainingPolicy();
+        var assessment = new RecoveryPolicy.Assessment("test",RecoveryPolicy.State.READY,List.of(),0,Map.of(),null,null,0);
+        var preview = new TrainingProgressionService.Preview(assessment,null,base,List.of(),false);
+        var rule = registry.require(ctx.protocolId());
+        var weeks = policy.weeks(HybridTrainingPolicy.Cycle.UNDULATING,preview,false,false,ctx,rule,base,
+                p -> engine.validateManual(ctx,p));
+        assertEquals(4,weeks.size());
+        assertTrue(weeks.get(1).dynamicReps() < weeks.getFirst().dynamicReps());
+        assertEquals(weeks.getFirst().dynamicReps(),weeks.get(2).dynamicReps());
+        assertTrue(weeks.get(1).seconds() <= weeks.getFirst().seconds());
+        var fixed = policy.weeks(HybridTrainingPolicy.Cycle.UNDULATING,preview,true,false,ctx,rule,base,
+                p -> {throw new AssertionError("maintenance");});
+        assertEquals(1,fixed.stream().map(w -> w.dynamicReps()).distinct().count());
+        var stopped = new TrainingProgressionService.Preview(new RecoveryPolicy.Assessment("test",
+                RecoveryPolicy.State.SUSPEND,List.of(),0,Map.of(),null,null,0),null,base,List.of(),false);
+        assertEquals(0,policy.weeks(HybridTrainingPolicy.Cycle.RECOVERY,stopped,false,false,ctx,rule,base,null).getFirst().workSets());
+    }
+
     private static Context general(int minutes, int available) {
         return context("nasm_estabilizacao", Goal.GENERAL_FITNESS, Level.LOW, minutes, available, Set.of(), Set.of());
     }

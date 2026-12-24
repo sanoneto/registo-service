@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 
 import com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse.HybridReview;
+import com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse.Week;
 import java.time.DayOfWeek;
 import java.util.*;
 
@@ -15,7 +16,7 @@ import java.util.*;
 @Profile("(dev | test) & !prod & !production")
 @ConditionalOnExpression("${training.prescription.hybrid-dev:false} && !${training.prescription.commercial:false} && !${training.prescription.v1-only:false}")
 final class HybridTrainingPolicy {
-    static final String VERSION = "proact-hybrid-2.0";
+    static final String VERSION = "proact-hybrid-2.2";
     enum Cycle { RECOVERY, LINEAR, UNDULATING, BLOCK }
 
     Cycle cycle(Context ctx, ProtocolRegistry.Rule rule, RecoveryPolicy.State state, int days) {
@@ -82,8 +83,78 @@ final class HybridTrainingPolicy {
         return new Plan(base.protocolVersion(), base.policyVersion(), List.copyOf(sessions));
     }
 
+    private static Week checkpoint(int number, String instruction, Result dose) {
+        var items = dose.plan().sessions().stream().flatMap(session -> session.blocks().stream())
+                .filter(block -> block.purpose() == Purpose.WORK).flatMap(block -> block.items().stream()).toList();
+        int sets = items.stream().mapToInt(i -> i.dose().sets()).sum();
+        int reps = items.stream().filter(i -> i.holdSeconds() == 0).mapToInt(i -> i.dose().sets()*i.dose().reps()).sum();
+        return new Week(number, instruction, sets, reps, dose.sessionSeconds().values().stream().mapToInt(Integer::intValue).sum());
+    }
+
+    // Only the validated baseline is executable. A lighter week is a review proposal, never a silent edit.
+    List<Week> weeks(Cycle mode, TrainingProgressionService.Preview preview, boolean maintenance, boolean edited,
+                     Context context, ProtocolRegistry.Rule rule, Result base,
+                     java.util.function.Function<Plan,Result> validate) {
+        var state = preview.recovery().state();
+        boolean hold = maintenance || edited || state != RecoveryPolicy.State.READY || mode == Cycle.RECOVERY;
+        String next = hold ? "Manter sem progressão até nova avaliação."
+                : switch (mode) {
+                    case LINEAR -> "Rever repetições antes da carga com base no RPE e RIR observados.";
+                    case UNDULATING -> "Alternar as sessões principais e leves sem transferir aumentos entre doses.";
+                    case BLOCK -> "Manter o bloco e confirmar o controlo técnico antes de alterar a intensidade.";
+                    case RECOVERY -> "Rever a recuperação.";
+                };
+        String check = switch (state) {
+            case SUSPEND -> "Suspender a execução e solicitar avaliação.";
+            case DELOAD -> "Rever a descarga e a tolerância antes de retomar.";
+            case UNKNOWN, REDUCED -> "Confirmar recuperação e tolerância antes de repetir a dose.";
+            case READY -> "Confirmar a técnica e registar o esforço.";
+        };
+        if (state == RecoveryPolicy.State.SUSPEND)
+            return List.of(new Week(1,check,0,0,0));
+        Result lighter = base;
+        if (!hold && mode == Cycle.UNDULATING && validate != null) {
+            var candidate = modulate(context,rule,RecoveryPolicy.State.REDUCED,base.plan());
+            if (!candidate.equals(base.plan())) {
+                var checked = validate.apply(candidate);
+                if (checked.plan() != null && checked.issues().isEmpty()) lighter = checked;
+            }
+        }
+        String light = lighter == base ? next : "Proposta leve para revisão. Retirar uma repetição por série dinâmica de trabalho até ao mínimo da fase e usar a intensidade mínima da fase.";
+        return List.of(checkpoint(1,check,base),checkpoint(2,light,lighter),
+                checkpoint(3,next + " Rever o volume acumulado antes de retomar a referência.",base),
+                checkpoint(4,light + " Reavaliar a fase sem transição automática.",lighter));
+    }
+
+    static String aerobicDose(Context ctx, Availability slot, Collection<ExerciseEligibilityFilter.Candidate> catalogue) {
+        String day = slot.day().getDisplayName(java.time.format.TextStyle.FULL, Locale.forLanguageTag("pt-PT"));
+        String window = day + " (" + slot.minutes() + " min disponíveis)";
+        var activity = catalogue.stream().filter(c -> c.metadata().patterns().contains(Pattern.LOCOMOTION)
+                && c.metadata().goals().contains(Goal.ENDURANCE)
+                && c.metadata().equipment().stream().anyMatch(Set.of(Equipment.BIKE,Equipment.ROWER,Equipment.TREADMILL)::contains)
+                && ctx.equipment().containsAll(c.metadata().equipment())
+                && !ctx.highEffortIds().contains(c.id()) && !Boolean.FALSE.equals(ctx.latestTolerated().get(c.id())))
+                .min(Comparator.comparing((ExerciseEligibilityFilter.Candidate c) -> !Boolean.TRUE.equals(ctx.latestTolerated().get(c.id())))
+                        .thenComparingLong(ExerciseEligibilityFilter.Candidate::id));
+        if (activity.isEmpty()) return window + " · Sem modalidade aeróbia verificada e compatível. Não prescrever.";
+        var selected = activity.get();
+        if (!Boolean.TRUE.equals(ctx.latestTolerated().get(selected.id())))
+            return window + " · Confirmar tolerância observada a " + selected.name() + " antes de prescrever.";
+        int work = Math.min(20, slot.minutes() - 10);
+        return window + " · Proposta para revisão · " + selected.name() + " (#" + selected.id() + ", revisão "
+                + selected.revision() + "), uma vez por semana. 5 min leves, " + work
+                + " min moderados (esforço 5–6/10, conseguir conversar), 5 min leves. Total " + (work + 10)
+                + " min. Reavaliar tolerância antes de aumentar. Interromper perante sintomas.";
+    }
+
     HybridReview review(TrainingProgressionService.Evaluation evaluation, ProtocolRegistry.Rule rule, Result result,
                   boolean fatLoss, boolean maintenance, boolean edited) {
+        return review(evaluation, rule, result, fatLoss, maintenance, edited, List.of(), null);
+    }
+
+    HybridReview review(TrainingProgressionService.Evaluation evaluation, ProtocolRegistry.Rule rule, Result result,
+                  boolean fatLoss, boolean maintenance, boolean edited, Collection<ExerciseEligibilityFilter.Candidate> candidates,
+                  java.util.function.Function<Plan,Result> validate) {
         var ctx = evaluation.context();
         var preview = evaluation.preview();
         var sessions = result.plan().sessions();
@@ -124,12 +195,11 @@ final class HybridTrainingPolicy {
             var slot = ctx.availability().stream().filter(a -> !occupied.contains(a.day()))
                     .sorted(Comparator.comparingInt(Availability::minutes).reversed().thenComparing(Availability::day))
                     .findFirst();
-            aerobic = mode == Cycle.RECOVERY || mode == Cycle.BLOCK ? "Preservar a recuperação antes de combinar estímulos."
-                    : slot.map(a -> "Avaliar trabalho aeróbio moderado em dia separado, "
-                    + a.day().getDisplayName(java.time.format.TextStyle.FULL, Locale.forLanguageTag("pt-PT"))
-                    + " (" + a.minutes() + " min disponíveis, sem dose prescrita).")
+            aerobic = mode == Cycle.RECOVERY || mode == Cycle.BLOCK || edited
+                    ? "Preservar a recuperação antes de combinar estímulos."
+                    : slot.map(a -> aerobicDose(ctx,a,preview.recovery().state() == RecoveryPolicy.State.READY ? candidates : List.of()))
                     .orElse("Sem dia livre para resistência aeróbia. Rever o calendário antes de a incluir.");
         }
-        return new HybridReview(VERSION, cycle, progress, aerobic, List.copyOf(alerts));
+        return new HybridReview(VERSION, cycle, progress, aerobic, List.copyOf(alerts), weeks(mode,preview,maintenance,edited,ctx,rule,result,validate));
     }
 }

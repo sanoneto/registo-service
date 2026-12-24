@@ -1,4 +1,4 @@
-# ProAct Hybrid Training Engine V2 · proact-hybrid-2.0
+# ProAct Hybrid Training Engine V2 · proact-hybrid-2.2
 
 ## Âmbito DEV
 
@@ -11,7 +11,7 @@ Política opcional da cadeia existente. Usar perfil dev ou test isolado, trainin
 3. [NASM OPT](https://www.nasm.org/certified-personal-trainer/the-opt-model) estrutura os cinco protocolos de ProtocolRegistry. Preservar os pares força e estabilidade em OPT 2 e força e potência em OPT 5. [NSCA](https://www.nsca.com/education/articles/kinetic-select/intensity-or-resistance/) enquadra a relação entre intensidade e objetivo. A intenção explosiva não autoriza extrapolar a carga de outra variante.
 4. [ACSM](https://pubmed.ncbi.nlm.nih.gov/21694556/) orienta a revisão FITT-VP em adultos elegíveis. Conferir frequência semanal, intensidade relativa e esforço, segundos por dia, tipo de estímulo, séries diretas e indiretas e decisão de progressão. Menos de dois dias de força origina alerta. A disponibilidade indica um teto. Sem registos de atividade aeróbia não inferir cumprimento de metas semanais.
 5. RecoveryPolicy prevalece sobre ProgressionPolicy. A fadiga reduz a dose dentro da fase. Sintomas que exijam suspensão impedem progressão. Histórico desconhecido não prova tolerância. Só propor mais repetições com exposições comparáveis, técnica, reserva e recuperação suficientes. Não transferir o aumento entre doses distintas. Carga e volume exigem revisão. A manutenção bloqueia aumentos automáticos de repetições.
-6. [Periodização](https://pubmed.ncbi.nlm.nih.gov/35044672/) e [treino concorrente](https://pubmed.ncbi.nlm.nih.gov/34757594/) informam as opções. A regra local de ondulação baixa uma repetição até ao mínimo e usa o limite inferior da intensidade relativa em sessões alternadas de OPT 3 quando a recuperação e a experiência o permitem. Não é uma dose universal. O modo linear depende da reavaliação. Nos blocos OPT 4 e 5 a transição e o aumento ficam sujeitos a revisão. Não há calendário plurissemanal automático. A janela aeróbia proposta é o maior intervalo num dia disponível sem sessão, com desempate pelo dia da semana. Não cria atividade ou dose sem validação. Perda de gordura é um objetivo complementar, sem garantia de resultado.
+6. [Periodização](https://pubmed.ncbi.nlm.nih.gov/35044672/) e [treino concorrente](https://pubmed.ncbi.nlm.nih.gov/34757594/) informam as opções. A regra local de ondulação baixa uma repetição até ao mínimo e usa o limite inferior da intensidade relativa em sessões alternadas de OPT 3 quando a recuperação e a experiência o permitem. Não é uma dose universal. O modo linear depende da reavaliação. Nos blocos OPT 4 e 5 a transição e o aumento ficam sujeitos a revisão. Não há calendário plurissemanal automático. A janela aeróbia proposta é o maior intervalo num dia disponível sem sessão, com desempate pelo dia da semana. Ver os critérios adicionais da versão 2.2. Perda de gordura é um objetivo complementar, sem garantia de resultado.
 
 ## Reproduzir a matriz
 
@@ -38,6 +38,28 @@ Cada célula indica quantos níveis de experiência produziram rascunho. Dois si
 | 4 · Força | 0 | 0 | 0 | 2 |
 | 5 · Potência | 0 | 0 | 0 | 0 |
 
-Dos 120 casos, 70 não tinham exercícios elegíveis suficientes, 16 não tinham trabalho adequado ao objetivo e 6 falharam por seleção ou duração. Só a hipertrofia avançada em ginásio cobriu os seis padrões, os isquiotibiais e o tronco. Outros 27 resultados são incompletos. O teste de manutenção verifica gravação e releitura de um rascunho privado em JSONB. A perda de gordura não foi testada como desfecho. A integração completa com Gateway, Billing, associação e execução V2 ainda não foi demonstrada.
+Dos 120 casos, 70 não tinham exercícios elegíveis suficientes, 16 não tinham trabalho adequado ao objetivo e 6 falharam por seleção ou duração. Só a hipertrofia avançada em ginásio cobriu os seis padrões, os isquiotibiais e o tronco. Outros 27 resultados são incompletos. O teste de manutenção verifica gravação e releitura de um rascunho privado em JSONB. A perda de gordura não foi testada como desfecho. O ensaio integrado posterior encontra-se no relatório de continuação DEV.
 
 Não promover este motor a produção. Não usar os exemplos como prescrição aprovada.
+
+## Continuação DEV 2.2
+
+O motor recusa guardar uma nova geração ou revisão híbrida com cobertura incompleta, incluindo rascunhos privados. A [matriz de lacunas](hybrid/lacunas.csv) descreve os resultados anteriores ao bloqueio de persistência. A [fila de revisão](hybrid/fila.csv) é consultiva. Não inclui o piloto 520 nem substitui metadados ou vídeos.
+
+### Limites da fila
+
+A análise percorreu 786 propostas e comparou os padrões explicitamente identificáveis de 30 candidatas com os 27 rascunhos parciais. O algoritmo de cobertura de conjuntos encontra o menor grupo que cobre simultaneamente as lacunas dos rascunhos cujos padrões têm todos uma correspondência nessa seleção. A prioridade editorial e o estado audiovisual ajudam a desempatar. Os outros 92 perfis foram caracterizados por fase, nível, equipamento e inventário. Não há rascunho que permita atribuir-lhes uma probabilidade de sucesso.
+
+O teto de sete combinações adicionais é estrutural. As seis combinações OPT 2 exigem pares complementares de força e estabilidade e passam novamente pelas restrições de dose e recuperação. A ausência de um padrão no rascunho não prova que falte no catálogo. Rever primeiro 243, depois reavaliar o planeamento dos pares antes de pedir as cinco revisões condicionais. Confirmar a dificuldade da variante Pike ou Diamond individualmente quando aplicável. Não inferir capacidade ou equipamento de uma correspondência nominal.
+
+Para a resistência cardiovascular, rever em separado a proposta DEV 200, Cycling. Confirmar modalidade contínua, equipamento, contraindicações, classificação de locomoção e objetivo de resistência. Não contar como desbloqueio de força. O motor só propõe uma dose para um ID elegível, com equipamento compatível, tolerância observada na revisão atual e recuperação favorável. A proposta local usa 5 minutos leves no início e no fim, até 20 minutos moderados, sem exceder o tempo disponível. Confirmar o esforço pelo [teste da conversa do CDC](https://www.cdc.gov/physical-activity-basics/measuring/index.html). Esta sessão não representa uma meta semanal completa nem entra automaticamente no treino executável.
+
+A referência de quatro semanas é independente da validade. Cada semana mostra séries de trabalho, repetições dinâmicas sem isometrias e duração total do treino de força. A recuperação insuficiente impede aumentos. O modo ondulatório permite propor semanas 2 e 4 mais leves, revalidadas em Java, sem alteração automática da dose executável. Confirmar novas observações antes de aumentar cargas ou avançar de fase.
+
+### Validação
+
+No laboratório isolado, Gateway, Auth, Billing e PostgreSQL reais. A versão 2.1 criou e associou um plano de teste, confirmou a revisão sintética, ativou e registou execução. Após duas observações sintéticas completas, a renovação reduziu a frequência de três para duas sessões. Na versão 2.2 repetiu-se apenas o percurso afetado pela gravação dos totais semanais. O plano renovado foi reaberto com quatro semanas e 27 séries semanais de trabalho. O conteúdo e o estado dos planos anteriores mantiveram-se. O teste não efetuou cobranças nem usou clientes reais.
+
+### Após revisão profissional
+
+Confirmar ID, revisão, autorização, padrões, equipamento, evidência de fase e restrições. Só após aprovação explícita e inclusão no perímetro DEV, repetir verifiedDevMatrix com a nova exportação e atualizar a fila. A entrada de ops/hybrid-review.mjs recebe por ordem o ficheiro das propostas, target/hybrid-matrix.txt, a pasta de relatórios e o catálogo ativo. Os ficheiros operacionais locais ficam fora do Git. A fila não atualiza a base de dados.
