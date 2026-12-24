@@ -133,7 +133,7 @@ class TrainingExecutionHttpIntegrationTest {
 
     @Test
     void requiresPlanForProgressAndExerciseToBelongToIt() throws Exception {
-        stored("PENDENTE", prescription(false, false));
+        stored("FINALIZADO", prescription(false, false));
         mvc.perform(post(PROGRESS).header("Authorization", bearer(OWNER, "USER"))
                         .contentType(MediaType.APPLICATION_JSON).content(LOG))
                 .andExpect(status().isBadRequest());
@@ -148,7 +148,7 @@ class TrainingExecutionHttpIntegrationTest {
         when(sessions.save(eq(OWNER), eq(PLAN), eq("A"), eq(0), anyString())).thenReturn(true);
         for (var entry : List.of(
                 java.util.Map.entry("FINALIZADO", prescription(true, true)),
-                java.util.Map.entry("PENDENTE", prescription(false, false)))) {
+                java.util.Map.entry("FINALIZADO", prescription(false, false)))) {
             stored(entry.getKey(), entry.getValue());
             mvc.perform(put(WORKOUT).param("day", "A").header("Authorization", bearer(OWNER, "USER"))
                             .contentType(MediaType.APPLICATION_JSON).content(SESSION))
@@ -162,11 +162,12 @@ class TrainingExecutionHttpIntegrationTest {
     }
 
     @Test
-    void pendingClinicalPlanDoesNotPreventReadingOwnSessionHistory() throws Exception {
+    void pendingClinicalPlanBlocksSessionWithoutDeletingHistory() throws Exception {
         stored("PENDENTE", prescription(true, false));
         when(sessions.find(OWNER, PLAN, "A")).thenReturn(Optional.of(new Snapshot(2, "{\"completed\":[]}")));
         mvc.perform(get(WORKOUT).param("day", "A").header("Authorization", bearer(OWNER, "USER")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2));
+                .andExpect(status().isForbidden());
+        verify(sessions, never()).find(any(),any(),any());
         verifyNoInteractions(training);
         verify(sessions, never()).save(any(), any(), any(), anyInt(), any());
     }
@@ -193,7 +194,12 @@ class TrainingExecutionHttpIntegrationTest {
 
         for (String state : List.of("PENDENTE", "FINALIZADO")) {
             row.setEstadoPedido(state);
-            for (String token : List.of(bearer(OWNER, "USER"), bearer(REVIEWER, "ESPECIALISTA"))) {
+            row.setClienteId(UUID.fromString(OWNER));
+            row.setDisponivel(false);
+            mvc.perform(get(url).header("Authorization", bearer(OWNER,"USER"))).andExpect(status().isForbidden());
+            row.setDisponivel("FINALIZADO".equals(state));
+            if (row.isDisponivel()) mvc.perform(get(url).header("Authorization", bearer(OWNER,"USER"))).andExpect(status().isOk());
+            for (String token : List.of(bearer(REVIEWER, "ESPECIALISTA"))) {
                 mvc.perform(get(url).header("Authorization", token))
                         .andExpect(status().isOk()).andExpect(jsonPath("$.estadoPedido").value(state));
             }
@@ -205,10 +211,12 @@ class TrainingExecutionHttpIntegrationTest {
         }
 
         row.setNomeAluno(OTHER);
+        row.setClienteId(UUID.fromString(OTHER));
+        row.setDisponivel(false);
         row.setEspecialista(null);
         mvc.perform(get(url).header("Authorization", bearer(OWNER, "USER"))).andExpect(status().isForbidden());
         mvc.perform(get(url).header("Authorization", bearer(REVIEWER, "ESPECIALISTA"))).andExpect(status().isForbidden());
-        mvc.perform(get(url).header("Authorization", bearer(OTHER, "USER"))).andExpect(status().isOk());
+        mvc.perform(get(url).header("Authorization", bearer(OTHER, "USER"))).andExpect(status().isForbidden());
         when(plans.getByPlanoById(PLAN)).thenThrow(new java.util.NoSuchElementException("fixture"));
         mvc.perform(get(url).header("Authorization", bearer(OTHER, "USER")))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Acesso negado: Não tem permissões para esta ação."));
@@ -216,7 +224,7 @@ class TrainingExecutionHttpIntegrationTest {
 
     private void stored(String status, TrainingPlanResponse prescription) {
         var row = PlanoResponseDTO.builder().id(PLAN.toString()).nomeAluno(OWNER).especialista(REVIEWER)
-                .link(LINK).contaAssociada(true).estadoPlano("ATIVO").estadoPedido(status).build();
+                .link(LINK).contaAssociada(true).estadoPlano("ATIVO").estadoPedido(status).clienteId(UUID.fromString(OWNER)).disponivel("FINALIZADO".equals(status)).build();
         when(plans.lockPlanForUpdate(PLAN)).thenReturn(row);
         when(plans.getByPlanoById(PLAN)).thenReturn(row);
         when(storage.loadForExecution(LINK)).thenReturn(Optional.of(prescription));

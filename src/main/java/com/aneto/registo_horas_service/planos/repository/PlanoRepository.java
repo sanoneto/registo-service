@@ -51,14 +51,15 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
                       AS "initialAssessmentAvailable"
             FROM auth.tb_users u
             LEFT JOIN LATERAL (
-                SELECT p.especialista, p.conta_associada, count(*) OVER (PARTITION BY p.data_update) AS simultaneous
+                SELECT p.especialista, p.conta_associada, bool_and(p.conta_associada IS TRUE AND p.especialista IS NOT DISTINCT FROM :specialist)
+                    OVER (PARTITION BY p.data_update) AS same_specialist
                 FROM registos.planos p
-                WHERE p.nome_aluno = CAST(u.public_id AS text)
+                WHERE p.cliente_id = u.public_id
                   AND p.estado_plano='ATIVO' AND p.estado_pedido='FINALIZADO'
                 ORDER BY p.data_update DESC, p.id DESC LIMIT 1
             ) latest ON true
             WHERE u.enabled AND u.role IN ('USER','ESTAGIARIO')
-              AND ((latest.simultaneous = 1 AND latest.conta_associada AND latest.especialista = :specialist)
+              AND ((latest.same_specialist AND latest.conta_associada AND latest.especialista = :specialist)
                 OR EXISTS (SELECT 1 FROM registos.training_prescription_assignment a
                   WHERE a.practitioner_id = u.public_id AND CAST(a.specialist_id AS text) = :specialist
                     AND a.granted_at <= CURRENT_TIMESTAMP AND a.revoked_at IS NULL))
@@ -171,12 +172,16 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
             @Param("estadoPlano") EstadoPlano estadoPlano,
             Pageable pageable
     );
+    @Query(value="SELECT username FROM auth.tb_users WHERE public_id=:id AND enabled AND role IN ('USER','ESTAGIARIO')", nativeQuery=true)
+    Optional<String> clientName(@Param("id") UUID id);
+
+
     String LEGACY_READ = """
         EXISTS (SELECT r.planId FROM LegacyPlanRead r
             WHERE r.planId = p.id AND r.originalLink = p.link AND r.revokedAt IS NULL
               AND cast(r.readerId as string) = :principal
               AND ((r.readerKind = 'SPECIALIST' AND :specialist = true AND r.originalName = p.especialista)
-                OR (r.readerKind = 'OWNER' AND p.contaAssociada = true AND r.originalName = p.nomeAluno)))
+                OR (r.readerKind = 'OWNER' AND cast(p.clienteId as string) = :principal AND p.contaAssociada = true AND r.originalName = p.nomeAluno)))
         """;
 
     @Query("SELECT count(p)>0 FROM Plano p WHERE p.id=:id AND " + LEGACY_READ)
@@ -187,7 +192,7 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
             SELECT p FROM Plano p
             WHERE ((:admin = true AND (p.alunoTempId IS NULL OR p.alunoTempId NOT LIKE 'private:%'))
                 OR (:specialist = true AND p.especialista = :principal)
-                OR (p.contaAssociada = true AND p.nomeAluno = :principal)
+                OR (p.contaAssociada = true AND cast(p.clienteId as string) = :principal)
                 OR """ + " " + LEGACY_READ + """
             )
             AND (CAST(:nome AS string) IS NULL OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', CAST(:nome AS string), '%')))
@@ -207,6 +212,7 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     interface DashboardRow {
         UUID getId();
         String getCoach();
+        String getClientUsername();
         String getProgram();
         String getFrequency();
         String getDuration();
@@ -219,13 +225,14 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
 
     // One projection per already-authorised page, never transfer clinical data or invoice identifiers.
     @Query(value = """
-        SELECT p.id,u.username AS coach,d.dados->'userProfile'->>'protocol' AS program,
+        SELECT p.id,u.username AS coach,client.username AS "clientUsername",d.dados->'userProfile'->>'protocol' AS program,
           d.dados->'userProfile'->>'frequencyPerWeek' AS frequency,
           d.dados->'userProfile'->>'durationPerSession' AS duration,
           a.source,a.payment,a.access_state AS access,
           to_char(a.valid_until AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "untilDate",to_char(a.renew_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS renewal
         FROM registos.planos p
         LEFT JOIN registos.plano_dados d ON d.link=p.link
+        LEFT JOIN auth.tb_users client ON client.public_id=p.cliente_id AND p.conta_associada AND client.enabled AND client.role IN ('USER','ESTAGIARIO')
         LEFT JOIN auth.tb_users u ON cast(u.public_id AS text)=lower(p.especialista)
         LEFT JOIN billing.training_access a ON a.plan_id=p.id
         WHERE p.id IN (:ids)
@@ -235,9 +242,8 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     @Query(value="SELECT plan_id FROM billing.training_access",nativeQuery=true)
     java.util.Set<UUID> linkedPlans();
 
-    @Query(value="SELECT access_state FROM billing.training_access WHERE plan_id=:id",nativeQuery=true)
+    @Query(value="SELECT CASE WHEN valid_until <= CURRENT_TIMESTAMP THEN 'EXPIRED' ELSE access_state END FROM billing.training_access WHERE plan_id=:id",nativeQuery=true)
     Optional<String> accessState(@Param("id") UUID id);
-
     interface AccessNotice {
         UUID getPlanId();
         java.time.Instant getExpiry();

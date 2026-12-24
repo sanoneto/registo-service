@@ -21,6 +21,13 @@ public class OptRecommendationController {
     private final ProfileValidationService validation;
     private final PlanoRepository plans;
 
+    @GetMapping("/association-clients")
+    @PreAuthorize("hasRole('ESPECIALISTA')")
+    public List<PlanoRepository.AssignedPractitioner> associationClients(Authentication actor) {
+        authorization.requireSpecialist(actor);
+        return plans.assignedPractitioners(authorization.requireIdentity(actor));
+    }
+
     @GetMapping("/practitioners")
     @PreAuthorize("hasRole('ESPECIALISTA')")
     public List<PlanoRepository.AssignedPractitioner> practitioners(Authentication actor) {

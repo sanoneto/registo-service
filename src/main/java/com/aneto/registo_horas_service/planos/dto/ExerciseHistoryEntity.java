@@ -28,12 +28,10 @@ public class ExerciseHistoryEntity {
     private String planId;
     private String exerciseName;
     private String muscleGroup;
-    private String cargaSugerida; // O Hibernate salvou o "25" aqui, mantenha este nome.
+    @Column(name = "weight")
+    private String cargaSugerida;
 
     @Builder.Default
     private LocalDateTime registeredAt = LocalDateTime.now();
     private String clientDate;
-
-    // Remova o 'private String name' e 'private String cargaAtual'
-    // se eles estiverem sobrando, para evitar colunas vazias no banco.
 }

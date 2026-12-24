@@ -47,12 +47,13 @@ class TrainingSafetyHttpIntegrationTest {
     private final TrainingGenerationAsyncService async = mock(TrainingGenerationAsyncService.class);
     private final PlanoRegistoHelper helper = mock(PlanoRegistoHelper.class);
     private MockMvc mvc;
+    private TrainingPlanServiceImpl service;
 
     @BeforeEach
     void configureHttpAndRealPolicies() {
         var catalog = mock(ExerciseVideoService.class);
         when(catalog.getExerciseDictionary()).thenReturn(Map.of("PERNAS", List.of("Agachamento assistido")));
-        var service = new TrainingPlanServiceImpl(plans, mock(ExerciseHistoryMapper.class),
+        service = new TrainingPlanServiceImpl(plans, mock(ExerciseHistoryMapper.class),
                 mock(ExerciseHistoryRepository.class), ai, new ProfileValidationService(),
                 new ClinicalEligibilityService(), new TrainingValidator(catalog), catalog, storage,
                 helper, async);
@@ -62,10 +63,33 @@ class TrainingSafetyHttpIntegrationTest {
                 new TrainingExecutionService(plans, service, authorization, mock(WorkoutSessionRepository.class), mock(com.aneto.registo_horas_service.planos.service.TrainingHistoryService.class)), authorization);
         mvc = standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
         when(plans.getByPlanoById(ID)).thenReturn(PlanoResponseDTO.builder().id(ID.toString())
-                .nomeAluno(OWNER).especialista("revisor").contaAssociada(true).link(LINK).build());
+                .clienteId(java.util.UUID.fromString(OWNER)).disponivel(true).nomeAluno(OWNER).especialista("revisor").contaAssociada(true).link(LINK).build());
         var locked = plans.getByPlanoById(ID);
         when(plans.lockPlanForUpdate(ID)).thenReturn(locked);
         authenticate(OWNER, "ROLE_USER");
+    }
+
+    @Test
+    void correctedAccountRequiresNewClinicalReviewAndPreservesExercises() {
+        authenticate("revisor", "ROLE_ESPECIALISTA");
+        var target = UUID.randomUUID().toString();
+        var dto = plans.getByPlanoById(ID);
+        dto.setEstadoPlano("ATIVO");
+        dto.setEstadoPedido("FINALIZADO");
+        var exercise = TrainingExercise.builder().name("Remada").build();
+        var content = TrainingPlanResponse.builder().userProfile(profile())
+                .plan(List.of(new TrainingDay("A",List.of(exercise))))
+                .clinicalReview(new TrainingPlanResponse.ClinicalReview("revisor", java.time.Instant.EPOCH,
+                        ClinicalEligibilityService.POLICY_VERSION)).build();
+        when(storage.load(LINK)).thenReturn(Optional.of(content));
+        when(plans.canPrescribeFor(target,"revisor")).thenReturn(true);
+        service.associarPlanoAConta(ID.toString(),target);
+        org.junit.jupiter.api.Assertions.assertNull(content.getClinicalReview());
+        org.junit.jupiter.api.Assertions.assertEquals(target,content.getUserProfile().getStudentUsername());
+        org.junit.jupiter.api.Assertions.assertSame(exercise,content.getPlan().getFirst().getExercises().getFirst());
+        verify(plans).updatePlano(eq(ID.toString()),argThat(request ->
+                request.getEstadoPedido()==com.aneto.registo_horas_service.planos.enums.EstadoPedido.PENDENTE));
+        verify(storage).save(LINK,content);
     }
 
     @AfterEach

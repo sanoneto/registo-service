@@ -309,7 +309,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         if (reviewer == null) plan.setSafetyDirectives(stored.getSafetyDirectives());
         recordReview(plan, profile, reviewer);
         planoStorage.save(existing.getLink(), plan);
-        if (reviewer != null) planoService.markReviewedRevisionPending(id);
+        planoService.markReviewedRevisionPending(id);
     }
 
     private void validateEditedPrescription(TrainingPlanResponse plan, UserProfileRequest profile, boolean clinical,
@@ -343,7 +343,10 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     public void associarPlanoAConta(String planId, String novoUsername) {
         if (isBlank(novoUsername)) throw new IllegalArgumentException("Indique a conta do praticante.");
         PlanoResponseDTO plano = planoService.lockPlanForUpdate(UUID.fromString(planId));
-        if (plano.isContaAssociada()) throw new org.springframework.security.access.AccessDeniedException("Plano já associado.");
+        var actor=currentActor();
+        if (actor == null || !actor.getName().equals(plano.getEspecialista())
+                || !planoService.canPrescribeFor(novoUsername, actor.getName()))
+            throw new org.springframework.security.access.AccessDeniedException("Associação não autorizada.");
         boolean privateDraft = com.aneto.registo_horas_service.planos.service.TrainingExecutionAuthorization.privateDraft(plano);
         if (privateDraft) {
             var stored = planoStorage.load(plano.getLink()).orElseThrow(EntityNotFoundException::new);
@@ -351,7 +354,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             planoStorage.save(plano.getLink(), stored);
         }
         boolean reviewInvalidated = privateDraft || planoStorage.load(plano.getLink()).map(content -> {
-            if (content.getUserProfile() == null) return false;
+            if (content.getUserProfile() == null) throw new IllegalStateException("Perfil indisponível.");
             boolean hadReview = content.getClinicalReview() != null;
             content.getUserProfile().setStudentUsername(novoUsername);
             if (hadReview) {
@@ -361,7 +364,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             }
             planoStorage.save(plano.getLink(), content);
             return hadReview;
-        }).orElse(false);
+        }).orElseThrow(EntityNotFoundException::new);
 
         PlanoRequestDTO dto = PlanoRequestDTO.builder()
                 .nomeAluno(novoUsername)
@@ -532,6 +535,8 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
                 .map(PlanoResponseDTO::getLink)
                 .filter(this::isLinkValido);
         if (linkDoPlano.isPresent()) return linkDoPlano.get();
+        if (request == null && planId != null && !planId.isBlank())
+            throw new EntityNotFoundException("Conteúdo do plano indisponível.");
 
         if (request != null) return gerarCaminhoPadrao(username);
 
