@@ -126,6 +126,10 @@ final class HybridTrainingPolicy {
                 checkpoint(4,light + " Reavaliar a fase sem transição automática.",lighter));
     }
 
+    static int resistanceDaysForFatLoss(int days) {
+        return days < 3 ? 0 : days - 1;
+    }
+
     record AerobicPlan(String issue, String description) {}
     static boolean cardio(ExerciseEligibilityFilter.Candidate candidate) {
         var m=candidate.metadata();

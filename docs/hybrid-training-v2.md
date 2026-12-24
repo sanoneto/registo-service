@@ -66,10 +66,14 @@ Confirmar ID, revisão, autorização, padrões, equipamento, evidência de fase
 
 ## DEV 2.3 — cobertura e treino concorrente
 
-Ao ampliar training.prescription.catalog-ids, conservar os IDs do perímetro anterior em training.prescription.previous-catalog-ids. A interseção com o catálogo elegível permite reconstruir e revalidar uma solução anterior. Nas simulações cumulativas passar a solução anterior explicitamente. Sem estes dados não há garantia de reprodução. Nunca reutilizar uma dose sem revalidar revisões, contexto e limites.
+O perímetro DEV predefinido COVERAGE_V23 contém os 26 identificadores de referência e as cinco propostas necessárias no cenário otimizado. Uma versão alternativa pode ser indicada em training.prescription.previous-catalog-ids. A interseção com o catálogo elegível permite reconstruir e revalidar uma solução anterior. O motor recalcula o plano de referência a partir dos candidatos atualmente elegíveis antes de explorar alternativas. Nenhum ID concede elegibilidade. Alterações de revisão ou contexto exigem nova validação. Nunca reutilizar uma dose sem revalidar revisões, contexto e limites.
 
 A pesquisa dá prioridade aos requisitos com menos alternativas. Testa blocos completos e a inclusão do trabalho de tronco. O limite de 2400 tentativas por pesquisa não prova impossibilidade. Distinguir falta de opções elegíveis, observação de potência em falta e conflito de restrições. Não guardar resultados parciais.
 
 Redução de massa gorda combina a base de força de condição geral com uma proposta FITT-VP em dia livre. Exige pelo menos três dias, recuperação adequada e tolerância documentada. Não garante perda de peso. Rever o volume antes de progredir.
 
 Comparação isolada com as mesmas 120 condições por conjunto de 30, 50, 75 e 100 propostas. Mantiveram-se as oito soluções completas em cada conjunto. A matriz original não inclui o novo objetivo autónomo. Não equivale a aprovação profissional.
+
+### Revisão consolidada DEV
+
+A matriz isolada de 3 dias de 75 min com recuperação normal preservou 8/120 resultados completos. Ver hybrid/cobertura-otimizada.csv (kit 3, ginásio completo, + separa parceiros). A seleção minimiza as propostas para cobrir os domínios obrigatórios das oito condições viáveis entre 252 entradas estruturadas, incluindo 26 de base. Não extrapolar para as restantes fichas sem metadados compatíveis. O conjunto simulado não confere autorização de uso. Cycling 200 requer revisão adicional e tolerância observada. Os 12 casos OPT 5 não têm observações de potência.

@@ -540,9 +540,9 @@ public class PrescriptionGeneration {
         int strengthDays=profile.getFrequencyPerWeek();
         if (fatLoss(profile)) {
             if (hybrid==null || commercial || v1Only) throw refused("V1_PROFILE_UNAVAILABLE");
-            if (strengthDays<3) throw refused("CARDIO_NO_SLOT");
+            strengthDays = HybridTrainingPolicy.resistanceDaysForFatLoss(strengthDays);
+            if (strengthDays == 0) throw refused("CARDIO_NO_SLOT");
             if (Boolean.TRUE.equals(profile.getMaintenance())) throw refused("GOAL_PROTOCOL_MISMATCH");
-            strengthDays--;
             profile.setObjective("Redução de massa gorda");
         }
         var context = new Context(profile.getProtocol(),

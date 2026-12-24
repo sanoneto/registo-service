@@ -14,11 +14,17 @@ import java.util.*;
 public class PrescriptionOrchestrator {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private HybridTrainingPolicy hybrid;
-    private Set<Long> previousIds = Set.of();
+    // DEV coverage snapshot. This is only intersected with currently authorised candidates.
+    static final Set<Long> COVERAGE_V23 = Set.of(
+            37L,38L,41L,42L,44L,47L,48L,49L,50L,
+            52L,55L,57L,62L,65L,71L,76L,79L,86L,
+            90L,92L,97L,104L,150L,196L,215L,272L,
+            243L,136L,177L,143L,142L);
+    private Set<Long> previousIds = COVERAGE_V23;
 
     @org.springframework.beans.factory.annotation.Value("${training.prescription.previous-catalog-ids:}")
     void previousCatalogue(String ids) {
-        previousIds = ids.isBlank() ? Set.of() : Arrays.stream(ids.split(",")).map(String::trim)
+        previousIds = ids.isBlank() ? COVERAGE_V23 : Arrays.stream(ids.split(",")).map(String::trim)
                 .map(Long::valueOf).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 

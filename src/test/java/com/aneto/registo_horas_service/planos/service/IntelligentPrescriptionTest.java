@@ -673,6 +673,38 @@ class IntelligentPrescriptionTest {
         assertEquals("Upper",WeekComposition.label(Set.of('P','R')));
         assertEquals("Misto",WeekComposition.label(Set.of('L','R')));
     }
+    @Test void coverageSnapshotCannotAdmitUnverifiedRows() {
+        assertEquals(31,PrescriptionOrchestrator.COVERAGE_V23.size());
+        assertTrue(PrescriptionOrchestrator.COVERAGE_V23.containsAll(Set.of(243L,136L,177L,143L,142L)));
+        org.springframework.test.util.ReflectionTestUtils.setField(engine,"hybrid",new HybridTrainingPolicy());
+        engine.previousCatalogue("");
+        fixtures(generalFixtures());
+        var ctx=general(45,3);
+        assertTrue(Collections.disjoint(engine.currentCandidates(ctx).keySet(),PrescriptionOrchestrator.COVERAGE_V23));
+        assertFalse(engine.generate(ctx).issues().isEmpty());
+    }
+
+    @Test void fatLossConcurrentDose() {
+        assertEquals(0, HybridTrainingPolicy.resistanceDaysForFatLoss(2));
+        assertEquals(2, HybridTrainingPolicy.resistanceDaysForFatLoss(3));
+        var slot = new Availability(DayOfWeek.TUESDAY, 20);
+        var base = context("nasm_estabilizacao",Goal.GENERAL_FITNESS,Level.LOW,45,3,Set.of(Equipment.BIKE),Set.of());
+        var bike = new ExerciseEligibilityFilter.Candidate(200,1,"Synthetic cycling",
+                row(200, Pattern.LOCOMOTION,Muscle.QUADRICEPS,Level.LOW,Set.of(Equipment.BIKE),Laterality.BILATERAL).getMetadata());
+        var ready = new Context(base.protocolId(),base.readiness(),base.experience(),base.recovery(),base.equipment(),
+                Set.of(),List.of(slot),Set.of(),Set.of(),Map.of(200L,true),Set.of());
+        var empty = new Plan("test","test",List.of());
+        assertEquals("CARDIO_CATALOG_UNAVAILABLE",HybridTrainingPolicy.aerobic(ready,empty,List.of(),RecoveryPolicy.State.READY).issue());
+        assertEquals("CARDIO_TOLERANCE_REQUIRED",HybridTrainingPolicy.aerobic(base,empty,List.of(bike),RecoveryPolicy.State.READY).issue());
+        assertEquals("CARDIO_RECOVERY_REQUIRED",HybridTrainingPolicy.aerobic(ready,empty,List.of(bike),RecoveryPolicy.State.DELOAD).issue());
+        var dose=HybridTrainingPolicy.aerobic(ready,empty,List.of(bike),RecoveryPolicy.State.READY);
+        assertNull(dose.issue());
+        assertTrue(dose.description().contains("Total 20 min"));
+        assertTrue(dose.description().contains("10 min"));
+        assertEquals("CARDIO_NO_SLOT",HybridTrainingPolicy.aerobic(ready,new Plan("test","test",
+                List.of(new Session(slot.day(),List.of()))),List.of(bike),RecoveryPolicy.State.READY).issue());
+    }
+
     @Test void hybridCoverage() {
         org.springframework.test.util.ReflectionTestUtils.setField(engine,"hybrid",new HybridTrainingPolicy());
         var rows=new ArrayList<ExerciseCatalogMetadata>();
@@ -702,6 +734,9 @@ class IntelligentPrescriptionTest {
             extended.addAll(generalFixtures());
             fixtures(extended);
             assertEquals(result.plan(),engine.generate(ctx,result.plan()).plan());
+            engine.previousCatalogue(rows.stream().map(r->r.getExerciseId().toString()).collect(java.util.stream.Collectors.joining(",")));
+            assertEquals(result.plan(),engine.generate(ctx).plan());
+            engine.previousCatalogue("");
             fixtures(generalFixtures());
             assertNotEquals(result.plan(),engine.generate(ctx,result.plan()).plan());
         }
