@@ -1,3 +1,4 @@
+import ReviewPlans from './ReviewPlans';
 import {issue} from './technicalOptions';
 import {TechnicalFields} from './TechnicalFields';
 import {questions,videoNotes,technicalNotes} from './reviewQueues';
@@ -140,7 +141,7 @@ export default function PilotReview(){
     const totals=['Aprovada','Corrigida','Rejeitada','Pendente'];
     const notice=error?<p role="alert">{error}</p>:message?<p role="status">{message}</p>:null;
     return <section className="p10" aria-label="Revisão profissional">
-        <header><small>PROACT · DEV PRIVADO · HYBRID V2 · COBERTURA</small><h2>Revisão profissional · cobertura</h2>
+        <header><small>PROACT · DEV PRIVADO · HYBRID V2 · COBERTURA</small><h2>Revisão profissional · cobertura</h2><ReviewPlans/>
         <p>Gravação direta em PostgreSQL DEV. A aprovação editorial não autoriza execução nem utilização de vídeo. A revisão técnica é independente do parecer editorial. P1 reúne lacunas prioritárias. P2 e P3 reúnem alternativas. Filtre por lote para consultar os pareceres originais. A contagem de impacto indica casos afetados, sem garantir desbloqueio.</p>
         <div className="p10-counts">{totals.map(s=><span key={s}>{s}s <b>{cards.filter(r=>r.status===s).length}</b></span>)}</div>
         <div className="p786-filter">{([['priority','Prioridade'],['batch','Lote'],['status','Estado'],['media','Vídeo']] as const).map(([key,title])=>

@@ -26,7 +26,7 @@ const pages=cases.map(([phase,goal,level,kit,,,,expected],i)=>{
  const f=c.fields
  assert.ok(f.Equipamento&&f['Execução técnica'])
  refs.add(id);ids.push(id)
- return '<details><summary><b>'+esc(v.name)+'</b> · '+d.sets+' × '+(h?h+' s':d.reps)+(d.percent1rm?' · '+d.percent1rm+'% de 1RM':'')+' · '+d.tempo.slice(-3).split('').join('–')+'</summary><p>#'+id+' · '+esc(f.Equipamento)+'</p><p>'+esc(f['Execução técnica'])+'</p><p>Vídeo · '+esc(v.video)+' · '+(c.state==='CONTENT_VERIFIED'?'conteúdo verificado':'revisão pendente')+' · licença por confirmar</p></details>'
+ return '<details><summary><b>'+esc(v.name)+'</b> · '+d.sets+' × '+(h?h+' s':d.reps)+(d.percent1rm?' · '+d.percent1rm+'% de 1RM':'')+' · '+d.tempo.slice(-3).split('').join('–')+'</summary><p>#'+id+' · '+esc(f.Equipamento)+'</p><p>'+esc(f['Execução técnica'])+'</p><p>Vídeo · '+esc(v.video)+' · '+(get('verified').includes(id)?'conteúdo verificado':'revisão pendente')+' · licença por confirmar</p></details>'
  }).join('')+'<small>Descanso entre exercícios '+b.restBetweenExercisesSeconds+' s · após a ronda '+b.restAfterRoundSeconds+' s</small></div>').join('')
  }).join('')
  assert.deepEqual(ids,expected.split(/[+,]/).map(Number))
