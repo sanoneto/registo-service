@@ -11,6 +11,7 @@ import com.aneto.registo_horas_service.planos.mapper.ExerciseHistoryMapper;
 import com.aneto.registo_horas_service.planos.modelos.Training;
 import com.aneto.registo_horas_service.planos.modelos.TrainingValidator;
 import com.aneto.registo_horas_service.planos.repository.ExerciseHistoryRepository;
+import com.aneto.registo_horas_service.planos.repository.TrainingRightRepository;
 import com.aneto.registo_horas_service.planos.repository.GuideProgressRepository;
 import com.aneto.registo_horas_service.planos.repository.WorkoutSessionRepository;
 import com.aneto.registo_horas_service.planos.service.*;
@@ -47,6 +48,7 @@ class TrainingSafetyHttpIntegrationTest {
     private final TrainingGenerationAsyncService async = mock(TrainingGenerationAsyncService.class);
     private final PlanoRegistoHelper helper = mock(PlanoRegistoHelper.class);
     private MockMvc mvc;
+    private final TrainingRightRepository rights = mock(TrainingRightRepository.class);
     private TrainingPlanServiceImpl service;
 
     @BeforeEach
@@ -60,7 +62,7 @@ class TrainingSafetyHttpIntegrationTest {
         var authorization = new TrainingExecutionAuthorization(plans, mock(PlanoDbStorage.class), new ClinicalEligibilityService());
         var controller = new TrainingController(service, plans, mock(GuideProgressRepository.class),
                 mock(WorkoutSessionRepository.class),
-                new TrainingExecutionService(plans, service, authorization, mock(WorkoutSessionRepository.class), mock(com.aneto.registo_horas_service.planos.service.TrainingHistoryService.class)), authorization, mock(com.aneto.registo_horas_service.planos.service.TrainingRights.class));
+                new TrainingExecutionService(plans, service, authorization, mock(WorkoutSessionRepository.class), mock(com.aneto.registo_horas_service.planos.service.TrainingHistoryService.class)), authorization, new TrainingRights(rights, service, plans, helper, authorization, json));
         mvc = standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
         when(plans.getByPlanoById(ID)).thenReturn(PlanoResponseDTO.builder().id(ID.toString())
                 .clienteId(java.util.UUID.fromString(OWNER)).disponivel(true).nomeAluno(OWNER).especialista("revisor").contaAssociada(true).link(LINK).build());
@@ -108,10 +110,24 @@ class TrainingSafetyHttpIntegrationTest {
 
     @Test
     void declaredLimitationReturnsReviewRequiredBeforeDispatch() throws Exception {
-        authenticate("revisor", "ROLE_ESPECIALISTA");
+        var actor = UUID.fromString("12345678-1111-4222-8333-012345678903");
+        var client = UUID.fromString(OWNER);
+        var command = UUID.randomUUID();
+        authenticate(actor.toString(), "ROLE_ESPECIALISTA");
+        var current = plans.getByPlanoById(ID);
+        current.setEspecialista(actor.toString());
+        current.setEstadoPedido("PENDENTE");
+        var balance = mock(TrainingRightRepository.Balance.class);
+        when(balance.getPlanId()).thenReturn(ID);
+        when(balance.getRemaining()).thenReturn(1);
+        when(rights.start(eq(actor), eq(command), eq(client), anyString())).thenReturn(1);
+        when(rights.archive(client, ID, actor, command)).thenReturn(1);
+        when(rights.balances(client)).thenReturn(List.of(balance));
+        when(rights.debit(client, ID)).thenReturn(1);
         var profile = profile();
         profile.setPathology("Lesão no joelho");
         mvc.perform(post("/api/v1/training/plan").param("id", ID.toString())
+                        .header("Idempotency-Key", command.toString())
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile)))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("CLINICAL_REVIEW_REQUIRED"));
@@ -121,18 +137,24 @@ class TrainingSafetyHttpIntegrationTest {
     @Test
     void repeatedGenerationDoesNotAdvanceTheCycleOrTriggerDeload() throws Exception {
         authenticate("revisor", "ROLE_ESPECIALISTA");
+        var fixture = plans.getByPlanoById(ID);
+        fixture.setContaAssociada(false);
+        fixture.setClienteId(null);
+        fixture.setAlunoTempId(ID.toString());
         var current = plans.getByPlanoById(ID);
         current.setSemanaCiclo(3);
         current.setDataUpdate(java.time.LocalDate.now().toString());
-        when(plans.findAtivoAndConcluidoByUsername(OWNER)).thenReturn(Optional.of(current));
+        var profile = profile();
+        profile.setStudentUsername(null);
+        when(plans.findAtivoAndConcluidoByAlunoTempId(ID.toString())).thenReturn(Optional.of(current));
         when(helper.upsert(anyString(), any(), anyString(), eq(ID.toString()), eq(3), eq(false),
                 any(), isNull(), eq("revisor"))).thenReturn(current);
         for (int repeat = 0; repeat < 2; repeat++) {
             mvc.perform(post("/api/v1/training/plan").param("id", ID.toString())
-                            .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile())))
+                            .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile)))
                     .andExpect(status().isAccepted());
         }
-        verify(async, times(2)).gerarEGuardarPlano(any(), eq(OWNER), eq(ID.toString()), anyString(),
+        verify(async, times(2)).gerarEGuardarPlano(any(), eq("revisor"), eq(ID.toString()), anyString(),
                 eq(3), eq(false), anyList(), eq("revisor"));
     }
 
