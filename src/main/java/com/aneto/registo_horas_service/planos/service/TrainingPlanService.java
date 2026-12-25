@@ -29,6 +29,7 @@ public interface TrainingPlanService {
 
     List<ExerciseHistoryResponse> getProgressLogs(String exerciseName, String username);
 
+    void associateConfirmed(java.util.UUID planId, java.util.UUID clientId);
     void associarPlanoAConta(String planId, String novoUsername);
 
 

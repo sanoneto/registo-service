@@ -93,7 +93,7 @@ class TrainingPlanPostgresIT {
                         .setParameter("reader",reader).executeUpdate();
                 session.createNativeMutationQuery("insert into registos.personal_access values (:reader,'PLANOS_TREINOS')")
                         .setParameter("reader",reader).executeUpdate();
-                var service = new PlanoServiceImpl(plans,null,null,session);
+                var service = new PlanoServiceImpl(plans,org.mapstruct.factory.Mappers.getMapper(com.aneto.registo_horas_service.planos.mapper.PlanoMapper.class),null,session);
                 var storage = mock(PlanoDbStorage.class);
                 var auth = new TrainingExecutionAuthorization(service,storage,null);
                 var actor = new UsernamePasswordAuthenticationToken(reader.toString(),null,
@@ -162,6 +162,37 @@ class TrainingPlanPostgresIT {
                 session.createNativeMutationQuery("update registos.legacy_plan_read set revoked_at=current_timestamp where reader_id=:id")
                         .setParameter("id",reader).executeUpdate();
                 assertEquals(0, plans.findVisiblePlans(false,true,reader.toString(),null,null,page).getTotalElements());
+                // Ownership is an explicit UUID change, never derived from a legacy read grant.
+                session.createNativeMutationQuery("alter table auth.tb_users add column username text").executeUpdate();
+                session.createNativeMutationQuery("""
+                    create table registos.training_effective_access(plan_id uuid,source text,payment text,
+                    access_state text,valid_until timestamptz,renew_at timestamptz)
+                    """).executeUpdate();
+                session.createNativeMutationQuery("""
+                    insert into auth.tb_users(public_id,enabled,role,username) values
+                    (gen_random_uuid(),true,'USER','active'),(gen_random_uuid(),true,'ESTAGIARIO','trainee'),
+                    (gen_random_uuid(),false,'USER','disabled'),(gen_random_uuid(),true,'ADMIN','admin'),
+                    (gen_random_uuid(),true,'ESPECIALISTA','coach'),(null,true,'USER','unknown')
+                    """).executeUpdate();
+                assertEquals(java.util.List.of("active","trainee"), plans.associationClients().stream()
+                        .map(PlanoRepository.AssociationClient::getUsername).toList());
+                historical.setEspecialista(reader.toString());
+                session.flush();
+                assertTrue(service.historicalTraining(reader,historical.getId()).isEmpty());
+                assertEquals(0,plans.findVisiblePlans(false,true,new java.util.UUID(0,904).toString(),null,null,page).getTotalElements());
+                assertEquals(0,plans.findVisiblePlans(false,false,reader.toString(),null,null,page).getTotalElements());
+                try {
+                    mvc.perform(get("/api/v1/planos").principal(actor))
+                            .andExpect(status().isOk())
+                            .andExpect(jsonPath("$.totalElements").value(1))
+                            .andExpect(jsonPath("$.content[0].responsavel").value(true))
+                            .andExpect(jsonPath("$.content[0].lifecycle.manage").value(true))
+                            .andExpect(jsonPath("$.content[0].lifecycle.execute").value(false))
+                            .andExpect(jsonPath("$.content[0].disponivel").value(false))
+                            .andExpect(jsonPath("$.content[0].estadoPedido").value("FECHADO"))
+                            .andExpect(jsonPath("$.content[0].clienteId").doesNotExist())
+                            .andExpect(jsonPath("$.content[0].aprovadoEm").doesNotExist());
+                } catch (Exception ex) { throw new AssertionError(ex); }
             });
             sessions.inTransaction(session -> {
                 var repositories = new JpaRepositoryFactory(session);

@@ -368,12 +368,28 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
 
     @Override
     @Transactional
+    public void associateConfirmed(UUID planId, UUID clientId) {
+        var actor = currentActor();
+        if (actor == null || !actor.isAuthenticated()
+                || actor.getAuthorities().stream().noneMatch(a -> "ROLE_ESPECIALISTA".equals(a.getAuthority()))
+                || !planoService.eligibleSpecialist(UUID.fromString(actor.getName()))
+                || !planoService.eligibleAssociationClient(clientId))
+            throw new org.springframework.security.access.AccessDeniedException("Associação não autorizada.");
+        associate(planId.toString(), clientId.toString(), true);
+    }
+
+    @Override
+    @Transactional
     public void associarPlanoAConta(String planId, String novoUsername) {
+        associate(planId, novoUsername, false);
+    }
+
+    private void associate(String planId, String novoUsername, boolean confirmed) {
         if (isBlank(novoUsername)) throw new IllegalArgumentException("Indique a conta do praticante.");
         PlanoResponseDTO plano = planoService.lockPlanForUpdate(UUID.fromString(planId));
         var actor=currentActor();
         if (actor == null || !actor.getName().equals(plano.getEspecialista())
-                || !planoService.canPrescribeFor(novoUsername, actor.getName()))
+                || (!confirmed && !planoService.canPrescribeFor(novoUsername, actor.getName())))
             throw new org.springframework.security.access.AccessDeniedException("Associação não autorizada.");
         boolean privateDraft = com.aneto.registo_horas_service.planos.service.TrainingExecutionAuthorization.privateDraft(plano);
         if (privateDraft) {

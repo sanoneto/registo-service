@@ -72,6 +72,27 @@ class TrainingSafetyHttpIntegrationTest {
     }
 
     @Test
+    void explicitAssociationDoesNotGrantGeneralPrescriptionRights() {
+        var coach=UUID.randomUUID();
+        var client=UUID.randomUUID();
+        authenticate(coach.toString(),"ROLE_ESPECIALISTA");
+        var dto=plans.getByPlanoById(ID);
+        dto.setEspecialista(coach.toString());
+        dto.setEstadoPlano("ATIVO");
+        dto.setEstadoPedido("FINALIZADO");
+        when(plans.eligibleSpecialist(coach)).thenReturn(true);
+        var content=TrainingPlanResponse.builder().userProfile(profile()).build();
+        when(storage.load(LINK)).thenReturn(Optional.of(content));
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                ()->service.associateConfirmed(ID,client));
+        when(plans.eligibleAssociationClient(client)).thenReturn(true);
+        service.associateConfirmed(ID,client);
+        org.junit.jupiter.api.Assertions.assertEquals(client.toString(),content.getUserProfile().getStudentUsername());
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                ()->service.associarPlanoAConta(ID.toString(),client.toString()));
+    }
+
+    @Test
     void correctedAccountRequiresNewClinicalReviewAndPreservesExercises() {
         authenticate("revisor", "ROLE_ESPECIALISTA");
         var target = UUID.randomUUID().toString();

@@ -23,8 +23,9 @@ class PlanoApprovalControllerTest {
     private final PlanoRepository repo=mock(PlanoRepository.class);
     private final PlanoService service=mock(PlanoService.class);
     private final PlanoDbStorage storage=mock(PlanoDbStorage.class);
+    private final TrainingPlanService training=mock(TrainingPlanService.class);
     private final PlanoApprovalController api=new PlanoApprovalController(repo,
-            new TrainingExecutionAuthorization(service,storage,new ClinicalEligibilityService()),mock(TrainingPlanService.class));
+            new TrainingExecutionAuthorization(service,storage,new ClinicalEligibilityService()),training);
     private final Plano plan=new Plano();
     private final PlanoResponseDTO dto=PlanoResponseDTO.builder().id(id.toString()).clienteId(client)
             .especialista(coach.toString()).contaAssociada(true).estadoPedido("FINALIZADO").link("fixture").build();
@@ -39,6 +40,22 @@ class PlanoApprovalControllerTest {
         var auth=new UsernamePasswordAuthenticationToken(subject.toString(),null,AuthorityUtils.createAuthorityList(role));
         auth.setDetails(new VerifiedUsername("fixture"));
         return auth;
+    }
+
+    @Test void associationRequiresOwnerEligibleAccountAndConfirmationButNotPriorAssignment() {
+        var specialist=actor(coach,"ROLE_ESPECIALISTA");
+        var target=UUID.randomUUID();
+        when(repo.eligibleSpecialist(coach)).thenReturn(true);
+        assertThrows(ResponseStatusException.class,()->api.associate(id,target,true,specialist));
+        when(repo.clientName(target)).thenReturn(Optional.of("eligible"));
+        assertThrows(ResponseStatusException.class,()->api.associate(id,target,false,specialist));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->api.associate(id,target,true,actor(UUID.randomUUID(),"ROLE_ESPECIALISTA")));
+        verifyNoInteractions(training);
+        api.associate(id,target,true,specialist);
+        verify(training).associateConfirmed(id,target);
+        assertEquals(target,plan.getClienteId());
+        assertNull(plan.getAprovadoEm());
+        verify(repo,never()).assignedPractitioners(anyString());
     }
 
     @Test void refusesUnassignedSpecialistAdminClientAndStaleRecipient(){

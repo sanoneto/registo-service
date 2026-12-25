@@ -32,6 +32,11 @@ public class PlanoServiceImpl implements PlanoService {
     private static final String UUID_REGEX = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
 
     private final PlanoRepository repository;
+
+    @Override
+    public boolean eligibleAssociationClient(UUID clientId) {
+        return repository.clientName(clientId).filter(name -> !name.isBlank()).isPresent();
+    }
     private final PlanoMapper mapper;
     private final PlanoNotificacaoService planoNotificacaoService;
     private final EntityManager entityManager;

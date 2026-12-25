@@ -98,6 +98,21 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
             + " AND EXISTS (SELECT 1 " + ELIGIBLE + " AND s.public_id=:actor)", nativeQuery=true)
     int claimOpenRequest(@Param("id") UUID id, @Param("actor") UUID actor);
 
+    interface AssociationClient {
+        UUID getPublicId();
+        String getUsername();
+    }
+
+    // No clinical information or assessment availability in the association picker.
+    @Query(value = """
+        SELECT u.public_id AS "publicId", u.username AS username
+        FROM auth.tb_users u
+        WHERE u.enabled AND u.role IN ('USER','ESTAGIARIO')
+          AND u.public_id IS NOT NULL AND trim(u.username) <> ''
+        ORDER BY lower(u.username), u.public_id
+        """, nativeQuery = true)
+    List<AssociationClient> associationClients();
+
     interface AssignedPractitioner {
         UUID getPublicId();
         String getUsername();

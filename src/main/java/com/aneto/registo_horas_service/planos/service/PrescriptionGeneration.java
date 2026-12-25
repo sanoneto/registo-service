@@ -430,7 +430,7 @@ public class PrescriptionGeneration {
                 || stored.getDeterministicPrescription() == null || stored.getUserProfile() == null
                 || !stored.getUserProfile().privateRecipient()
                 || !Objects.equals(source.getAlunoTempId(), stored.getUserProfile().getAlunoTempId())
-                || !plans.canPrescribeFor(owner, authorization.requireIdentity(actor))) throw authorization.inaccessiblePlan();
+                || !plans.eligibleAssociationClient(UUID.fromString(owner))) throw authorization.inaccessiblePlan();
         var profile = stored.getUserProfile().toBuilder().studentName(null).studentUsername(owner)
                 .recipientMode(UserProfileRequest.RecipientMode.EXISTING).alunoTempId(null).build();
         var now = Instant.now();

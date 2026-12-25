@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface PlanoService {
+    boolean eligibleAssociationClient(UUID clientId);
     boolean eligibleSpecialist(UUID actor);
     Optional<String> historicalTraining(UUID reader, UUID id);
     boolean claimOpenRequest(UUID id, UUID actor);

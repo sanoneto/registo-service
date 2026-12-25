@@ -36,14 +36,14 @@ public class PlanoApprovalController {
     public java.util.Map<String,String> associate(@PathVariable UUID planId,@RequestParam UUID clienteId,
             @RequestParam boolean suitabilityConfirmed,Authentication auth) {
         var dto=owned(planId,auth);
-        if (!suitabilityConfirmed || plans.assignedPractitioners(auth.getName()).stream()
-                .noneMatch(client -> clienteId.equals(client.getPublicId())))
+        if (!suitabilityConfirmed || !plans.eligibleSpecialist(UUID.fromString(auth.getName()))
+                || plans.clientName(clienteId).filter(name -> !name.isBlank()).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         if (!clienteId.equals(dto.getClienteId())) {
             if (plans.accessState(planId).isPresent() && !clienteId.toString().equals(dto.getNomeAluno()))
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Verifique o vínculo comercial");
             // Mantém a validação da prescrição e invalida a revisão clínica do titular anterior.
-            trainingPlans.associarPlanoAConta(planId.toString(), clienteId.toString());
+            trainingPlans.associateConfirmed(planId, clienteId);
             plans.findForUpdate(planId).orElseThrow().setClienteId(clienteId);
         }
         return java.util.Map.of("message","Associação confirmada");

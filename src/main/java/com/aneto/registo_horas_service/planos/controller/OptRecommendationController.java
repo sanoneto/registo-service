@@ -21,11 +21,24 @@ public class OptRecommendationController {
     private final ProfileValidationService validation;
     private final PlanoRepository plans;
 
-    @GetMapping("/association-clients")
+    // Older clients cannot identify a plan. Retain the original, narrower scope.
+    @GetMapping(value="/association-clients", params="!planId")
     @PreAuthorize("hasRole('ESPECIALISTA')")
-    public List<PlanoRepository.AssignedPractitioner> associationClients(Authentication actor) {
+    public List<PlanoRepository.AssignedPractitioner> assignedAssociationClients(Authentication actor) {
+        return practitioners(actor);
+    }
+
+    @GetMapping(value="/association-clients", params="planId")
+    @PreAuthorize("hasRole('ESPECIALISTA')")
+    public org.springframework.http.ResponseEntity<List<PlanoRepository.AssociationClient>> associationClients(
+            @RequestParam UUID planId, Authentication actor) {
         authorization.requireSpecialist(actor);
-        return plans.assignedPractitioners(authorization.requireIdentity(actor));
+        var plan = authorization.loadPlan(planId, false);
+        if (!authorization.isAssignedSpecialist(plan, actor)
+                || !plans.eligibleSpecialist(UUID.fromString(authorization.requireIdentity(actor))))
+            throw authorization.inaccessiblePlan();
+        return org.springframework.http.ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(plans.associationClients());
     }
 
     @GetMapping("/practitioners")
