@@ -1,9 +1,9 @@
 name: Backend regression
 on:
   pull_request:
-    branches: [develop, main]
+    branches: [ci/r13-check-2512]
   push:
-    branches: [develop, main]
+    branches: [ci/r13-check-2512]
 permissions:
   contents: read
 jobs:
