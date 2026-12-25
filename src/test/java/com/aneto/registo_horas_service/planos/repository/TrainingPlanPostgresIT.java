@@ -12,6 +12,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 
 import java.time.Instant;
+import com.aneto.registo_horas_service.planos.controller.PlanoController;
+import com.aneto.registo_horas_service.planos.service.Impl.PlanoServiceImpl;
+import com.aneto.registo_horas_service.planos.service.PlanLifecycleService;
+import com.aneto.registo_horas_service.planos.service.TrainingExecutionAuthorization;
+import com.aneto.registo_horas_service.security.TrainingBearerIdentity.VerifiedUsername;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -55,6 +66,53 @@ class TrainingPlanPostgresIT {
                 privatePlan.setEstadoPedido(EstadoPedido.PENDENTE);
                 privatePlan.setLink("fixture/private");
                 plans.save(privatePlan);
+                var historical = new Plano();
+                historical.setNomeAluno("private client");
+                historical.setEspecialista("formerCoach");
+                historical.setEstadoPlano(EstadoPlano.INATIVO);
+                historical.setEstadoPedido(EstadoPedido.FECHADO);
+                historical.setDataFim(java.time.LocalDate.of(2020,1,1));
+                historical.setLink("historical/private");
+                historical.setContaAssociada(false);
+                plans.saveAndFlush(historical);
+                var reader = new java.util.UUID(0, 902);
+                var page = org.springframework.data.domain.PageRequest.of(0, 1);
+                assertEquals(0, plans.findVisiblePlans(false,true,reader.toString(),null,null,page).getTotalElements());
+                session.createNativeMutationQuery("""
+                     insert into registos.legacy_plan_read(plan_id,reader_id,reader_kind,original_name,original_link)
+                     values (:id,:reader,'SPECIALIST','formerCoach','historical/private')
+                     """).setParameter("id",historical.getId()).setParameter("reader",reader).executeUpdate();
+                assertEquals(1, plans.findVisiblePlans(false,true,reader.toString(),null,EstadoPlano.INATIVO,page).getTotalElements());
+                assertEquals(0, plans.findVisiblePlans(false,false,reader.toString(),null,null,page).getTotalElements());
+                assertEquals(0, plans.findVisiblePlans(false,true,reader.toString(),"private",null,page).getTotalElements());
+                var service = new PlanoServiceImpl(plans,null,null,session);
+                var storage = mock(PlanoDbStorage.class);
+                var auth = new TrainingExecutionAuthorization(service,storage,null);
+                var actor = new UsernamePasswordAuthenticationToken(reader.toString(),null,
+                        AuthorityUtils.createAuthorityList("ROLE_ESPECIALISTA"));
+                actor.setDetails(new VerifiedUsername("formerCoach"));
+                var mvc = MockMvcBuilders.standaloneSetup(new PlanoController(new PlanLifecycleService(auth,plans),
+                        service,null,auth)).build();
+                try {
+                    mvc.perform(get("/api/v1/planos?page=0&size=100").principal(actor))
+                            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                            .andExpect(jsonPath("$.content[0].nomeAluno").value("Plano histórico"))
+                            .andExpect(jsonPath("$.content[0].responsavel").value(false))
+                            .andExpect(jsonPath("$.content[0].disponivel").value(false))
+                            .andExpect(jsonPath("$.content[0].lifecycle.manage").value(false))
+                            .andExpect(jsonPath("$.content[0].lifecycle.execute").value(false))
+                            .andExpect(jsonPath("$.content[0].link").doesNotExist())
+                            .andExpect(jsonPath("$.content[0].estadoPedido").value("FECHADO"));
+                } catch (Exception ex) { throw new AssertionError(ex); }
+                verify(storage).snapshots(java.util.List.of());
+                historical.setLink("changed");
+                session.flush();
+                assertEquals(0, plans.findVisiblePlans(false,true,reader.toString(),null,null,page).getTotalElements());
+                historical.setLink("historical/private");
+                session.flush();
+                session.createNativeMutationQuery("update registos.legacy_plan_read set revoked_at=current_timestamp where reader_id=:id")
+                        .setParameter("id",reader).executeUpdate();
+                assertEquals(0, plans.findVisiblePlans(false,true,reader.toString(),null,null,page).getTotalElements());
             });
             sessions.inTransaction(session -> {
                 var repositories = new JpaRepositoryFactory(session);

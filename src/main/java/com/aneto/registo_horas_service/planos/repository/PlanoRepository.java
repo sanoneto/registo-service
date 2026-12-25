@@ -232,6 +232,14 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     @Query("""
             SELECT p FROM Plano p
             WHERE ((:specialist = true AND p.especialista = :principal)
+                OR (:specialist = true AND p.alunoTempId IS NULL
+                    AND p.especialista <> 'Sem Especialista'
+                    AND function('regexp_like', p.especialista, '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$') = false
+                    AND CAST(:nome AS string) IS NULL
+                    AND EXISTS (SELECT r.planId FROM LegacyPlanRead r
+                        WHERE r.planId=p.id AND r.readerKind='SPECIALIST' AND r.revokedAt IS NULL
+                          AND cast(r.readerId AS string)=:principal
+                          AND r.originalName=p.especialista AND r.originalLink=p.link))
                 OR (:admin = false AND :specialist = false AND p.contaAssociada = true
                     AND cast(p.clienteId as string) = :principal))
             AND (CAST(:nome AS string) IS NULL OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', CAST(:nome AS string), '%')))

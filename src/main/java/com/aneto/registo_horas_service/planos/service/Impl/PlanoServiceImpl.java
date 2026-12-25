@@ -184,6 +184,15 @@ public class PlanoServiceImpl implements PlanoService {
         List<PlanoResponseDTO> dtoList = entidadePage.getContent()
                 .stream()
                 .map(plan -> {
+                    // A historical grant permits a list entry only, never management or execution.
+                    if (specialist && !principal.equals(plan.getEspecialista())) {
+                        return PlanoResponseDTO.builder().id(plan.getId().toString())
+                                .nomeAluno("Plano histórico")
+                                .estadoPlano(Objects.toString(plan.getEstadoPlano(), null))
+                                .estadoPedido(plan.getEstadoPedido() == null ? null : plan.getEstadoPedido().getDescricao())
+                                .dataFim(Objects.toString(plan.getDataFim(), null))
+                                .dataCreate(Objects.toString(plan.getDataCreate(), null)).build();
+                    }
                     var dto=toEnrichedResponse(plan);
                     dto.setResponsavel(specialist && principal.equals(plan.getEspecialista()));
                     if (!admin && !dto.isResponsavel()) {
@@ -196,8 +205,10 @@ public class PlanoServiceImpl implements PlanoService {
                 })
                 .collect(Collectors.toCollection(ArrayList::new));
 
-        if (!dtoList.isEmpty()) {
-            var rows = repository.dashboardRows(entidadePage.getContent().stream().map(Plano::getId).toList())
+        var dashboardIds = entidadePage.getContent().stream()
+                .filter(p -> !specialist || principal.equals(p.getEspecialista())).map(Plano::getId).toList();
+        if (!dashboardIds.isEmpty()) {
+            var rows = repository.dashboardRows(dashboardIds)
                     .stream().collect(Collectors.toMap(row -> row.getId().toString(), row -> row));
             for (var dto : dtoList) {
                 var row = rows.get(dto.getId());
