@@ -105,6 +105,18 @@ class TrainingPlanPostgresIT {
                             .andExpect(jsonPath("$.content[0].estadoPedido").value("FECHADO"));
                 } catch (Exception ex) { throw new AssertionError(ex); }
                 verify(storage).snapshots(java.util.List.of());
+                var temp = new java.util.UUID(0, 903).toString();
+                historical.setAlunoTempId("private:" + temp);
+                session.flush();
+                assertEquals(0, plans.findVisiblePlans(false,true,reader.toString(),null,null,page).getTotalElements());
+                historical.setAlunoTempId(temp);
+                session.flush();
+                assertEquals(1, plans.findVisiblePlans(false,true,reader.toString(),null,null,page).getTotalElements());
+                assertEquals(0, plans.findVisiblePlans(false,true,new java.util.UUID(0,904).toString(),null,null,page).getTotalElements());
+                historical.setContaAssociada(true);
+                session.flush();
+                assertEquals(0, plans.findVisiblePlans(false,true,reader.toString(),null,null,page).getTotalElements());
+                historical.setContaAssociada(false);
                 historical.setLink("changed");
                 session.flush();
                 assertEquals(0, plans.findVisiblePlans(false,true,reader.toString(),null,null,page).getTotalElements());
