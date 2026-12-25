@@ -415,7 +415,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
                 .objetivo(plano.getObjetivo())
                 .especialista(plano.getEspecialista())
                 .estadoPlano(EstadoPlano.valueOf(plano.getEstadoPlano()))
-                .estadoPedido(EstadoPedido.PENDENTE)
+                .estadoPedido("FECHADO".equals(plano.getEstadoPedido()) ? EstadoPedido.FECHADO : EstadoPedido.PENDENTE)
                 .link(plano.getLink())
                 .recommended(privateDraft ? novoUsername : plano.getRecommended())
                 .semanaCiclo(plano.getSemanaCiclo())

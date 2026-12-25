@@ -114,10 +114,18 @@ public class PlanLifecycleService {
         var entity=plans.findForUpdate(id).orElseThrow(auth::inaccessiblePlan);
         var p=auth.loadPlan(id,false);
         auth.requirePublisher(p,actor);
-        if (!p.isContaAssociada() || entity.getEstadoPedido()!=EstadoPedido.PENDENTE
-                || entity.getDataFim()!=null || end==null || end.isBefore(today())
+        boolean renewal = entity.getDataFim()!=null && entity.getDataFim().isBefore(today());
+        if (!p.isContaAssociada() || (entity.getEstadoPedido()!=EstadoPedido.PENDENTE
+                && !(renewal && entity.getEstadoPedido()==EstadoPedido.FECHADO))
+                || (entity.getDataFim()!=null && !renewal) || end==null || end.isBefore(today())
                 || entity.getDataInicio()!=null && end.isBefore(entity.getDataInicio()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Confirme o prazo do treino e o estado atual.");
+        if (renewal) {
+            if (!auth.isAssignedSpecialist(p,actor) || p.getClienteId()==null) throw auth.inaccessiblePlan();
+            entity.setAprovadoEm(null);
+            entity.setAprovadoPor(null);
+            entity.setEstadoPedido(EstadoPedido.PENDENTE);
+        }
         entity.setDataFim(end);
     }
 

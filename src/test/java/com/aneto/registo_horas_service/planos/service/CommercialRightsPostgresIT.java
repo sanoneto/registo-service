@@ -95,7 +95,8 @@ class CommercialRightsPostgresIT {
                 .setProperty("hibernate.connection.password","training_local_test")
                 .buildSessionFactory()) {
             String migrations=Files.readString(Path.of("src/main/resources/db/migration/V46__limites_pedidos_treino.sql"))
-                +Files.readString(Path.of("src/main/resources/db/migration/V47__direitos_comerciais_treino.sql"));
+                +Files.readString(Path.of("src/main/resources/db/migration/V47__direitos_comerciais_treino.sql"))
+                +Files.readString(Path.of("src/main/resources/db/migration/V48__associacao_sem_consumo_imediato.sql"));
             sessions.inTransaction(s->s.doWork(db->{
                 try(var stmt=db.createStatement()){
                     stmt.execute("""
@@ -116,6 +117,34 @@ class CommercialRightsPostgresIT {
                         CREATE TABLE registos.plano_dados(link text primary key,dados jsonb,atualizado_em timestamptz,username text);
                         """);
                     stmt.execute(migrations);
+                    var archiveTest=db.setSavepoint();
+                    stmt.execute("""
+                        DO $$
+                        DECLARE c uuid := gen_random_uuid(); p uuid := gen_random_uuid();
+                        BEGIN
+                          INSERT INTO registos.planos(id,conta_associada,estado_plano,estado_pedido,data_fim,link)
+                            VALUES(p,false,'INATIVO','FECHADO',current_date-1,'archive');
+                          UPDATE registos.planos SET conta_associada=true WHERE id=p;
+                          UPDATE registos.planos SET cliente_id=c WHERE id=p;
+                          IF NOT EXISTS (SELECT 1 FROM registos.planos WHERE id=p AND cliente_id=c AND aprovado_em IS NULL
+                             AND estado_pedido='FECHADO' AND data_fim=current_date-1 AND associacao_diferida)
+                            THEN RAISE EXCEPTION 'archive changed'; END IF;
+                          UPDATE registos.planos SET estado_pedido='PENDENTE',data_fim=current_date+7 WHERE id=p;
+                          UPDATE registos.planos SET estado_pedido='FINALIZADO',estado_plano='ATIVO' WHERE id=p;
+                          BEGIN
+                            UPDATE registos.planos SET aprovado_em=now() WHERE id=p;
+                            RAISE EXCEPTION 'approval without right';
+                          EXCEPTION WHEN check_violation THEN IF SQLERRM <> 'TRAINING_NO_RIGHT' THEN RAISE; END IF; END;
+                          INSERT INTO billing.tb_subscriptions VALUES(42,'ACTIVE',c,'renew',now()+interval '1 day','PLANOS_TREINOS',null);
+                          UPDATE registos.planos SET cliente_id=c WHERE id=p;
+                          IF EXISTS(SELECT FROM registos.training_right WHERE client_id=c) THEN RAISE EXCEPTION 'early debit'; END IF;
+                          UPDATE registos.planos SET aprovado_em=now() WHERE id=p;
+                          UPDATE registos.planos SET aprovado_em=NULL WHERE id=p;
+                          UPDATE registos.planos SET aprovado_em=now() WHERE id=p;
+                          IF (SELECT count(*) FROM registos.training_right WHERE client_id=c AND plan_id=p)<>1 THEN RAISE EXCEPTION 'wrong debit'; END IF;
+                        END $$;
+                        """);
+                    db.rollback(archiveTest);
                     stmt.execute("INSERT INTO billing.tb_subscriptions VALUES(1,'ACTIVE','"+client+"','unique',now()+interval '1 day','PLANOS_TREINOS',null)");
                     stmt.execute("INSERT INTO registos.planos VALUES('"+id+"','"+client+"',true,'ATIVO','PENDENTE',null,null,'plan')");
                     stmt.execute("INSERT INTO registos.plano_dados VALUES('plan','{}')");

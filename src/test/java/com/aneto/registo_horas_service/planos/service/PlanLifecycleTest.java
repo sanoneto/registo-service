@@ -16,6 +16,29 @@ class PlanLifecycleTest {
     private final PlanLifecycleService service=new PlanLifecycleService(auth,mock(PlanoRepository.class));
     private final PlanoResponseDTO plan=PlanoResponseDTO.builder().estadoPlano("ATIVO").estadoPedido("PENDENTE").build();
 
+    @Test void renewalKeepsPlanPendingAndRequiresResponsibleSpecialist() {
+        var repo=mock(PlanoRepository.class);
+        var lifecycle=new PlanLifecycleService(auth,repo);
+        var entity=new com.aneto.registo_horas_service.planos.modelos.Plano();
+        var id=java.util.UUID.randomUUID();
+        var end=PlanLifecycleService.today().plusDays(30);
+        entity.setEstadoPedido(com.aneto.registo_horas_service.planos.enums.EstadoPedido.FECHADO);
+        entity.setDataFim(PlanLifecycleService.today().minusDays(1));
+        entity.setAprovadoEm(java.time.Instant.now());
+        plan.setContaAssociada(true);
+        plan.setClienteId(java.util.UUID.randomUUID());
+        when(repo.findForUpdate(id)).thenReturn(java.util.Optional.of(entity));
+        when(auth.loadPlan(id,false)).thenReturn(plan);
+        when(auth.inaccessiblePlan()).thenReturn(new org.springframework.security.access.AccessDeniedException("negado"));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,()->lifecycle.defineTrainingEnd(id,end,actor));
+        when(auth.isAssignedSpecialist(plan,actor)).thenReturn(true);
+        lifecycle.defineTrainingEnd(id,end,actor);
+        assertEquals(end,entity.getDataFim());
+        assertNull(entity.getAprovadoEm());
+        assertEquals("PENDENTE",entity.getEstadoPedido().name());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->lifecycle.defineTrainingEnd(id,end.plusDays(2),actor));
+    }
+
     @Test void activationAndReviewAloneDoNotAllowExecution() {
         plan.setEstadoPedido("FINALIZADO");
         plan.setContaAssociada(true);
