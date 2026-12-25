@@ -28,6 +28,21 @@ public class PlanoController {
     private final TrainingExecutionService execution;
     private final TrainingExecutionAuthorization authorization;
 
+    @PreAuthorize("hasRole('ESPECIALISTA')")
+    @GetMapping(value="/{id}/historico", produces="application/json")
+    public ResponseEntity<String> historicalTraining(@PathVariable UUID id, Authentication actor) {
+        String reader = authorization.requireIdentity(actor);
+        if (!authorization.hasRole(actor, "ESPECIALISTA")) throw authorization.inaccessiblePlan();
+        UUID uuid;
+        try {
+            uuid = UUID.fromString(reader);
+        } catch (IllegalArgumentException ex) {
+            throw authorization.inaccessiblePlan();
+        }
+        String days = planoService.historicalTraining(uuid, id).orElseThrow(authorization::inaccessiblePlan);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(days);
+    }
+
     @PreAuthorize("hasAnyRole('ADMIN','ESPECIALISTA')")
     @PostMapping("/{id}/ativar")
     public ResponseEntity<Void> activate(@PathVariable UUID id, Authentication actor,

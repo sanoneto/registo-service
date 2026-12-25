@@ -40,6 +40,7 @@ class TrainingPlanPostgresIT {
                 .setProperty("hibernate.connection.url", url)
                 .setProperty("hibernate.connection.username", "training_test")
                 .setProperty("hibernate.connection.password", "training_local_test")
+                .setPhysicalNamingStrategy(new org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy())
                 .setProperty("hibernate.hbm2ddl.create_namespaces", "true")
                 .setProperty("hibernate.hbm2ddl.auto", "create-drop")
                 .buildSessionFactory()) {
@@ -85,6 +86,13 @@ class TrainingPlanPostgresIT {
                 assertEquals(1, plans.findVisiblePlans(false,true,reader.toString(),null,EstadoPlano.INATIVO,page).getTotalElements());
                 assertEquals(0, plans.findVisiblePlans(false,false,reader.toString(),null,null,page).getTotalElements());
                 assertEquals(0, plans.findVisiblePlans(false,true,reader.toString(),"private",null,page).getTotalElements());
+                session.createNativeMutationQuery("create schema if not exists auth").executeUpdate();
+                session.createNativeMutationQuery("create table auth.tb_users(public_id uuid,enabled boolean,role text)").executeUpdate();
+                session.createNativeMutationQuery("create table registos.personal_access(account_id uuid,plan text)").executeUpdate();
+                session.createNativeMutationQuery("insert into auth.tb_users values (:reader,true,'ESPECIALISTA')")
+                        .setParameter("reader",reader).executeUpdate();
+                session.createNativeMutationQuery("insert into registos.personal_access values (:reader,'PLANOS_TREINOS')")
+                        .setParameter("reader",reader).executeUpdate();
                 var service = new PlanoServiceImpl(plans,null,null,session);
                 var storage = mock(PlanoDbStorage.class);
                 var auth = new TrainingExecutionAuthorization(service,storage,null);
@@ -103,8 +111,37 @@ class TrainingPlanPostgresIT {
                             .andExpect(jsonPath("$.content[0].lifecycle.execute").value(false))
                             .andExpect(jsonPath("$.content[0].link").doesNotExist())
                             .andExpect(jsonPath("$.content[0].estadoPedido").value("FECHADO"));
+                    var doc = mapper.readTree("""
+                        {"userProfile":{"name":"secret"},"plan":[{"day":"A","exercises":[
+                        {"name":"Remada","sets":"3","reps":"10","notas":"secret","videoUrl":"secret"}]}]}
+                        """);
+                    session.persist(new PlanoDados(historical.getLink(),doc,null,"fixture"));
+                    session.flush();
+                    var hid = historical.getId();
+                    assertTrue(service.historicalTraining(reader,hid).isEmpty());
+                    session.createNativeMutationQuery("""
+                        update registos.legacy_plan_read r set recorded_by='R13-20261225-130323-041a6de9',
+                        evidence=concat('R13 autovalidacao 0B45C86A135FE400E7CC2883237ED211D5A75872CC365D63908292AA81109A91 ',
+                        encode(sha256(convert_to(cast(to_jsonb(p) as text),'UTF8')),'hex'),' ',
+                        encode(sha256(convert_to(cast(to_jsonb(d) as text),'UTF8')),'hex'))
+                        from registos.planos p join registos.plano_dados d on d.link=p.link
+                        where r.plan_id=p.id and p.id=:id
+                        """).setParameter("id",hid).executeUpdate();
+                    mvc.perform(get("/api/v1/planos").principal(actor))
+                            .andExpect(jsonPath("$.content[0].nomeAluno").value("private client"))
+                            .andExpect(jsonPath("$.content[0].consultaHistorica").value(true))
+                            .andExpect(jsonPath("$.content[0].responsavel").value(false));
+                    var res = mvc.perform(get("/api/v1/planos/{id}/historico",hid).principal(actor))
+                            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                            .andExpect(jsonPath("$[0].exercises[0].name").value("Remada"))
+                            .andExpect(jsonPath("$[0].exercises[0].sets").value("3")).andReturn();
+                    assertFalse(res.getResponse().getContentAsString().contains("secret"));
+                    assertTrue(service.historicalTraining(new java.util.UUID(0,904),hid).isEmpty());
+                    session.createNativeMutationQuery("update registos.legacy_plan_read set revoked_at=now()").executeUpdate();
+                    assertTrue(service.historicalTraining(reader,hid).isEmpty());
+                    session.createNativeMutationQuery("update registos.legacy_plan_read set revoked_at=null").executeUpdate();
                 } catch (Exception ex) { throw new AssertionError(ex); }
-                verify(storage).snapshots(java.util.List.of());
+                verify(storage,org.mockito.Mockito.times(2)).snapshots(java.util.List.of());
                 var temp = new java.util.UUID(0, 903).toString();
                 historical.setAlunoTempId("private:" + temp);
                 session.flush();

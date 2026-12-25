@@ -16,5 +16,7 @@ public class LegacyPlanRead {
     @Id @Column(name="reader_kind") private String readerKind;
     @Column(name="original_name") private String originalName;
     @Column(name="original_link") private String originalLink;
+    @Column(name="recorded_by") private String recordedBy;
+    @Column(name="evidence") private String evidence;
     @Column(name="revoked_at") private Instant revokedAt;
 }

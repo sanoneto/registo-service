@@ -22,6 +22,7 @@ public class PlanoResponseDTO implements Serializable {
     private java.time.Instant aprovadoEm;
     private boolean disponivel;
     private boolean responsavel;
+    private boolean consultaHistorica;
     private String objetivo;
     private String especialista;
     private String nomeEspecialista;

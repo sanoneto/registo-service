@@ -12,6 +12,7 @@ import java.util.UUID;
 
 public interface PlanoService {
     boolean eligibleSpecialist(UUID actor);
+    Optional<String> historicalTraining(UUID reader, UUID id);
     boolean claimOpenRequest(UUID id, UUID actor);
     boolean commercialAccessBlocked(String planId);
     PlanoResponseDTO createPlano(PlanoRequestDTO request);

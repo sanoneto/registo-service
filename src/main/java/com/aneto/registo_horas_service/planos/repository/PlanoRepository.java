@@ -26,6 +26,42 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
         String getUsername();
     }
 
+    // A generic legacy grant is list-only. Only the sealed R13 batch can disclose names and training.
+    String R13 = """
+        FROM registos.legacy_plan_read r
+        JOIN registos.planos p ON p.id=r.plan_id AND p.link=r.original_link AND p.especialista=r.original_name
+        JOIN registos.plano_dados d ON d.link=p.link
+        WHERE r.reader_id=:reader AND r.reader_kind='SPECIALIST' AND r.revoked_at IS NULL
+          AND EXISTS (SELECT 1 FROM auth.tb_users s JOIN registos.personal_access a ON a.account_id=s.public_id
+              WHERE s.public_id=r.reader_id AND s.enabled AND s.role='ESPECIALISTA' AND a.plan='PLANOS_TREINOS')
+          AND r.recorded_by='R13-20261225-130323-041a6de9'
+          AND p.cliente_id IS NULL AND p.aprovado_em IS NULL AND p.aprovado_por IS NULL
+          AND (p.aluno_temp_id IS NULL OR (NOT p.conta_associada AND p.aluno_temp_id ~ '^[0-9a-f-]{36}$'))
+          AND r.evidence=concat('R13 autovalidacao 0B45C86A135FE400E7CC2883237ED211D5A75872CC365D63908292AA81109A91 ',
+              encode(sha256(convert_to(cast(to_jsonb(p) as text),'UTF8')),'hex'),' ',
+              encode(sha256(convert_to(cast(to_jsonb(d) as text),'UTF8')),'hex'))
+          AND NOT EXISTS (SELECT 1 FROM registos.planos other WHERE other.link=p.link AND other.id<>p.id)
+        """;
+
+    @Query(value="SELECT p.id " + R13 + " AND p.id IN (:ids)", nativeQuery=true)
+    List<UUID> historicalIds(@Param("reader") UUID reader, @Param("ids") List<UUID> ids);
+
+    @Query(value="""
+        SELECT cast((
+            SELECT jsonb_agg(jsonb_build_object('day',day.item->>'day','exercises',(
+                SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+                    'name',e.item->>'name','sets',e.item->>'sets','reps',e.item->>'reps',
+                    'tempo',e.item->>'tempo','rest',e.item->>'rest','rpe',e.item->>'rpe',
+                    'weight',e.item->>'weight','cargaAtual',e.item->>'cargaAtual',
+                    'equipment',e.item->>'equipment','muscleGroup',e.item->>'muscleGroup'
+                )) ORDER BY e.ord)
+                FROM jsonb_array_elements(day.item->'exercises') WITH ORDINALITY AS e(item,ord)
+            )) ORDER BY day.ord)
+            FROM jsonb_array_elements(d.dados->'plan') WITH ORDINALITY AS day(item,ord)
+        ) as text)
+        """ + R13 + " AND p.id=:id", nativeQuery=true)
+    Optional<String> historicalTraining(@Param("reader") UUID reader, @Param("id") UUID id);
+
     String ELIGIBLE = """
         FROM auth.tb_users s
         WHERE s.enabled AND s.role='ESPECIALISTA'

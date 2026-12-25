@@ -37,6 +37,12 @@ public class PlanoServiceImpl implements PlanoService {
     private final EntityManager entityManager;
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<String> historicalTraining(UUID reader, UUID id) {
+        return repository.historicalTraining(reader, id);
+    }
+
+    @Override
     public boolean eligibleSpecialist(UUID actor) {
         return repository.eligibleSpecialist(actor);
     }
@@ -181,13 +187,17 @@ public class PlanoServiceImpl implements PlanoService {
             default -> null;
         };
         var entidadePage = repository.visiblePage(admin, specialist, principal, nomeFiltro, estadoPlano, pedido, pageable);
+        var candidates = entidadePage.getContent().stream()
+                .filter(p -> specialist && !principal.equals(p.getEspecialista())).map(Plano::getId).toList();
+        Set<UUID> historical = candidates.isEmpty() || !principal.matches(UUID_REGEX) ? Set.of()
+                : new HashSet<>(repository.historicalIds(UUID.fromString(principal), candidates));
         List<PlanoResponseDTO> dtoList = entidadePage.getContent()
                 .stream()
                 .map(plan -> {
-                    // A historical grant permits a list entry only, never management or execution.
+                    boolean readable = historical.contains(plan.getId());
                     if (specialist && !principal.equals(plan.getEspecialista())) {
                         return PlanoResponseDTO.builder().id(plan.getId().toString())
-                                .nomeAluno("Plano histórico")
+                                .nomeAluno(readable ? plan.getNomeAluno() : "Plano histórico").consultaHistorica(readable)
                                 .estadoPlano(Objects.toString(plan.getEstadoPlano(), null))
                                 .estadoPedido(plan.getEstadoPedido() == null ? null : plan.getEstadoPedido().getDescricao())
                                 .dataFim(Objects.toString(plan.getDataFim(), null))
