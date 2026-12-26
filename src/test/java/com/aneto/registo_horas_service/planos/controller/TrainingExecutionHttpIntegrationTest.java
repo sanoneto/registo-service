@@ -285,6 +285,21 @@ class TrainingExecutionHttpIntegrationTest {
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Acesso negado: Não tem permissões para esta ação."));
     }
 
+    @org.junit.jupiter.api.Test
+    void personalSessionIsSeparateFromSpecialistObservation() throws Exception {
+        var data = prescription(false,false);
+        stored("FINALIZADO",data);
+        when(training.getStatusDoPlano(PLAN.toString())).thenReturn(
+            com.aneto.registo_horas_service.planos.dto.response.PlanoStatusResponse.builder().plano(data).build());
+        var url="/api/v1/training/plan/"+PLAN+"/status";
+        var observer=bearer(REVIEWER,"ESPECIALISTA");
+        mvc.perform(get(url).header("Authorization",observer)).andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.plano.personalSessionEligible").value(false));
+        mvc.perform(get(WORKOUT).param("day","A").header("Authorization",observer)).andExpect(status().isForbidden());
+        mvc.perform(get(url).header("Authorization",bearer(OWNER,"USER"))).andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.plano.personalSessionEligible").value(true));
+    }
+
     private void stored(String status, TrainingPlanResponse prescription) {
         var row = PlanoResponseDTO.builder().id(PLAN.toString()).nomeAluno(OWNER).especialista(REVIEWER)
                 .link(LINK).contaAssociada(true).estadoPlano("ATIVO").estadoPedido(status).clienteId(UUID.fromString(OWNER)).disponivel("FINALIZADO".equals(status)).build();

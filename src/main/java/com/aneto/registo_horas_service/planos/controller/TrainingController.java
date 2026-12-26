@@ -156,6 +156,7 @@ public class TrainingController {
             status.getPlano().setLegacyReadOnly(true);
         }
         if (status.getPlano()!=null) {
+            status.getPlano().setPersonalSessionEligible(executionAuthorization.isOwner(access, authentication));
             status.getPlano().setExecutionEligible(!status.getPlano().isLegacyReadOnly()
                     && executionAuthorization.eligibleSnapshot(access,authentication));
         }
