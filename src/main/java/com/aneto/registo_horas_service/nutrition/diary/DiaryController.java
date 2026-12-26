@@ -1,0 +1,107 @@
+package com.aneto.registo_horas_service.nutrition.diary;
+
+import com.aneto.registo_horas_service.security.TrainingBearerIdentity.VerifiedUsername;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.*;
+import org.springframework.http.*;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import java.time.LocalDate;
+import java.util.*;
+
+@RestController
+@RequestMapping("/api/v1/training/diary")
+@ConditionalOnProperty(name="nutrition.diary.enabled",havingValue="true")
+class DiaryController {
+    private final DiaryService service;
+    private final DiaryCatalog catalog;
+    private final Set<String> adults;
+
+    DiaryController(DiaryService service, DiaryCatalog catalog,
+                    @Value("${nutrition.diary.verified-adults:}") String adults){
+        this.service=service;
+        this.catalog=catalog;
+        this.adults=new HashSet<>(Arrays.asList(adults.split(",")));
+    }
+
+    private UUID owner(Authentication actor){
+        if(actor==null || !(actor.getDetails() instanceof VerifiedUsername)
+                || !adults.contains(actor.getName()) || actor.getAuthorities().size()!=1
+                || actor.getAuthorities().stream().noneMatch(a->"ROLE_USER".equals(a.getAuthority())))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return UUID.fromString(actor.getName());
+    }
+
+    @GetMapping("/foods")
+    Collection<DiaryCatalog.Food> foods(Authentication actor){
+        owner(actor);
+        return catalog.foods.values();
+    }
+
+    @GetMapping
+    DiaryService.Period period(Authentication actor,@RequestParam LocalDate from,@RequestParam int days){
+        return service.period(owner(actor),from,days);
+    }
+
+    @PostMapping("/meals")
+    DiaryService.Meal create(Authentication actor,@RequestBody DiaryService.Command command){
+        return service.save(owner(actor),null,command);
+    }
+
+    @PutMapping("/meals/{id}")
+    DiaryService.Meal edit(Authentication actor,@PathVariable UUID id,@RequestBody DiaryService.Command command){
+        return service.save(owner(actor),id,command);
+    }
+
+    @DeleteMapping("/meals/{id}")
+    void remove(Authentication actor,@PathVariable UUID id,@RequestParam long revision){
+        service.remove(owner(actor),id,revision);
+    }
+
+    @PostMapping("/water")
+    DiaryService.Water drink(Authentication actor,@RequestBody DiaryService.Water water){
+        return service.drink(owner(actor),water);
+    }
+
+    @DeleteMapping("/water/{id}")
+    void removeWater(Authentication actor,@PathVariable UUID id,@RequestParam long revision){
+        service.removeWater(owner(actor),id,revision);
+    }
+
+    @GetMapping("/export")
+    DiaryService.Archive export(Authentication actor){return service.export(owner(actor));}
+
+    @DeleteMapping
+    void erase(Authentication actor,@RequestHeader("X-Confirm-Erase") String confirmation){
+        if(!"APAGAR".equals(confirmation)) throw new IllegalArgumentException();
+        service.erase(owner(actor));
+    }
+
+    @GetMapping("/plus")
+    SimulatedBilling.Status plus(Authentication actor){return service.plus(owner(actor));}
+
+    @PutMapping("/plus")
+    SimulatedBilling.Status change(Authentication actor,@RequestBody SimulatedBilling.Change command){
+        return service.change(owner(actor),command);
+    }
+
+    @PostMapping("/analyses")
+    DiaryService.Suggestion mock(Authentication actor,@RequestHeader("Idempotency-Key") UUID key,
+                                 jakarta.servlet.http.HttpServletRequest request) throws java.io.IOException {
+        if(request.getInputStream().read()!=-1) throw new IllegalArgumentException();
+        return service.mock(owner(actor),key);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Void> status(ResponseStatusException error){return ResponseEntity.status(error.getStatusCode()).build();}
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    void invalid(){}
+
+    @ExceptionHandler({DataIntegrityViolationException.class,OptimisticLockingFailureException.class})
+    @ResponseStatus(HttpStatus.CONFLICT)
+    void conflict(){}
+}

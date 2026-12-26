@@ -1,0 +1,56 @@
+package com.aneto.registo_horas_service.nutrition.diary;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.stereotype.Component;
+import java.io.IOException;
+import java.math.*;
+import java.util.*;
+import java.util.function.Function;
+import static java.util.stream.Collectors.toUnmodifiableMap;
+
+@Component
+class DiaryCatalog {
+    static final String SOURCE = "USDA FoodData Central · SR Legacy 2018-04 · CC0 · 100 g";
+    record Food(int id,String name,BigDecimal kcal,BigDecimal protein,BigDecimal carbs,BigDecimal fats) {}
+    record Portion(int foodId, BigDecimal quantity, String unit) {}
+    record Item(Food food, String source, BigDecimal quantity, String unit, BigDecimal grams) {}
+    record Total(BigDecimal kcal, BigDecimal protein, BigDecimal carbs, BigDecimal fats) {}
+    final Map<Integer,Food> foods;
+
+    DiaryCatalog(ObjectMapper mapper) throws IOException {
+        try(var stream = new ClassPathResource("nutrition/diary-usda-2018.json").getInputStream()){
+            foods = Arrays.stream(mapper.readValue(stream, Food[].class))
+                    .collect(toUnmodifiableMap(Food::id, Function.identity()));
+        }
+    }
+
+    Item snapshot(Portion portion) {
+        if(portion == null || !foods.containsKey(portion.foodId())) throw new IllegalArgumentException();
+        var quantity = portion.quantity();
+        if(quantity == null || quantity.signum() <= 0 || quantity.scale() > 2 || quantity.scale() < 0
+                || quantity.compareTo(BigDecimal.valueOf(5000)) > 0) throw new IllegalArgumentException();
+        // No validated densities in this edition. Never convert millilitres as grams.
+        var grams = switch(Objects.toString(portion.unit(),"")){
+            case "g" -> quantity;
+            case "kg" -> quantity.movePointRight(3);
+            default -> throw new IllegalArgumentException();
+        };
+        if(grams.compareTo(BigDecimal.valueOf(5000)) > 0) throw new IllegalArgumentException();
+        return new Item(foods.get(portion.foodId()), SOURCE, quantity, portion.unit(), grams);
+    }
+
+    static Total total(List<Item> items){
+        return new Total(sum(items,Food::kcal),sum(items,Food::protein),sum(items,Food::carbs),sum(items,Food::fats));
+    }
+
+    private static BigDecimal sum(List<Item> items, Function<Food,BigDecimal> nutrient){
+        BigDecimal value = BigDecimal.ZERO;
+        for(var item:items){
+            var n = nutrient.apply(item.food());
+            if(n == null) return null;
+            value = value.add(n.multiply(item.grams()).movePointLeft(2));
+        }
+        return value.setScale(2,RoundingMode.HALF_UP);
+    }
+}
