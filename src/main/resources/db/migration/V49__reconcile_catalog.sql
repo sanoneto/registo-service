@@ -112,7 +112,7 @@ INSERT INTO map49 VALUES
 (87,87,'Dead Bug com Carga','Weighted Dead Bug'),
 (88,627,'Supino Inclinado Halteres','Incline Dumbbell Bench Press'),
 (89,89,'Remada Serrote','One-Arm Dumbbell Row'),
-(90,567,'CURL / Bicep com Halteres','Dumbbell Biceps Curl'),
+(90,90,'CURL / Bicep com Halteres','Dumbbell Biceps Curl (Legacy)'),
 (91,91,'Chest Press Bar','Flat Barbell Bench Press'),
 (92,79,'Agachamento Cálice','Goblet Squat'),
 (93,93,'Bird Dog com Carga','Weighted Bird Dog'),
@@ -154,7 +154,7 @@ INSERT INTO map49 VALUES
 (132,132,'Alongamento de Trapézio','Trapezius Stretch'),
 (134,134,'Encolhimentos com Barra','Barbell Shrug'),
 (135,135,'Remada Alta com Barra','Barbell Upright Row'),
-(136,673,'Desenvolvimento Máquina','Machine Shoulder Press'),
+(136,136,'Desenvolvimento Máquina','Machine Shoulder Press (Legacy)'),
 (137,137,'Prancha com Toque no Ombro','Plank Shoulder Tap'),
 (138,138,'Russian Twist','Russian Twist'),
 (139,139,'Elevação de Pernas Suspenso','Hanging Leg Raise'),
@@ -212,7 +212,7 @@ INSERT INTO map49 VALUES
 (212,212,'Flexões declinada','Decline Push-Up'),
 (213,213,'Supino Inclinado com Halteres em Banco 30º','30-Degree Incline Dumbbell Bench Press'),
 (214,214,'Crossover Low to High Pulley','Low-to-High Cable Crossover'),
-(215,667,'Chest Press Machine','Machine Chest Press'),
+(215,215,'Chest Press Machine','Machine Chest Press (Legacy)'),
 (216,216,'Svend Press com Discos','Plate Svend Press'),
 (217,217,'Top-Down Crossover','High-to-Low Cable Crossover'),
 (218,0,'Flexões com Mãos Elevadas','Incline Push-Up'),
@@ -240,7 +240,7 @@ INSERT INTO map49 VALUES
 (240,240,'Agachamento Zercher','Zercher Squat'),
 (241,241,'Agachamento Pendulum','Pendulum Squat'),
 (242,242,'Nordic Hamstring Curl','Nordic Hamstring Curl'),
-(243,582,'Levantamento Terra Romeno com Halteres','Dumbbell Romanian Deadlift'),
+(243,243,'Levantamento Terra Romeno com Halteres','Dumbbell Romanian Deadlift (Legacy)'),
 (244,244,'Mesa Flexora Unilateral','Single-Leg Lying Leg Curl'),
 (245,245,'Hip Thrust com Barra','Barbell Hip Thrust'),
 (246,246,'KAS Glute Bridge com Barra','Barbell Kas Glute Bridge'),
@@ -945,12 +945,16 @@ BEGIN
  WHERE d.dados#>ARRAY['plan',(di-1)::text,'exercises',(ei-1)::text] IS DISTINCT FROM updated)
  OR EXISTS(SELECT FROM registos.exercise_origin o LEFT JOIN registos.exercises e ON e.id=o.canonical_id
  WHERE e.name IS DISTINCT FROM o.official OR e.archived) OR (SELECT count(*) FROM registos.v49_unresolved)<>27
- OR (SELECT count(*) FROM registos.exercises WHERE archived)<>113
+ OR (SELECT count(*) FROM registos.exercises WHERE archived)<>109
  OR (SELECT count(*) FROM registos.planos)<>22
  OR (SELECT count(*) FROM registos.v49_unresolved WHERE reason='REFERENCE_CONFLICT')<>24
  OR (SELECT count(*) FROM registos.v49_plan_restore WHERE old_id IS NULL)<>513
  OR (SELECT count(*) FROM registos.exercises)<>801
  OR (SELECT count(*) FROM registos.exercises e JOIN LATERAL (SELECT state FROM registos.exercise_video_review WHERE exercise_id=e.id AND reference_hash=md5(trim(e.video_url)) ORDER BY id DESC LIMIT 1) v ON true WHERE v.state='CONTENT_VERIFIED')<>41
+ OR (SELECT count(*) FROM registos.exercises e JOIN LATERAL (SELECT state FROM registos.exercise_video_review WHERE exercise_id=e.id AND reference_hash=md5(trim(e.video_url)) ORDER BY id DESC LIMIT 1) v ON true WHERE e.archived AND v.state='CONTENT_VERIFIED')<>3
+ OR (SELECT count(*) FROM registos.exercise_origin o JOIN registos.exercises e USING(id)
+     WHERE o.id IN (90,136,215,243,567,673,667,582) AND o.canonical_id=o.id AND NOT e.archived)<>8
+ OR EXISTS(SELECT FROM matches49 WHERE old_id IN (90,136,215,243,567,673,667,582) AND resolved_id IS DISTINCT FROM old_id)
  OR EXISTS(SELECT FROM matches49 m WHERE resolved_id IS NULL AND updated IS DISTINCT FROM ex)
  THEN RAISE EXCEPTION 'Integrity failure'; END IF;
 END $$;
