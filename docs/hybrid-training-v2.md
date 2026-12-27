@@ -77,3 +77,20 @@ Comparação isolada com as mesmas 120 condições por conjunto de 30, 50, 75 e 
 ### Revisão consolidada DEV
 
 A matriz isolada de 3 dias de 75 min com recuperação normal preservou 8/120 resultados completos. Ver hybrid/cobertura-otimizada.csv (kit 3, ginásio completo, + separa parceiros). A seleção minimiza as propostas para cobrir os domínios obrigatórios das oito condições viáveis entre 252 entradas estruturadas, incluindo 26 de base. Não extrapolar para as restantes fichas sem metadados compatíveis. O conjunto simulado não confere autorização de uso. Cycling 200 requer revisão adicional e tolerância observada. Os 12 casos OPT 5 não têm observações de potência.
+
+## Adenda 2.3 — Hipertrofia P7 e P8
+
+A seleção exige histórico compatível, recuperação READY, três sessões e avaliação elegível. P7 corresponde ao nível intermédio e P8 ao avançado. Sem recuperação demonstrada, aguarde ou reavalie. Não substitua o histórico por declarações arbitrárias. A aprovação do modelo não aprova o plano individual.
+
+| Percurso | Seg, qua e sex (min:s) | Repetições dinâmicas nas semanas 1 a 4 |
+|---|---|---|
+| P7 | 48:43, 47:22, 46:16 | 510, 456, 510, 456 |
+| P8 | 57:12, 53:52, 55:44 | 536, 480, 536, 480 |
+
+A preparação padrão já está contabilizada. Não importar a preparação de outro plano. Uma prescrição diferente requer revisão individual fora do percurso controlado. A associação continua sujeita à validação do destinatário. Confirmar a revisão, validade e acesso Fitness antes da ativação.
+
+### Operação e reversão
+
+Desligado por omissão. No laboratório usar training.prescription.fitness-controlled=true e training.prescription.fitness-routes=P7,P8 com persistence e hybrid-dev ativos, commercial e v1-only desligados. catalog-ids deve corresponder exatamente à união dos exercícios selecionados. Catálogo dinâmico e fornecedores externos desligados. Exigir referências originais verificadas. Não alterar preços ou direitos.
+
+Produção exige autorização específica, imagem validada segundo deployment.md, cópia de segurança, revisão dos pins e registo da imagem e configuração anteriores. Nunca ativar hybrid-dev em produção. Para reverter, restaurar em conjunto a configuração anterior completa e a imagem anterior autorizada, sem apagar prescrições nem reverter dados. Verificar saúde, acesso e histórico. Sem migrações.

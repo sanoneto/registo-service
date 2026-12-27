@@ -7,7 +7,7 @@ import com.aneto.registo_horas_service.planos.service.TrainingHistoryService;
 import com.aneto.registo_horas_service.planos.service.TrainingProgressionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -19,7 +19,7 @@ import java.util.*;
 @RestController
 @RequestMapping("/api/v1/planos/{planId}/historico-estruturado")
 @Profile("(prod | production) & !dev & !test")
-@ConditionalOnProperty(prefix = "training.prescription", name = {"commercial", "persistence", "v1-only"}, havingValue = "true")
+@org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("${training.prescription.commercial:false} && ${training.prescription.persistence:false} && (${training.prescription.v1-only:false} || ${training.prescription.fitness-controlled:false})")
 @org.springframework.security.access.prepost.PreAuthorize("hasRole('ESPECIALISTA')")
 public class CommercialHistoryController extends HistoryObservations {
     public CommercialHistoryController(TrainingHistoryService history) {

@@ -35,6 +35,8 @@ public class PrescriptionGeneration {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private HybridTrainingPolicy hybrid;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private FitnessRoutes fitness;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
     private CommercialSimulation simulation;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private ControlledAiPersonalizationService personalization;
@@ -74,7 +76,7 @@ public class PrescriptionGeneration {
             PlanoResponseDTO subject, Authentication actor, Instant now) {
         var sessions = history.recentForPrescription(subject, actor, now);
         if (commercial && sessions.stream().flatMap(session -> session.details().sets().stream())
-                .anyMatch(set -> !CommercialPrescriptionConfiguration.RELEASE_IDS.contains(set.observation().exerciseId())))
+                .anyMatch(set -> !(fitness==null ? CommercialPrescriptionConfiguration.RELEASE_IDS : fitness.ids()).contains(set.observation().exerciseId())))
             throw refused("V1_HISTORY_REQUIRES_REVIEW");
         return sessions;
     }
@@ -239,18 +241,24 @@ public class PrescriptionGeneration {
         }
         if (v1Only && generated.plan().sessions().size()!=request.getFrequencyPerWeek())
             throw refused("V1_FREQUENCY_MISMATCH");
-        var ids = generated.plan().sessions().stream().flatMap(session -> session.blocks().stream())
+        var route = fitness == null ? null : fitness.select(evaluation.context(), evaluation.preview().recovery().state());
+        if (route != null && (Boolean.TRUE.equals(request.getMaintenance()) || request.getCommercialGoal()!=null))
+            throw refused("FITNESS_ROUTE_NOT_APPLICABLE");
+        var selected = route == null ? generated.plan() : route.plan();
+        var ids = selected.sessions().stream().flatMap(session -> session.blocks().stream())
                 .flatMap(block -> block.items().stream()).map(item -> item.dose().exerciseId())
                 .distinct().sorted().toList();
         for (Long id : ids) {
             var row = metadata.findById(id).orElseThrow(() -> refused("CATALOG_REVISION_CHANGED"));
             entityManager.refresh(row, LockModeType.PESSIMISTIC_READ);
         }
-        var prepared = SessionDurationCalculator.prepare(evaluation.context(), generated);
+        // Approved snapshots already include the standard 5 + 3 minute allowance.
+        // Keep all calculated approach sets and run the full validator against the current intake.
+        var prepared = route == null ? SessionDurationCalculator.prepare(evaluation.context(), generated) : selected;
         var checked = orchestrator.validateManual(evaluation.context(), prepared);
         if (checked.plan() == null) throw refused("CATALOG_OR_PRESCRIPTION_CHANGED");
         var result = new Result(checked.status(), checked.plan(), checked.sessionSeconds(), checked.sessionDuration(),
-                checked.muscleVolume(), generated.selection(), checked.issues());
+                checked.muscleVolume(), route == null ? generated.selection() : checked.selection(), checked.issues());
 
         requireCardio(request,evaluation.context(),result,evaluation.preview().recovery().state());
         request.setStudentUsername(request.privateRecipient() ? null : owner);
@@ -267,6 +275,10 @@ public class PrescriptionGeneration {
                         result, fatLoss(request) || request.getCommercialGoal() != null, Boolean.TRUE.equals(request.getMaintenance()), false, orchestrator.currentCandidates(evaluation.context()).values(),
                         weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)))
                 .deterministicPrescription(result).plan(toClassic(result, ids, evaluation.context())).build();
+        if (route != null) {
+            route.verify(result,response.getHybridReview());
+            fitness.verifyMedia(route);
+        }
         if (body != null) {
             var longitudinal = request.privateRecipient() ? "" : timeline.guidance(UUID.fromString(owner),actor,body,sessions,
                     evaluation.context().recovery() == Recovery.REDUCED);
@@ -381,6 +393,7 @@ public class PrescriptionGeneration {
         if (previous == null || !change.expected().equals(previous.plan()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "STALE_PRESCRIPTION");
         var next = change.proposed();
+        if (fitness != null && persist && fitness.contains(previous.plan())) throw refused("FITNESS_REQUIRES_INDIVIDUAL_PRESCRIPTION");
         if (persist || !change.expected().equals(next)) validateChange(change);
         var profile = stored.getUserProfile();
         var now = Instant.now();
@@ -437,6 +450,12 @@ public class PrescriptionGeneration {
         var context = progression.screeningContext(intake(profile, actor, null, owner), now,
                 creationHistory(owner, null, actor, now));
         var proposed = stored.getDeterministicPrescription().plan();
+        if (fitness != null) {
+            var updated = evaluate(profile,context,now,creationHistory(owner,null,actor,now));
+            var approved = fitness.select(updated.context(), updated.preview().recovery().state());
+            approved.verify(stored.getDeterministicPrescription(),stored.getHybridReview());
+            fitness.verifyMedia(approved);
+        }
         proposed.sessions().stream().flatMap(s -> s.blocks().stream()).flatMap(b -> b.items().stream())
                 .map(i -> i.dose().exerciseId()).distinct().sorted().forEach(key ->
                     entityManager.refresh(metadata.findById(key).orElseThrow(() -> refused("UNKNOWN_EXERCISE")),
