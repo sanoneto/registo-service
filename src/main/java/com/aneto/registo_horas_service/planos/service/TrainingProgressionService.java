@@ -79,8 +79,8 @@ public class TrainingProgressionService {
         }
         var transition = transitions.assess(current, rule.id(), context.readiness());
         var generated = prescriptions.generate(context);
-        if (hybrid != null && generated.plan() != null && generated.issues().isEmpty()) {
-            var next = hybrid.modulate(context, rule, recoveryDecision.state(), generated.plan());
+        if (FitnessScope.policy(hybrid) != null && generated.plan() != null && generated.issues().isEmpty()) {
+            var next = FitnessScope.policy(hybrid).modulate(context, rule, recoveryDecision.state(), generated.plan());
             if (!next.equals(generated.plan())) {
                 var checked = prescriptions.validateManual(context, next);
                 if (checked.plan() == null)
@@ -123,7 +123,7 @@ public class TrainingProgressionService {
         // Only one independently validated change is applied. Load and volume proposals require review.
         var increase = recommendations.values().stream().map(Recommendation::decision)
                 .filter(decision -> decision.action() == ProgressionPolicy.Action.INCREASE_REPS).findFirst();
-        if (!maintenance && increase.isPresent() && (hybrid == null || hybrid.permitsIncrease(context, rule,
+        if (!maintenance && increase.isPresent() && (FitnessScope.policy(hybrid) == null || FitnessScope.policy(hybrid).permitsIncrease(context, rule,
                 recoveryDecision.state(), generated.plan(), transition, increase.get().exerciseId()))) {
             var revised = addRepetitions(generated.plan(), increase.get());
             var validation = prescriptions.validateManual(context, revised);
@@ -145,7 +145,7 @@ public class TrainingProgressionService {
         catalogue.findAllById(latest.keySet()).forEach(row -> {
             var observed = latest.get(row.getExerciseId()).observation();
             boolean same=row.getRevision()==observed.exerciseRevision()
-                    || (hybrid == null && technical!=null && technical.current(row,observed.exerciseRevision())!=null);
+                    || (FitnessScope.policy(hybrid) == null && technical!=null && technical.current(row,observed.exerciseRevision())!=null);
             if (same) {
                 // Inspect every set of the latest exposure, including effort at the end of the session.
                 sessions.stream().map(session -> session.details().sets().stream().map(SetRecord::observation)

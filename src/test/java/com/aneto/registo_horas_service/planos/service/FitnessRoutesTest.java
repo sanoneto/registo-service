@@ -56,15 +56,30 @@ class FitnessRoutesTest {
     @Test void releasePerimeter() {
         var env=new MockEnvironment().withProperty("training.prescription.commercial","true")
             .withProperty("training.prescription.persistence","true")
-            .withProperty("training.prescription.catalog-ids",String.join(",",routes.ids().stream().map(Object::toString).toList()));
+            .withProperty("training.prescription.v1-only","true")
+            .withProperty("training.catalog.dynamic","true");
         env.setActiveProfiles("prod");
         FitnessRoutesConfiguration.verify(env,routes);
-        for(String flag:List.of("prescription.hybrid-dev","prescription.v1-only","catalog.dynamic","ai-personalization.provider-enabled")) {
+        for(String flag:List.of("prescription.hybrid-dev","ai-personalization.provider-enabled")) {
             env.setProperty("training."+flag,"true");
             assertThrows(IllegalStateException.class,()->FitnessRoutesConfiguration.verify(env,routes));
             env.setProperty("training."+flag,"false");
         }
         env.setProperty("training.prescription.catalog-ids","142");
         assertThrows(IllegalStateException.class,()->FitnessRoutesConfiguration.verify(env,routes));
+    }
+
+    @Test void scopeNeverLeaksIntoV1() throws Exception {
+        var p=com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder().fitnessRoute("P7").build();
+        assertNull(FitnessScope.policy(null));
+        assertThrows(ResponseStatusException.class,()->new FitnessScope(null,p));
+        try(var scope=new FitnessScope(routes,p)){
+            assertNotNull(FitnessScope.policy(null));
+            assertFalse(java.util.concurrent.CompletableFuture.supplyAsync(FitnessScope::active).get());
+            assertThrows(ResponseStatusException.class,()->routes.select(context(Level.HIGH),RecoveryPolicy.State.READY));
+            try(var nested=new FitnessScope(routes,null)){assertFalse(FitnessScope.active());}
+            assertEquals("P7",FitnessScope.current().id());
+        }
+        assertFalse(FitnessScope.active());
     }
 }

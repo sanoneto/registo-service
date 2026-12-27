@@ -67,11 +67,17 @@ final class FitnessRoutes {
 
     Set<Long> ids() { return enabled.values().stream().flatMap(a -> a.ids().stream()).collect(java.util.stream.Collectors.toUnmodifiableSet()); }
 
+    Approved require(String id) {
+        var route = enabled.get(id);
+        if (route == null) throw denied("FITNESS_ROUTE_NOT_APPLICABLE");
+        return route;
+    }
+
     boolean contains(Plan plan) { return enabled.values().stream().anyMatch(a -> a.plan().equals(plan)); }
 
     Approved select(Context context, RecoveryPolicy.State recovery) {
         var route = enabled.get(context.experience() == Level.MODERATE ? "P7" : context.experience() == Level.HIGH ? "P8" : "");
-        if (route == null || !"nasm_hipertrofia".equals(context.protocolId()) || context.readiness().goal()!=Goal.HYPERTROPHY
+        if (route == null || (FitnessScope.active() && route != FitnessScope.current()) || !"nasm_hipertrofia".equals(context.protocolId()) || context.readiness().goal()!=Goal.HYPERTROPHY
                 || context.recovery()!=Recovery.NORMAL || recovery!=RecoveryPolicy.State.READY
                 || !context.highEffortIds().isEmpty() || !Objects.equals(context.preferredFrequency(),3))
             throw denied("FITNESS_ROUTE_NOT_APPLICABLE");

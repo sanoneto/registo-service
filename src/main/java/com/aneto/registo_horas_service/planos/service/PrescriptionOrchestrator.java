@@ -47,8 +47,8 @@ public class PrescriptionOrchestrator {
         var readiness = optPolicy.preparationIssues(rule, context.readiness());
         if (!readiness.isEmpty()) return failure("INELIGIBLE_PROFILE", readiness);
         var catalogue = strengthPool(eligibility.eligible(context, rule));
-        if (hybrid != null) context = hybrid.planningContext(context, catalogue.values());
-        if (hybrid != null && incumbent == null && !previousIds.isEmpty()) {
+        if (FitnessScope.policy(hybrid) != null) context = FitnessScope.policy(hybrid).planningContext(context, catalogue.values());
+        if (FitnessScope.policy(hybrid) != null && incumbent == null && !previousIds.isEmpty()) {
             var previous = new LinkedHashMap<>(catalogue);
             previous.keySet().retainAll(previousIds);
             if (!previous.isEmpty() && previous.size() < catalogue.size()) {
@@ -56,13 +56,13 @@ public class PrescriptionOrchestrator {
                 if (prior.issues().isEmpty()) incumbent = prior.plan();
             }
         }
-        var draft = hybrid == null ? planner.plan(context,rule,catalogue)
+        var draft = FitnessScope.policy(hybrid) == null ? planner.plan(context,rule,catalogue)
                 : planner.hybridPlan(context,rule,catalogue,incumbent);
         if (draft.plan() == null) return failure("INSUFFICIENT_ELIGIBILITY", draft.issues());
         var issues = validator.validateGenerated(context, draft.plan(), rule, catalogue);
         if (!issues.isEmpty()) return failure("VALIDATION_REJECTED", issues);
         var result = result(context, draft.plan(), catalogue, draft.selection());
-        if (hybrid != null && !draft.issues().isEmpty() && result.plan() != null)
+        if (FitnessScope.policy(hybrid) != null && !draft.issues().isEmpty() && result.plan() != null)
             return new Result("INCOMPLETE_COVERAGE",result.plan(),result.sessionSeconds(),result.sessionDuration(),
                     result.muscleVolume(),result.selection(),draft.issues());
         return result;
@@ -87,14 +87,14 @@ public class PrescriptionOrchestrator {
     }
 
     private Map<Long,Candidate> strengthPool(Map<Long,Candidate> eligible) {
-        if (hybrid == null) return eligible;
+        if (FitnessScope.policy(hybrid) == null) return eligible;
         var pool = new java.util.LinkedHashMap<>(eligible);
         pool.values().removeIf(HybridTrainingPolicy::cardio);
         return pool;
     }
 
     private Result result(Context context, Plan plan, Map<Long, Candidate> catalogue, List<Selection> selection) {
-        if (hybrid != null && plan.sessions().stream().flatMap(session -> session.blocks().stream())
+        if (FitnessScope.policy(hybrid) != null && plan.sessions().stream().flatMap(session -> session.blocks().stream())
                 .filter(block -> block.purpose() == Purpose.WORK).flatMap(block -> block.items().stream())
                 .map(item -> catalogue.get(item.dose().exerciseId())).filter(Objects::nonNull)
                 .noneMatch(candidate -> candidate.metadata().goals().contains(context.readiness().goal())))

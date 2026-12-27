@@ -42,6 +42,7 @@ public class PrescriptionGeneration {
     private ControlledAiPersonalizationService personalization;
     @org.springframework.beans.factory.annotation.Value("${training.prescription.v1-only:false}")
     private boolean v1Only;
+    private boolean v1() { return v1Only && !FitnessScope.active(); }
     private int marginPercent=7;
     @org.springframework.beans.factory.annotation.Value("${training.prescription.operational-margin-percent:7}")
     void setMarginPercent(int value) {
@@ -76,7 +77,7 @@ public class PrescriptionGeneration {
             PlanoResponseDTO subject, Authentication actor, Instant now) {
         var sessions = history.recentForPrescription(subject, actor, now);
         if (commercial && sessions.stream().flatMap(session -> session.details().sets().stream())
-                .anyMatch(set -> !(fitness==null ? CommercialPrescriptionConfiguration.RELEASE_IDS : fitness.ids()).contains(set.observation().exerciseId())))
+                .anyMatch(set -> !(!FitnessScope.active() ? CommercialPrescriptionConfiguration.RELEASE_IDS : fitness.ids()).contains(set.observation().exerciseId())))
             throw refused("V1_HISTORY_REQUIRES_REVIEW");
         return sessions;
     }
@@ -94,7 +95,7 @@ public class PrescriptionGeneration {
                 observations.add("STABILITY_UNDER_LOAD");
             }
         }
-        if (hybrid != null) options.put("FAT_LOSS", Set.copyOf(options.get("GENERAL_FITNESS")));
+        if (FitnessScope.policy(hybrid) != null) options.put("FAT_LOSS", Set.copyOf(options.get("GENERAL_FITNESS")));
         return options;
     }
 
@@ -110,61 +111,63 @@ public class PrescriptionGeneration {
 
     @Transactional(readOnly = true)
     public Recommendation recommend(UserProfileRequest request, String owner, Authentication actor) {
-        authorizedPlan(owner, null, actor, false);
-        var input = request.getPrescriptionIntake();
-        if (input == null || input.goal() == null || request.getFrequencyPerWeek() == null)
-            throw refused("INCOMPLETE_PRESCRIPTION_INTAKE");
-        var now = Instant.now();
-        var sessions = request.privateRecipient() ? List.<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session>of() : creationHistory(owner, null, actor, now);
-        boolean reduced = initialRecovery(request) == Recovery.REDUCED;
-        var options = new ArrayList<PhaseOption>();
-        for (var rule : registry.rules()) {
-            String name = phaseName(rule);
-            int count = 0;
-            if (!rule.goals().contains(resistanceGoal(input.goal()))) {
-                options.add(new PhaseOption(rule.id(), name, false, "GOAL_MISMATCH", 0, List.of(), 0));
-                continue;
+        try (var scope = new FitnessScope(fitness, request)) {
+            authorizedPlan(owner, null, actor, false);
+            var input = request.getPrescriptionIntake();
+            if (input == null || input.goal() == null || request.getFrequencyPerWeek() == null)
+                throw refused("INCOMPLETE_PRESCRIPTION_INTAKE");
+            var now = Instant.now();
+            var sessions = request.privateRecipient() ? List.<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session>of() : creationHistory(owner, null, actor, now);
+            boolean reduced = initialRecovery(request) == Recovery.REDUCED;
+            var options = new ArrayList<PhaseOption>();
+            for (var rule : registry.rules()) {
+                String name = phaseName(rule);
+                int count = 0;
+                if (!rule.goals().contains(resistanceGoal(input.goal()))) {
+                    options.add(new PhaseOption(rule.id(), name, false, "GOAL_MISMATCH", 0, List.of(), 0));
+                    continue;
+                }
+                try {
+                    var candidate = request.toBuilder().protocol(rule.id()).build();
+                    var context = intake(candidate, actor, null, owner);
+                    if (context.requestedDays() < rule.weeklyFrequency().min()) throw refused("INSUFFICIENT_AVAILABLE_DAYS");
+                    var screened = progression.screeningContext(context, now, sessions);
+                    reduced |= screened.recovery() == Recovery.REDUCED;
+                    var issues = phasePolicy.preparationIssues(rule, screened.readiness());
+                    if (!issues.isEmpty()) throw refused(issues.getFirst());
+                    var available = orchestrator.currentCandidates(screened);
+                    count = available.size();
+                    if (count < rule.sequence().size()) throw refused("INSUFFICIENT_ELIGIBLE_EXERCISES");
+                    var evaluation = evaluate(candidate, context, now, sessions);
+                    var generated = evaluation.preview().prescription();
+                    if (generated.plan() == null || FitnessScope.policy(hybrid) != null && !generated.issues().isEmpty()) throw refused(generated.issues().isEmpty() ?
+                            generated.status().toString() : generated.issues().getFirst());
+                    var result = orchestrator.validateManual(evaluation.context(), generated.plan());
+                    if (result.plan() == null) throw refused("CATALOG_OR_PRESCRIPTION_CHANGED");
+                    var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
+                    if (quality.gaps().isEmpty()) requireCardio(candidate,evaluation.context(),result,evaluation.preview().recovery().state());
+                    boolean valid = (!v1() && FitnessScope.policy(hybrid) == null) || quality.gaps().isEmpty();
+                    options.add(new PhaseOption(rule.id(), name, valid, valid ? "ELIGIBLE" : "V1_INCOMPLETE_COVERAGE",
+                            count, quality.gaps(), result.plan().sessions().size()));
+                } catch (com.aneto.registo_horas_service.planos.exception.ClinicalReviewRequiredException ex) {
+                    options.add(new PhaseOption(rule.id(), name, false, "REVIEW_REQUIRED", count, List.of(), 0));
+                } catch (ResponseStatusException ex) {
+                    if (ex.getStatusCode().value() != 422) throw ex;
+                    String code = Objects.toString(ex.getReason(), "REVIEW_REQUIRED").split("[: ]")[0];
+                    options.add(new PhaseOption(rule.id(), name, false,
+                            code.matches("[A-Z_0-9]+") ? code : "REVIEW_REQUIRED", count, List.of(), 0));
+                }
             }
-            try {
-                var candidate = request.toBuilder().protocol(rule.id()).build();
-                var context = intake(candidate, actor, null, owner);
-                if (context.requestedDays() < rule.weeklyFrequency().min()) throw refused("INSUFFICIENT_AVAILABLE_DAYS");
-                var screened = progression.screeningContext(context, now, sessions);
-                reduced |= screened.recovery() == Recovery.REDUCED;
-                var issues = phasePolicy.preparationIssues(rule, screened.readiness());
-                if (!issues.isEmpty()) throw refused(issues.getFirst());
-                var available = orchestrator.currentCandidates(screened);
-                count = available.size();
-                if (count < rule.sequence().size()) throw refused("INSUFFICIENT_ELIGIBLE_EXERCISES");
-                var evaluation = evaluate(candidate, context, now, sessions);
-                var generated = evaluation.preview().prescription();
-                if (generated.plan() == null || hybrid != null && !generated.issues().isEmpty()) throw refused(generated.issues().isEmpty() ?
-                        generated.status().toString() : generated.issues().getFirst());
-                var result = orchestrator.validateManual(evaluation.context(), generated.plan());
-                if (result.plan() == null) throw refused("CATALOG_OR_PRESCRIPTION_CHANGED");
-                var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
-                if (quality.gaps().isEmpty()) requireCardio(candidate,evaluation.context(),result,evaluation.preview().recovery().state());
-                boolean valid = (!v1Only && hybrid == null) || quality.gaps().isEmpty();
-                options.add(new PhaseOption(rule.id(), name, valid, valid ? "ELIGIBLE" : "V1_INCOMPLETE_COVERAGE",
-                        count, quality.gaps(), result.plan().sessions().size()));
-            } catch (com.aneto.registo_horas_service.planos.exception.ClinicalReviewRequiredException ex) {
-                options.add(new PhaseOption(rule.id(), name, false, "REVIEW_REQUIRED", count, List.of(), 0));
-            } catch (ResponseStatusException ex) {
-                if (ex.getStatusCode().value() != 422) throw ex;
-                String code = Objects.toString(ex.getReason(), "REVIEW_REQUIRED").split("[: ]")[0];
-                options.add(new PhaseOption(rule.id(), name, false,
-                        code.matches("[A-Z_0-9]+") ? code : "REVIEW_REQUIRED", count, List.of(), 0));
-            }
+            var recommendation = choosePhase(options, input.goal().name(), reduced);
+            if (recommendation.recommended() == null) return recommendation;
+            var chosen = options.stream().filter(p -> p.protocol().equals(recommendation.recommended())).findFirst().orElseThrow();
+            if (chosen.sessions() >= request.getFrequencyPerWeek()) return recommendation;
+            String why = reduced ? "Recuperação reduzida: limitámos a frequência e a carga semanal."
+                    : request.getFrequencyPerWeek() > registry.require(chosen.protocol()).weeklyFrequency().max()
+                    ? "O pedido excede o intervalo configurado para a fase."
+                    : "O motor não encontrou uma distribuição com mais dias que respeitasse os limites de carga, descanso e tempo. Para dividir a semana acima de quatro dias exige pelo menos dois blocos principais por sessão, sem acrescentar séries. É um critério interno, não um limite universal da fase.";
+            return new Recommendation(chosen.protocol(), recommendation.rationale() + why, options);
         }
-        var recommendation = choosePhase(options, input.goal().name(), reduced);
-        if (recommendation.recommended() == null) return recommendation;
-        var chosen = options.stream().filter(p -> p.protocol().equals(recommendation.recommended())).findFirst().orElseThrow();
-        if (chosen.sessions() >= request.getFrequencyPerWeek()) return recommendation;
-        String why = reduced ? "Recuperação reduzida: limitámos a frequência e a carga semanal."
-                : request.getFrequencyPerWeek() > registry.require(chosen.protocol()).weeklyFrequency().max()
-                ? "O pedido excede o intervalo configurado para a fase."
-                : "O motor não encontrou uma distribuição com mais dias que respeitasse os limites de carga, descanso e tempo. Para dividir a semana acima de quatro dias exige pelo menos dois blocos principais por sessão, sem acrescentar séries. É um critério interno, não um limite universal da fase.";
-        return new Recommendation(chosen.protocol(), recommendation.rationale() + why, options);
     }
 
     static Recommendation choosePhase(List<PhaseOption> options, String goal, boolean reduced) {
@@ -193,119 +196,123 @@ public class PrescriptionGeneration {
 
     @Transactional
     public PlanoResponseDTO reserve(UserProfileRequest request, String owner, String key, String planId, Authentication actor) {
-        var existing = authorizedPlan(owner, planId, actor, true);
-        var context = intake(request, actor, existing, owner);
-        if (existing != null && processing(existing)) return existing;
-        var rule = registry.require(context.protocolId());
-        if (context.requestedDays() < rule.weeklyFrequency().min()) throw refused("INSUFFICIENT_AVAILABLE_DAYS");
-        if (!context.readiness().observedPreparation().containsAll(rule.preparation())) throw refused("REVIEW_REQUIRED");
-        if (!rule.goals().contains(context.readiness().goal())) throw refused("GOAL_PROTOCOL_MISMATCH");
-        var now = Instant.now();
-        var screened = progression.screeningContext(context, now, request.privateRecipient() ? List.of() : creationHistory(owner, existing, actor, now));
-        var issues = phasePolicy.preparationIssues(rule, screened.readiness());
-        if (!issues.isEmpty()) throw refused("REVIEW_REQUIRED: " + String.join(", ", issues));
-        if (orchestrator.currentCandidates(screened).size() < rule.sequence().size())
-            throw insufficient(planId,screened,"INSUFFICIENT_ELIGIBLE_EXERCISES");
-        return records.upsert(owner, existing == null ? creationProfile(request) : request, key, planId, week(existing), false,
-                EstadoPedido.A_PROCESSAR, null, specialist(actor));
+        try (var scope = new FitnessScope(fitness, request)) {
+            var existing = authorizedPlan(owner, planId, actor, true);
+            var context = intake(request, actor, existing, owner);
+            if (existing != null && processing(existing)) return existing;
+            var rule = registry.require(context.protocolId());
+            if (context.requestedDays() < rule.weeklyFrequency().min()) throw refused("INSUFFICIENT_AVAILABLE_DAYS");
+            if (!context.readiness().observedPreparation().containsAll(rule.preparation())) throw refused("REVIEW_REQUIRED");
+            if (!rule.goals().contains(context.readiness().goal())) throw refused("GOAL_PROTOCOL_MISMATCH");
+            var now = Instant.now();
+            var screened = progression.screeningContext(context, now, request.privateRecipient() ? List.of() : creationHistory(owner, existing, actor, now));
+            var issues = phasePolicy.preparationIssues(rule, screened.readiness());
+            if (!issues.isEmpty()) throw refused("REVIEW_REQUIRED: " + String.join(", ", issues));
+            if (orchestrator.currentCandidates(screened).size() < rule.sequence().size())
+                throw insufficient(planId,screened,"INSUFFICIENT_ELIGIBLE_EXERCISES");
+            return records.upsert(owner, existing == null ? creationProfile(request) : request, key, planId, week(existing), false,
+                    EstadoPedido.A_PROCESSAR, null, specialist(actor));
+        }
     }
 
     @Transactional
     public TrainingPlanResponse generate(UserProfileRequest request, String owner, String key, String planId,
                                          Authentication actor, boolean background) {
-        var current = authorizedPlan(owner, planId, actor, true);
-        if (current != null) {
-            if (background && !processing(current)) {
-                return storage.load(key).orElseThrow(() -> refused("GENERATION_NOT_RESERVED"));
+        try (var scope = new FitnessScope(fitness, request)) {
+            var current = authorizedPlan(owner, planId, actor, true);
+            if (current != null) {
+                if (background && !processing(current)) {
+                    return storage.load(key).orElseThrow(() -> refused("GENERATION_NOT_RESERVED"));
+                }
+                if (!background && processing(current)) throw refused("GENERATION_ALREADY_RUNNING");
+                if (!Objects.equals(current.getLink(), key)) throw authorization.inaccessiblePlan();
             }
-            if (!background && processing(current)) throw refused("GENERATION_ALREADY_RUNNING");
-            if (!Objects.equals(current.getLink(), key)) throw authorization.inaccessiblePlan();
-        }
-        var context = intake(request, actor, current, owner);
-        var now = Instant.now();
-        var sessions = request.privateRecipient() ? List.<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session>of() : creationHistory(owner, current, actor, now);
-        var evaluation = evaluate(request, context, now, sessions);
-        var generated = evaluation.preview().prescription();
-        if (generated.plan() == null || hybrid != null && !generated.issues().isEmpty()) {
-            if(insights!=null)insights.failure(planId,evaluation.context(),generated.issues().isEmpty()?generated.status():generated.issues().getFirst(),orchestrator.currentCandidates(evaluation.context()));
-            throw refused(generated.status() + ": " + String.join(", ", generated.issues()));
-        }
+            var context = intake(request, actor, current, owner);
+            var now = Instant.now();
+            var sessions = request.privateRecipient() ? List.<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session>of() : creationHistory(owner, current, actor, now);
+            var evaluation = evaluate(request, context, now, sessions);
+            var generated = evaluation.preview().prescription();
+            if (generated.plan() == null || FitnessScope.policy(hybrid) != null && !generated.issues().isEmpty()) {
+                if(insights!=null)insights.failure(planId,evaluation.context(),generated.issues().isEmpty()?generated.status():generated.issues().getFirst(),orchestrator.currentCandidates(evaluation.context()));
+                throw refused(generated.status() + ": " + String.join(", ", generated.issues()));
+            }
 
-        if(simulation!=null && simulation.active()){
-            if(!v1Only || personalization==null || !generated.issues().isEmpty()) throw refused("V1_REQUIRED");
-            var outcome=personalization.personalize(evaluation.context(),generated,
-                    com.aneto.registo_horas_service.planos.dto.AiPersonalization.Style.CONCISE,true,true);
-            if(outcome.state()!=com.aneto.registo_horas_service.planos.dto.AiPersonalization.State.ACCEPTED)
-                throw refused("AI_GENERATION_REFUSED");
-            generated=outcome.prescription();
-        }
-        if (v1Only && generated.plan().sessions().size()!=request.getFrequencyPerWeek())
-            throw refused("V1_FREQUENCY_MISMATCH");
-        var route = fitness == null ? null : fitness.select(evaluation.context(), evaluation.preview().recovery().state());
-        if (route != null && (Boolean.TRUE.equals(request.getMaintenance()) || request.getCommercialGoal()!=null))
-            throw refused("FITNESS_ROUTE_NOT_APPLICABLE");
-        var selected = route == null ? generated.plan() : route.plan();
-        var ids = selected.sessions().stream().flatMap(session -> session.blocks().stream())
-                .flatMap(block -> block.items().stream()).map(item -> item.dose().exerciseId())
-                .distinct().sorted().toList();
-        for (Long id : ids) {
-            var row = metadata.findById(id).orElseThrow(() -> refused("CATALOG_REVISION_CHANGED"));
-            entityManager.refresh(row, LockModeType.PESSIMISTIC_READ);
-        }
-        // Approved snapshots already include the standard 5 + 3 minute allowance.
-        // Keep all calculated approach sets and run the full validator against the current intake.
-        var prepared = route == null ? SessionDurationCalculator.prepare(evaluation.context(), generated) : selected;
-        var checked = orchestrator.validateManual(evaluation.context(), prepared);
-        if (checked.plan() == null) throw refused("CATALOG_OR_PRESCRIPTION_CHANGED");
-        var result = new Result(checked.status(), checked.plan(), checked.sessionSeconds(), checked.sessionDuration(),
-                checked.muscleVolume(), route == null ? generated.selection() : checked.selection(), checked.issues());
+            if(simulation!=null && simulation.active()){
+                if(!v1() || personalization==null || !generated.issues().isEmpty()) throw refused("V1_REQUIRED");
+                var outcome=personalization.personalize(evaluation.context(),generated,
+                        com.aneto.registo_horas_service.planos.dto.AiPersonalization.Style.CONCISE,true,true);
+                if(outcome.state()!=com.aneto.registo_horas_service.planos.dto.AiPersonalization.State.ACCEPTED)
+                    throw refused("AI_GENERATION_REFUSED");
+                generated=outcome.prescription();
+            }
+            if (v1() && generated.plan().sessions().size()!=request.getFrequencyPerWeek())
+                throw refused("V1_FREQUENCY_MISMATCH");
+            var route = !FitnessScope.active() ? null : fitness.select(evaluation.context(), evaluation.preview().recovery().state());
+            if (route != null && (Boolean.TRUE.equals(request.getMaintenance()) || request.getCommercialGoal()!=null))
+                throw refused("FITNESS_ROUTE_NOT_APPLICABLE");
+            var selected = route == null ? generated.plan() : route.plan();
+            var ids = selected.sessions().stream().flatMap(session -> session.blocks().stream())
+                    .flatMap(block -> block.items().stream()).map(item -> item.dose().exerciseId())
+                    .distinct().sorted().toList();
+            for (Long id : ids) {
+                var row = metadata.findById(id).orElseThrow(() -> refused("CATALOG_REVISION_CHANGED"));
+                entityManager.refresh(row, LockModeType.PESSIMISTIC_READ);
+            }
+            // Approved snapshots already include the standard 5 + 3 minute allowance.
+            // Keep all calculated approach sets and run the full validator against the current intake.
+            var prepared = route == null ? SessionDurationCalculator.prepare(evaluation.context(), generated) : selected;
+            var checked = orchestrator.validateManual(evaluation.context(), prepared);
+            if (checked.plan() == null) throw refused("CATALOG_OR_PRESCRIPTION_CHANGED");
+            var result = new Result(checked.status(), checked.plan(), checked.sessionSeconds(), checked.sessionDuration(),
+                    checked.muscleVolume(), route == null ? generated.selection() : checked.selection(), checked.issues());
 
-        requireCardio(request,evaluation.context(),result,evaluation.preview().recovery().state());
-        request.setStudentUsername(request.privateRecipient() ? null : owner);
-        var body = request.getBodyAssessment();
-        if (body != null) {
-            body.validate();
-            if (body.professionalConfirmed() && specialist(actor) == null)
-                throw refused("PROFESSIONAL_CONFIRMATION_REQUIRED");
+            requireCardio(request,evaluation.context(),result,evaluation.preview().recovery().state());
+            request.setStudentUsername(request.privateRecipient() ? null : owner);
+            var body = request.getBodyAssessment();
+            if (body != null) {
+                body.validate();
+                if (body.professionalConfirmed() && specialist(actor) == null)
+                    throw refused("PROFESSIONAL_CONFIRMATION_REQUIRED");
+            }
+            var response = TrainingPlanResponse.builder().isExistingPlan(true).userProfile(request)
+                    .primaryObjective(request.getObjective()).summary(registry.require(context.protocolId()).label() + TrainingQuality.guidance(evaluation.context(), result))
+                    .validationStatus("VALIDACAO_TECNICA").reviewRequiredForEdits(true)
+                    .hybridReview(FitnessScope.policy(hybrid) == null ? null : FitnessScope.policy(hybrid).review(evaluation, registry.require(context.protocolId()),
+                            result, fatLoss(request) || request.getCommercialGoal() != null, Boolean.TRUE.equals(request.getMaintenance()), false, orchestrator.currentCandidates(evaluation.context()).values(),
+                            weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)))
+                    .deterministicPrescription(result).plan(toClassic(result, ids, evaluation.context())).build();
+            if (route != null) {
+                route.verify(result,response.getHybridReview());
+                fitness.verifyMedia(route);
+            }
+            if (body != null) {
+                var longitudinal = request.privateRecipient() ? "" : timeline.guidance(UUID.fromString(owner),actor,body,sessions,
+                        evaluation.context().recovery() == Recovery.REDUCED);
+                response.setSummary(response.getSummary() + body.guidance() + longitudinal);
+            }
+            var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
+            if ((v1() || FitnessScope.policy(hybrid) != null) && !quality.gaps().isEmpty())
+                throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
+            if (!quality.gaps().isEmpty()) response.setSummary(response.getSummary() + " · Cobertura incompleta: " + String.join(", ", quality.gaps()));
+            if(insights!=null)response.setSummary(response.getSummary()+insights.generated(planId,evaluation.context(),result,orchestrator.currentCandidates(evaluation.context())));
+            if(request.getRoutine()!=null) response.setSummary(response.getSummary()+request.getRoutine().guidance());
+            if(v1()){
+                var preview=evaluation.preview();
+                var step=preview.transition();
+                var decisions=preview.recommendations().stream().map(TrainingProgressionService.Recommendation::decision)
+                        .filter(d->ids.contains(d.exerciseId())).toList();
+                String criteria=progression.criteria();
+                response.setSummary(response.getSummary()+" Margem operacional mínima de "+marginPercent+"%. "+criteria);
+                response.setProgressionSnapshot(new TrainingPlanResponse.ProgressionSnapshot(
+                    criteria,
+                    step.action().name(),step.reasons(),decisions));
+            }
+            var createProfile = creationProfile(request);
+            storage.save(key, response);
+            records.upsert(owner, current == null ? createProfile : request, key, planId, week(current),
+                    false, EstadoPedido.PENDENTE, null, specialist(actor));
+            return response;
         }
-        var response = TrainingPlanResponse.builder().isExistingPlan(true).userProfile(request)
-                .primaryObjective(request.getObjective()).summary(registry.require(context.protocolId()).label() + TrainingQuality.guidance(evaluation.context(), result))
-                .validationStatus("VALIDACAO_TECNICA").reviewRequiredForEdits(true)
-                .hybridReview(hybrid == null ? null : hybrid.review(evaluation, registry.require(context.protocolId()),
-                        result, fatLoss(request) || request.getCommercialGoal() != null, Boolean.TRUE.equals(request.getMaintenance()), false, orchestrator.currentCandidates(evaluation.context()).values(),
-                        weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)))
-                .deterministicPrescription(result).plan(toClassic(result, ids, evaluation.context())).build();
-        if (route != null) {
-            route.verify(result,response.getHybridReview());
-            fitness.verifyMedia(route);
-        }
-        if (body != null) {
-            var longitudinal = request.privateRecipient() ? "" : timeline.guidance(UUID.fromString(owner),actor,body,sessions,
-                    evaluation.context().recovery() == Recovery.REDUCED);
-            response.setSummary(response.getSummary() + body.guidance() + longitudinal);
-        }
-        var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
-        if ((v1Only || hybrid != null) && !quality.gaps().isEmpty())
-            throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
-        if (!quality.gaps().isEmpty()) response.setSummary(response.getSummary() + " · Cobertura incompleta: " + String.join(", ", quality.gaps()));
-        if(insights!=null)response.setSummary(response.getSummary()+insights.generated(planId,evaluation.context(),result,orchestrator.currentCandidates(evaluation.context())));
-        if(request.getRoutine()!=null) response.setSummary(response.getSummary()+request.getRoutine().guidance());
-        if(v1Only){
-            var preview=evaluation.preview();
-            var step=preview.transition();
-            var decisions=preview.recommendations().stream().map(TrainingProgressionService.Recommendation::decision)
-                    .filter(d->ids.contains(d.exerciseId())).toList();
-            String criteria=progression.criteria();
-            response.setSummary(response.getSummary()+" Margem operacional mínima de "+marginPercent+"%. "+criteria);
-            response.setProgressionSnapshot(new TrainingPlanResponse.ProgressionSnapshot(
-                criteria,
-                step.action().name(),step.reasons(),decisions));
-        }
-        var createProfile = creationProfile(request);
-        storage.save(key, response);
-        records.upsert(owner, current == null ? createProfile : request, key, planId, week(current),
-                false, EstadoPedido.PENDENTE, null, specialist(actor));
-        return response;
     }
 
     @Transactional
@@ -359,13 +366,15 @@ public class PrescriptionGeneration {
         if ((!current.isContaAssociada() && !TrainingExecutionAuthorization.privateDraft(current)) || !authorization.isAssignedSpecialist(current, actor))
             throw authorization.inaccessiblePlan();
         var stored = storage.load(current.getLink()).orElseThrow(authorization::inaccessiblePlan);
-        if (stored.getDeterministicPrescription() == null) throw authorization.inaccessiblePlan();
-        var now = Instant.now();
-        var evaluation = evaluate(stored.getUserProfile(), intake(stored.getUserProfile(), actor, current), now,
-                TrainingExecutionAuthorization.privateDraft(current) ? List.of() : history.recentForPrescription(current, actor, now));
-        if (evaluation.preview().prescription().plan() == null) throw refused("PRESCRIPTION_UNAVAILABLE");
-        return orchestrator.currentCandidates(evaluation.context()).values().stream()
-                .map(row -> new Option(row.id(), row.revision(), row.name())).sorted(Comparator.comparingLong(Option::id)).toList();
+        try (var scope = new FitnessScope(fitness, stored.getUserProfile())) {
+            if (stored.getDeterministicPrescription() == null) throw authorization.inaccessiblePlan();
+            var now = Instant.now();
+            var evaluation = evaluate(stored.getUserProfile(), intake(stored.getUserProfile(), actor, current), now,
+                    TrainingExecutionAuthorization.privateDraft(current) ? List.of() : history.recentForPrescription(current, actor, now));
+            if (evaluation.preview().prescription().plan() == null) throw refused("PRESCRIPTION_UNAVAILABLE");
+            return orchestrator.currentCandidates(evaluation.context()).values().stream()
+                    .map(row -> new Option(row.id(), row.revision(), row.name())).sorted(Comparator.comparingLong(Option::id)).toList();
+        }
     }
     public record Revision(@jakarta.validation.constraints.NotNull Operation operation,
                            @jakarta.validation.constraints.NotNull @jakarta.validation.Valid Plan expected,
@@ -389,50 +398,52 @@ public class PrescriptionGeneration {
                 || !Set.of(EstadoPedido.PENDENTE, EstadoPedido.FINALIZADO)
                     .contains(EstadoPedido.fromDescricao(current.getEstadoPedido()))) throw authorization.inaccessiblePlan();
         var stored = storage.load(current.getLink()).orElseThrow(authorization::inaccessiblePlan);
-        var previous = stored.getDeterministicPrescription();
-        if (previous == null || !change.expected().equals(previous.plan()))
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "STALE_PRESCRIPTION");
-        var next = change.proposed();
-        if (fitness != null && persist && fitness.contains(previous.plan())) throw refused("FITNESS_REQUIRES_INDIVIDUAL_PRESCRIPTION");
-        if (persist || !change.expected().equals(next)) validateChange(change);
-        var profile = stored.getUserProfile();
-        var now = Instant.now();
-        var evaluation = evaluate(profile, intake(profile, actor, current), now,
-                TrainingExecutionAuthorization.privateDraft(current) ? List.of() : history.recentForPrescription(current, actor, now));
-        if (evaluation.preview().prescription().plan() == null) throw refused("PRESCRIPTION_UNAVAILABLE");
-        var ids = next.sessions().stream().flatMap(s -> s.blocks().stream()).flatMap(b -> b.items().stream())
-                .map(i -> i.dose().exerciseId()).distinct().sorted().toList();
-        if (persist) for (Long key : ids) {
-            var row = metadata.findById(key).orElseThrow(() -> refused("UNKNOWN_EXERCISE"));
-            entityManager.refresh(row, LockModeType.PESSIMISTIC_READ);
+        try (var scope = new FitnessScope(fitness, stored.getUserProfile())) {
+            var previous = stored.getDeterministicPrescription();
+            if (previous == null || !change.expected().equals(previous.plan()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "STALE_PRESCRIPTION");
+            var next = change.proposed();
+            if (FitnessScope.active() && persist && fitness.contains(previous.plan())) throw refused("FITNESS_REQUIRES_INDIVIDUAL_PRESCRIPTION");
+            if (persist || !change.expected().equals(next)) validateChange(change);
+            var profile = stored.getUserProfile();
+            var now = Instant.now();
+            var evaluation = evaluate(profile, intake(profile, actor, current), now,
+                    TrainingExecutionAuthorization.privateDraft(current) ? List.of() : history.recentForPrescription(current, actor, now));
+            if (evaluation.preview().prescription().plan() == null) throw refused("PRESCRIPTION_UNAVAILABLE");
+            var ids = next.sessions().stream().flatMap(s -> s.blocks().stream()).flatMap(b -> b.items().stream())
+                    .map(i -> i.dose().exerciseId()).distinct().sorted().toList();
+            if (persist) for (Long key : ids) {
+                var row = metadata.findById(key).orElseThrow(() -> refused("UNKNOWN_EXERCISE"));
+                entityManager.refresh(row, LockModeType.PESSIMISTIC_READ);
+            }
+            var result = orchestrator.validateManual(evaluation.context(), next);
+            if (result.plan() == null) throw refused(String.join(", ", result.issues()));
+            var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
+            if ((v1() || FitnessScope.policy(hybrid) != null) && !quality.gaps().isEmpty())
+                throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
+            if (!persist) {
+                return TrainingPlanResponse.builder().deterministicPrescription(result).build();
+            }
+            requireCardio(profile,evaluation.context(),result,evaluation.preview().recovery().state());
+            stored.setSummary(registry.require(evaluation.context().protocolId()).label() + TrainingQuality.guidance(evaluation.context(), result)
+                    + (quality.gaps().isEmpty() ? "" : " · Cobertura incompleta: " + String.join(", ", quality.gaps())));
+            stored.setPlan(toClassic(result, ids, evaluation.context()));
+            stored.setDeterministicPrescription(result);
+            stored.setHybridReview(FitnessScope.policy(hybrid) == null ? null : FitnessScope.policy(hybrid).review(evaluation,
+                    registry.require(evaluation.context().protocolId()), result, fatLoss(profile) || profile.getCommercialGoal() != null, Boolean.TRUE.equals(profile.getMaintenance()), true, orchestrator.currentCandidates(evaluation.context()).values(),
+                            weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)));
+            if(stored.getProgressionSnapshot()!=null){
+                // A manual change invalidates recommendations tied to the previous dose.
+                stored.setProgressionSnapshot(new TrainingPlanResponse.ProgressionSnapshot(
+                    "Reavaliar a dose editada antes de progredir.","PROFESSIONAL_REVIEW",List.of(),List.of()));
+            }
+            stored.setClinicalReview(null);
+            stored.setReviewRequiredForEdits(true);
+            stored.setValidationStatus("VALIDACAO_TECNICA");
+            storage.save(current.getLink(), stored);
+            plans.markReviewedRevisionPending(id);
+            return stored;
         }
-        var result = orchestrator.validateManual(evaluation.context(), next);
-        if (result.plan() == null) throw refused(String.join(", ", result.issues()));
-        var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
-        if ((v1Only || hybrid != null) && !quality.gaps().isEmpty())
-            throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
-        if (!persist) {
-            return TrainingPlanResponse.builder().deterministicPrescription(result).build();
-        }
-        requireCardio(profile,evaluation.context(),result,evaluation.preview().recovery().state());
-        stored.setSummary(registry.require(evaluation.context().protocolId()).label() + TrainingQuality.guidance(evaluation.context(), result)
-                + (quality.gaps().isEmpty() ? "" : " · Cobertura incompleta: " + String.join(", ", quality.gaps())));
-        stored.setPlan(toClassic(result, ids, evaluation.context()));
-        stored.setDeterministicPrescription(result);
-        stored.setHybridReview(hybrid == null ? null : hybrid.review(evaluation,
-                registry.require(evaluation.context().protocolId()), result, fatLoss(profile) || profile.getCommercialGoal() != null, Boolean.TRUE.equals(profile.getMaintenance()), true, orchestrator.currentCandidates(evaluation.context()).values(),
-                        weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)));
-        if(stored.getProgressionSnapshot()!=null){
-            // A manual change invalidates recommendations tied to the previous dose.
-            stored.setProgressionSnapshot(new TrainingPlanResponse.ProgressionSnapshot(
-                "Reavaliar a dose editada antes de progredir.","PROFESSIONAL_REVIEW",List.of(),List.of()));
-        }
-        stored.setClinicalReview(null);
-        stored.setReviewRequiredForEdits(true);
-        stored.setValidationStatus("VALIDACAO_TECNICA");
-        storage.save(current.getLink(), stored);
-        plans.markReviewedRevisionPending(id);
-        return stored;
     }
 
     @Transactional
@@ -444,33 +455,35 @@ public class PrescriptionGeneration {
                 || !stored.getUserProfile().privateRecipient()
                 || !Objects.equals(source.getAlunoTempId(), stored.getUserProfile().getAlunoTempId())
                 || !plans.eligibleAssociationClient(UUID.fromString(owner))) throw authorization.inaccessiblePlan();
-        var profile = stored.getUserProfile().toBuilder().studentName(null).studentUsername(owner)
-                .recipientMode(UserProfileRequest.RecipientMode.EXISTING).alunoTempId(null).build();
-        var now = Instant.now();
-        var context = progression.screeningContext(intake(profile, actor, null, owner), now,
-                creationHistory(owner, null, actor, now));
-        var proposed = stored.getDeterministicPrescription().plan();
-        if (fitness != null) {
-            var updated = evaluate(profile,context,now,creationHistory(owner,null,actor,now));
-            var approved = fitness.select(updated.context(), updated.preview().recovery().state());
-            approved.verify(stored.getDeterministicPrescription(),stored.getHybridReview());
-            fitness.verifyMedia(approved);
+        try (var scope = new FitnessScope(fitness, stored.getUserProfile())) {
+            var profile = stored.getUserProfile().toBuilder().studentName(null).studentUsername(owner)
+                    .recipientMode(UserProfileRequest.RecipientMode.EXISTING).alunoTempId(null).build();
+            var now = Instant.now();
+            var context = progression.screeningContext(intake(profile, actor, null, owner), now,
+                    creationHistory(owner, null, actor, now));
+            var proposed = stored.getDeterministicPrescription().plan();
+            if (FitnessScope.active()) {
+                var updated = evaluate(profile,context,now,creationHistory(owner,null,actor,now));
+                var approved = fitness.select(updated.context(), updated.preview().recovery().state());
+                approved.verify(stored.getDeterministicPrescription(),stored.getHybridReview());
+                fitness.verifyMedia(approved);
+            }
+            proposed.sessions().stream().flatMap(s -> s.blocks().stream()).flatMap(b -> b.items().stream())
+                    .map(i -> i.dose().exerciseId()).distinct().sorted().forEach(key ->
+                        entityManager.refresh(metadata.findById(key).orElseThrow(() -> refused("UNKNOWN_EXERCISE")),
+                                LockModeType.PESSIMISTIC_READ));
+            var result = orchestrator.validateManual(context, proposed);
+            if (result.plan() == null || ((v1() || stored.getHybridReview() != null) && !TrainingQuality.assess(result,
+                    orchestrator.currentCandidates(context)).gaps().isEmpty())) throw refused("PRESCRIPTION_UNAVAILABLE");
+            if (fatLoss(profile)) {
+                var review = evaluate(profile,context,now,creationHistory(owner,null,actor,now));
+                requireCardio(profile,review.context(),result,review.preview().recovery().state());
+            }
+            stored.setUserProfile(profile);
+            stored.setClinicalReview(null);
+            stored.setReviewRequiredForEdits(true);
+            stored.setValidationStatus("VALIDACAO_TECNICA");
         }
-        proposed.sessions().stream().flatMap(s -> s.blocks().stream()).flatMap(b -> b.items().stream())
-                .map(i -> i.dose().exerciseId()).distinct().sorted().forEach(key ->
-                    entityManager.refresh(metadata.findById(key).orElseThrow(() -> refused("UNKNOWN_EXERCISE")),
-                            LockModeType.PESSIMISTIC_READ));
-        var result = orchestrator.validateManual(context, proposed);
-        if (result.plan() == null || ((v1Only || stored.getHybridReview() != null) && !TrainingQuality.assess(result,
-                orchestrator.currentCandidates(context)).gaps().isEmpty())) throw refused("PRESCRIPTION_UNAVAILABLE");
-        if (fatLoss(profile)) {
-            var review = evaluate(profile,context,now,creationHistory(owner,null,actor,now));
-            requireCardio(profile,review.context(),result,review.preview().recovery().state());
-        }
-        stored.setUserProfile(profile);
-        stored.setClinicalReview(null);
-        stored.setReviewRequiredForEdits(true);
-        stored.setValidationStatus("VALIDACAO_TECNICA");
     }
 
     static void validateChange(Revision change) {
@@ -500,7 +513,7 @@ public class PrescriptionGeneration {
     private TrainingProgressionService.Evaluation evaluate(UserProfileRequest profile, Context context, Instant now,
             List<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session> sessions) {
         if (Boolean.TRUE.equals(profile.getMaintenance())) {
-            if (hybrid == null || context.readiness().goal() != com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Goal.GENERAL_FITNESS)
+            if (FitnessScope.policy(hybrid) == null || context.readiness().goal() != com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Goal.GENERAL_FITNESS)
                 throw refused("GOAL_PROTOCOL_MISMATCH");
             return progression.evaluateAuthorizedHistory(null, context, now, sessions, true);
         }
@@ -519,7 +532,7 @@ public class PrescriptionGeneration {
 
     private Goal resistanceGoal(Goal goal) {
         if (goal != Goal.FAT_LOSS) return goal;
-        if (hybrid == null || commercial || v1Only) throw refused("V1_PROFILE_UNAVAILABLE");
+        if (FitnessScope.policy(hybrid) == null || commercial || v1()) throw refused("V1_PROFILE_UNAVAILABLE");
         return Goal.GENERAL_FITNESS;
     }
 
@@ -594,23 +607,23 @@ public class PrescriptionGeneration {
         };
         int strengthDays=profile.getFrequencyPerWeek();
         if (fatLoss(profile)) {
-            if (hybrid==null || commercial || v1Only) throw refused("V1_PROFILE_UNAVAILABLE");
+            if (FitnessScope.policy(hybrid)==null || commercial || v1()) throw refused("V1_PROFILE_UNAVAILABLE");
             strengthDays = HybridTrainingPolicy.resistanceDaysForFatLoss(strengthDays);
             if (strengthDays == 0) throw refused("CARDIO_NO_SLOT");
             if (Boolean.TRUE.equals(profile.getMaintenance())) throw refused("GOAL_PROTOCOL_MISMATCH");
             profile.setObjective("Redução de massa gorda");
         }
         // Reserve time before planning and warm-up allocation. Never shrink an archived intake.
-        var budget = v1Only && owner!=null ? availability.stream()
+        var budget = v1() && owner!=null ? availability.stream()
                 .map(a->new Availability(a.day(),a.minutes()*(100-marginPercent)/100)).toList()
                 : List.copyOf(availability);
         var context = new Context(profile.getProtocol(),
                 new OptPhasePolicy.Readiness(OptPhasePolicy.Screening.CLEARED, resistanceGoal(input.goal()),
                         Set.copyOf(input.professionallyObservedPreparation()), Capacity.INDEPENDENT, List.of(), assessment != null),
                 level, initialRecovery(profile), Set.copyOf(input.equipment()), Set.of(), budget,
-                v1Only ? Set.copyOf(TrainingQuality.coveragePatterns()) : Set.of(),
+                v1() ? Set.copyOf(TrainingQuality.coveragePatterns()) : Set.of(),
                 preferred == null ? Set.of() : Set.copyOf(preferred), Map.of(), Set.copyOf(power.keySet()), strengthDays);
-        if (v1Only && (!TrainingQuality.v1Profile(context) || profile.getCommercialGoal() != null
+        if (v1() && (!TrainingQuality.v1Profile(context) || profile.getCommercialGoal() != null
                 || "Casa".equalsIgnoreCase(profile.getTrainingLocation()))) throw refused("V1_PROFILE_UNAVAILABLE");
         return context;
     }

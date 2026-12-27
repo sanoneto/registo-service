@@ -48,6 +48,8 @@ public class UserProfileRequest {
     public enum CommercialGoal { FAT_LOSS }
     private CommercialGoal commercialGoal;
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String fitnessRoute;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private Boolean maintenance;
 
     @NotNull(message = "A frequência deve ser informada")

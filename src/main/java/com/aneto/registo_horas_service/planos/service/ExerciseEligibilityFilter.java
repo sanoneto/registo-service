@@ -36,10 +36,11 @@ public class ExerciseEligibilityFilter {
     }
     public Map<Long, Candidate> eligible(Context context, ProtocolRegistry.Rule rule) {
         // Shared DEV also contains verified synthetic regression rows. Require an explicit perimeter.
-        if (hybrid != null && allowedIds == null) return Map.of();
-        if(technical!=null) return dynamic(context,rule);
+        var perimeter = FitnessScope.active() ? FitnessScope.current().ids() : allowedIds;
+        if (FitnessScope.policy(hybrid) != null && perimeter == null) return Map.of();
+        if(technical!=null && !FitnessScope.active()) return dynamic(context,rule);
         var rows = catalogue.findAllByStateOrderByExerciseId(State.VERIFIED).stream()
-                .filter(row -> allowedIds == null || allowedIds.contains(row.getExerciseId()))
+                .filter(row -> perimeter == null || perimeter.contains(row.getExerciseId()))
                 .filter(row -> row.getMetadata() != null && (!TrainingQuality.legacyControl(row.getExerciseId(), row.getMetadata()) || row.getRevision() == 1))
                 .filter(row -> row.getState() == State.VERIFIED && row.getMetadata() != null && isEligible(row.getExerciseId(), row.getMetadata(), context, rule))
                 .toList();
@@ -56,7 +57,7 @@ public class ExerciseEligibilityFilter {
 
     private Map<Long,Candidate> dynamic(Context context,ProtocolRegistry.Rule rule) {
         var index=catalogue.findAll().stream().collect(Collectors.toMap(r -> r.getExerciseId(),r -> r));
-        boolean infer=hybrid == null && TechnicalCatalogue.permits(context,rule);
+        boolean infer=FitnessScope.policy(hybrid) == null && TechnicalCatalogue.permits(context,rule);
         var proposals=infer ? technical.latest() : Map.<Long,com.fasterxml.jackson.databind.JsonNode>of();
         var pool=new TreeMap<Long,Candidate>();
         for(var e:exercises.findAll()) {

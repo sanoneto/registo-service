@@ -929,4 +929,63 @@ class IntelligentPrescriptionTest {
                 capacities, restrictions, Set.of(ProtocolRegistry.NASM_MODEL)));
         return row;
     }
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="fitness.snapshot",matches=".+")
+    void fitnessCoexistence() throws Exception {
+        var mapper = new ObjectMapper();
+        var rows = new ArrayList<ExerciseCatalogMetadata>();
+        var entities = new ArrayList<Exercises>();
+        for(var x: mapper.readTree(java.nio.file.Path.of(System.getProperty("fitness.snapshot")).toFile())){
+            var row=new ExerciseCatalogMetadata();
+            row.setExerciseId(x.path("id").asLong());
+            row.setRevision(x.path("revision").asLong());
+            row.setState(State.valueOf(x.path("state").asText()));
+            row.setMetadata(mapper.treeToValue(x.get("metadata"),ExerciseMetadata.class));
+            rows.add(row);
+            var e=mock(Exercises.class);
+            when(e.getId()).thenReturn(row.getExerciseId());
+            when(e.getName()).thenReturn(x.path("name").asText());
+            entities.add(e);
+        }
+        var repo=mock(ExerciseCatalogMetadataRepository.class);
+        var exercises=mock(ExerciseRepository.class);
+        when(repo.findAll()).thenReturn(rows);
+        when(exercises.findAll()).thenReturn(entities);
+        when(repo.findAllByStateOrderByExerciseId(State.VERIFIED)).thenReturn(rows);
+        when(exercises.findAllById(any())).thenReturn(entities);
+        var eligibility=new ExerciseEligibilityFilter(repo,exercises);
+        eligibility.technical=mock(TechnicalCatalogue.class);
+        var registry=new ProtocolRegistry();
+        var opt=new OptPhasePolicy(registry,null);
+        var limits=new PrescriptionPolicy("proact-prescription-v1","25,20,20,15,10,5,5",8,12,10,"3,7,2","85,95,80");
+        var duration=new SessionDurationCalculator();
+        var volume=new MuscleVolumeCalculator();
+        var validator=new PrescriptionValidator(opt,limits,duration,volume);
+        var planner=new WeeklyPrescriptionPlanner(new ExerciseRanker(limits),duration,volume,validator,limits);
+        var engine=new PrescriptionOrchestrator(registry,opt,eligibility,planner,validator,duration,volume);
+        var routes=new FitnessRoutes("P7,P8",exercises,null);
+        var rule=registry.require("nasm_hipertrofia");
+        var v1=context(rule.id(),Goal.HYPERTROPHY,Level.HIGH,75,3,EnumSet.allOf(Equipment.class),Set.of());
+        var before=engine.generate(v1);
+        assertNotNull(before.plan());
+        for(String id:List.of("P7","P8")){
+            var profile=com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder().fitnessRoute(id).build();
+            try(var scope=new FitnessScope(routes,profile)){
+                var ctx=context(rule.id(),Goal.HYPERTROPHY,id.equals("P7")?Level.MODERATE:Level.HIGH,75,3,EnumSet.allOf(Equipment.class),Set.of());
+                var a=routes.require(id);
+                assertEquals(a.ids(),engine.currentCandidates(ctx).keySet());
+                var base=engine.validateManual(ctx,a.plan());
+                var policy=FitnessScope.policy(null);
+                var state=RecoveryPolicy.State.READY;
+                var assessment=new RecoveryPolicy.Assessment("DEV",state,List.of(),0,Map.of(),null,null,null);
+                var preview=new TrainingProgressionService.Preview(assessment,null,base,List.of(),false);
+                var weeks=policy.weeks(policy.cycle(ctx,rule,state,3),preview,false,false,ctx,rule,base,plan->engine.validateManual(ctx,plan));
+                var review=mock(TrainingPlanResponse.HybridReview.class);
+                when(review.weeks()).thenReturn(weeks);
+                a.verify(base,review);
+            }
+        }
+        assertEquals(before,engine.generate(v1));
+        verify(repo,atLeast(2)).findAll();
+    }
 }
