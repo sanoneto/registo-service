@@ -1,0 +1,70 @@
+package com.aneto.registo_horas_service.planos.service;
+
+import com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.*;
+import com.aneto.registo_horas_service.planos.dto.Prescription.*;
+import com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse.HybridReview;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class FitnessRoutesTest {
+    private final FitnessRoutes routes = new FitnessRoutes("P7,P8",null,null);
+
+    private Context context(Level level) {
+        var c=mock(Context.class,RETURNS_DEEP_STUBS);
+        when(c.experience()).thenReturn(level);
+        when(c.protocolId()).thenReturn("nasm_hipertrofia");
+        when(c.readiness().goal()).thenReturn(Goal.HYPERTROPHY);
+        when(c.recovery()).thenReturn(Recovery.NORMAL);
+        when(c.preferredFrequency()).thenReturn(3);
+        when(c.highEffortIds()).thenReturn(Set.of());
+        return c;
+    }
+
+    @Test void exactWeeksAndSecondsRequired() {
+        assertEquals(19,routes.ids().size());
+        for(var level:List.of(Level.MODERATE,Level.HIGH)) {
+            var a=routes.select(context(level),RecoveryPolicy.State.READY);
+            var result=mock(Result.class);
+            var review=mock(HybridReview.class);
+            when(result.plan()).thenReturn(a.plan());
+            when(result.sessionSeconds()).thenReturn(a.seconds());
+            when(review.weeks()).thenReturn(a.weeks());
+            a.verify(result,review);
+            assertEquals(level==Level.MODERATE ? List.of(510,456,510,456):List.of(536,480,536,480),
+                a.weeks().stream().map(w->w.dynamicReps()).toList());
+            when(review.weeks()).thenReturn(Collections.nCopies(4,a.weeks().getFirst()));
+            assertThrows(ResponseStatusException.class,()->a.verify(result,review));
+            when(review.weeks()).thenReturn(a.weeks());
+            when(result.sessionSeconds()).thenReturn(Map.of());
+            assertThrows(ResponseStatusException.class,()->a.verify(result,review));
+        }
+    }
+
+    @Test void refuseOtherRoutesAndUnrecovered() {
+        assertThrows(IllegalArgumentException.class,()->new FitnessRoutes("P7,P1",null,null));
+        var one=new FitnessRoutes("P7",null,null);
+        var c=context(Level.HIGH);
+        assertThrows(ResponseStatusException.class,()->one.select(c,RecoveryPolicy.State.READY));
+        for(var state:RecoveryPolicy.State.values()) if(state!=RecoveryPolicy.State.READY)
+            assertThrows(ResponseStatusException.class,()->routes.select(c,state));
+    }
+
+    @Test void releasePerimeter() {
+        var env=new MockEnvironment().withProperty("training.prescription.commercial","true")
+            .withProperty("training.prescription.persistence","true")
+            .withProperty("training.prescription.catalog-ids",String.join(",",routes.ids().stream().map(Object::toString).toList()));
+        env.setActiveProfiles("prod");
+        FitnessRoutesConfiguration.verify(env,routes);
+        for(String flag:List.of("prescription.hybrid-dev","prescription.v1-only","catalog.dynamic","ai-personalization.provider-enabled")) {
+            env.setProperty("training."+flag,"true");
+            assertThrows(IllegalStateException.class,()->FitnessRoutesConfiguration.verify(env,routes));
+            env.setProperty("training."+flag,"false");
+        }
+        env.setProperty("training.prescription.catalog-ids","142");
+        assertThrows(IllegalStateException.class,()->FitnessRoutesConfiguration.verify(env,routes));
+    }
+}
