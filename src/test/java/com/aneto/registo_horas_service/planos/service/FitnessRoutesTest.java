@@ -82,4 +82,43 @@ class FitnessRoutesTest {
         }
         assertFalse(FitnessScope.active());
     }
+    @Test void reviewOnlyUsesActualDaysAndKeepsCommercialBoundaries() {
+        var c=context(Level.HIGH);
+        var r=mock(Result.class);
+        var plan=mock(Plan.class);
+        when(r.plan()).thenReturn(plan);
+        var block=routes.require("P8").plan().sessions().getFirst().blocks();
+        var days=java.time.DayOfWeek.values();
+        var times=new EnumMap<java.time.DayOfWeek,Integer>(java.time.DayOfWeek.class);
+        when(r.sessionSeconds()).thenReturn(times);
+        var slots=new ArrayList<Availability>();
+        var sessions=new ArrayList<Session>();
+        when(c.availability()).thenReturn(slots);
+        when(plan.sessions()).thenReturn(sessions);
+        for(int i=0;i<6;i++) {
+            slots.add(new Availability(days[i],30+i));
+            sessions.add(new Session(days[i],block));
+            times.put(days[i],60*(30+i));
+            if(i==0)continue;
+            when(c.requestedDays()).thenReturn(i+1);
+            when(c.preferredFrequency()).thenReturn(i+1);
+            var view=PrescriptionGeneration.preview(c,r,true,RecoveryPolicy.State.READY);
+            assertTrue(view.complementary());
+            assertEquals(i+1,view.days().size());
+            assertTrue(view.days().getLast().sets()>0);
+            if(i!=2)assertThrows(ResponseStatusException.class,()->routes.select(c,RecoveryPolicy.State.READY));
+        }
+        sessions.subList(2,6).clear();
+        var alternative=PrescriptionGeneration.preview(c,r,false,RecoveryPolicy.State.REDUCED);
+        assertTrue(alternative.reduced());
+        assertEquals(2,alternative.days().size());
+        assertEquals(6,alternative.requested());
+        assertThrows(ResponseStatusException.class,()->PrescriptionGeneration.preview(c,r,false,RecoveryPolicy.State.SUSPEND));
+        assertThrows(ResponseStatusException.class,()->PrescriptionGeneration.preview(c,r,true,RecoveryPolicy.State.UNKNOWN));
+        when(c.readiness().assessedEntry()).thenReturn(true);
+        assertEquals(2,PrescriptionGeneration.preview(c,r,true,RecoveryPolicy.State.UNKNOWN).days().size());
+        assertThrows(ResponseStatusException.class,()->routes.select(c,RecoveryPolicy.State.UNKNOWN));
+        times.put(days[0],1801);
+        assertThrows(ResponseStatusException.class,()->PrescriptionGeneration.preview(c,r,false,RecoveryPolicy.State.READY));
+    }
 }
