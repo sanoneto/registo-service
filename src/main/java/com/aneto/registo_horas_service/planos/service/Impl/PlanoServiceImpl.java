@@ -168,6 +168,12 @@ public class PlanoServiceImpl implements PlanoService {
             log.warn("[deletePlano] Plano não encontrado para apagar | id={}", id);
             throw new RuntimeException("Não é possível Deletar: Plano não encontrado");
         }
+        // A revogação retira o acesso, mas preserva a prova histórica.
+        if (repository.hasHistoricalEvidence(id)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT,
+                    "Este plano tem histórico associado e não pode ser eliminado.");
+        }
         repository.deleteById(id);
         log.info("[deletePlano] Plano apagado | id={}", id);
     }

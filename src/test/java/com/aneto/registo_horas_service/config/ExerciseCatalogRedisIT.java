@@ -61,18 +61,42 @@ class ExerciseCatalogRedisIT {
         }
     }
 
+    @Test
+    void disconnectedCatalogSkipsWriteAndSecondRead() {
+        var repository = org.mockito.Mockito.mock(ExerciseRepository.class);
+        try (var ctx = context(repository, 1)) {
+            var catalog = ctx.getBean(ExerciseCatalogCacheService.class);
+            var cache = ctx.getBean(CacheManager.class).getCache(ExerciseCatalogCacheService.CACHE_NAME);
+            assertThat(catalog.loadExerciseMap()).isEmpty();
+            assertThat(catalog.loadExerciseMap()).isEmpty();
+            verify(repository, times(2)).findAll();
+            verify(cache, times(1)).get(SimpleKey.EMPTY);
+            verify(cache, org.mockito.Mockito.never()).put(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        }
+    }
+
     private AnnotationConfigApplicationContext context(ExerciseRepository repository) {
+        return context(repository, Integer.getInteger("test.redis.port", 6379));
+    }
+
+    private AnnotationConfigApplicationContext context(ExerciseRepository repository, int port) {
         var context = new AnnotationConfigApplicationContext();
-        context.register(RedisCacheConfig.class, ExerciseCatalogCacheService.class);
+        context.register(CacheResilienceConfig.class, RedisCacheConfig.class, ExerciseCatalogCacheService.class);
         context.registerBean(ExerciseRepository.class, () -> repository);
         context.registerBean(LettuceConnectionFactory.class,
-                () -> new LettuceConnectionFactory(new RedisStandaloneConfiguration("redis", 6379)));
+                () -> new LettuceConnectionFactory(new RedisStandaloneConfiguration(System.getProperty("test.redis.host", "redis"), port)));
         context.registerBean(CacheManager.class, () -> {
             var builder = RedisCacheManager.builder(context.getBean(LettuceConnectionFactory.class))
                     .cacheDefaults(context.getBean(RedisCacheConfig.class).cacheConfiguration());
             context.getBeansOfType(RedisCacheManagerBuilderCustomizer.class).values()
                     .forEach(customizer -> customizer.customize(builder));
-            return builder.build();
+            var manager = builder.build();
+            if (port != 1) return manager;
+            manager.afterPropertiesSet();
+            var cache = org.mockito.Mockito.spy(manager.getCache(ExerciseCatalogCacheService.CACHE_NAME));
+            var isolated = org.mockito.Mockito.mock(CacheManager.class);
+            org.mockito.Mockito.when(isolated.getCache(ExerciseCatalogCacheService.CACHE_NAME)).thenReturn(cache);
+            return isolated;
         });
         context.refresh();
         return context;

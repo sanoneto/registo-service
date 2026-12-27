@@ -1,5 +1,7 @@
 package com.aneto.registo_horas_service.config;
 
+import com.aneto.registo_horas_service.planos.service.ExerciseCatalogCacheService;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.Cache;
@@ -21,16 +23,34 @@ public class CacheResilienceConfig implements CachingConfigurer {
      * Implementação customizada para garantir que a App não pare
      * se o Redis falhar em produção.
      */
-    private static class CustomCacheErrorHandler implements CacheErrorHandler {
+    private volatile long retryAt = System.nanoTime();
+
+    public boolean catalogAvailable() {
+        return System.nanoTime() - retryAt >= 0;
+    }
+
+    private boolean pauseCatalog(RuntimeException failure, Cache cache) {
+        if (!(failure instanceof RedisConnectionFailureException)
+                || !ExerciseCatalogCacheService.CACHE_NAME.equals(cache.getName())) {
+            return false;
+        }
+        retryAt = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+        logger.warn("Redis indisponível no catálogo. Consulta direta à base de dados durante 30 segundos.");
+        return true;
+    }
+
+    private class CustomCacheErrorHandler implements CacheErrorHandler {
 
         @Override
         public void handleCacheGetError(RuntimeException e, Cache cache, Object key) {
+            if (pauseCatalog(e, cache)) return;
             logger.error("Erro ao buscar no Redis (Cache: {}): {}. Redirecionando para a Base de Dados.",
                     cache.getName(), e.getMessage());
         }
 
         @Override
         public void handleCachePutError(RuntimeException e, Cache cache, Object key, Object value) {
+            if (pauseCatalog(e, cache)) return;
             logger.error("Erro ao gravar no Redis (Cache: {}): {}.", cache.getName(), e.getMessage());
         }
 
