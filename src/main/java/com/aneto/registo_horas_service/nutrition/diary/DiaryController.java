@@ -26,12 +26,37 @@ class DiaryController {
         this.adults=new HashSet<>(Arrays.asList(adults.split(",")));
     }
 
+    private UUID pilotAdmin;
+    private boolean expanded;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void configurePilot(@Value("${nutrition.diary.pilot-admin:}") String admin,
+                        @Value("${nutrition.diary.pilot-expanded:false}") boolean approved) {
+        if(admin.isBlank() && !approved) { adults.clear(); return; }
+        UUID id=UUID.fromString(admin);
+        if(!adults.contains(id.toString()) || adults.size()>20)
+            throw new IllegalArgumentException("Invalid Nutrition pilot scope");
+        for(String member:adults)
+            if(!UUID.fromString(member).toString().equals(member))
+                throw new IllegalArgumentException("Invalid Nutrition member");
+        pilotAdmin=id;
+        expanded=approved;
+    }
+
+    @GetMapping("/access")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void access(Authentication actor){ owner(actor); }
+
     private UUID owner(Authentication actor){
         if(actor==null || !(actor.getDetails() instanceof VerifiedUsername)
-                || !adults.contains(actor.getName()) || actor.getAuthorities().size()!=1
-                || actor.getAuthorities().stream().noneMatch(a->"ROLE_USER".equals(a.getAuthority())))
+                || !adults.contains(actor.getName()) || actor.getAuthorities().size()!=1)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        return UUID.fromString(actor.getName());
+        UUID id=UUID.fromString(actor.getName());
+        String role=actor.getAuthorities().iterator().next().getAuthority();
+        if(id.equals(pilotAdmin) ? !"ROLE_ADMIN".equals(role) :
+                !"ROLE_USER".equals(role) || (pilotAdmin!=null && !expanded))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return id;
     }
 
     @GetMapping("/foods")

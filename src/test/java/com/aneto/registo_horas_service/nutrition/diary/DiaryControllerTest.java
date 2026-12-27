@@ -25,6 +25,37 @@ class DiaryControllerTest {
         return auth;
     }
 
+    @Test void missingPilotAdminDeniesEvenListedUser() throws Exception {
+        controller.configurePilot("",false);
+        MockMvcBuilders.standaloneSetup(controller).build().perform(get(PATH+"/access")
+                .principal(actor(owner,"ROLE_USER"))).andExpect(status().isForbidden());
+    }
+
+    @Test void pilotIsPersonalAndClosedUntilExpanded() throws Exception {
+        var other=UUID.randomUUID();
+        var c=new DiaryController(service,mock(DiaryCatalog.class),owner+","+other);
+        c.configurePilot(owner.toString(),false);
+        var mvc=MockMvcBuilders.standaloneSetup(c).build();
+        mvc.perform(get(PATH+"/access").principal(actor(owner,"ROLE_ADMIN"))).andExpect(status().isNoContent());
+        mvc.perform(get(PATH+"/export").param("owner",other.toString()).principal(actor(owner,"ROLE_ADMIN"))).andExpect(status().isOk());
+        verify(service).export(owner);
+        for(var denied:List.of(actor(other,"ROLE_ADMIN"),actor(other,"ROLE_USER"),actor(owner,"ROLE_USER")))
+            mvc.perform(get(PATH+"/access").principal(denied)).andExpect(status().isForbidden());
+        c.configurePilot(owner.toString(),true);
+        mvc.perform(get(PATH+"/access").principal(actor(other,"ROLE_USER"))).andExpect(status().isNoContent());
+        mvc.perform(get(PATH+"/access").principal(actor(other,"ROLE_ADMIN"))).andExpect(status().isForbidden());
+    }
+
+    @Test void pilotRejectsUnknownAdminAndOverflow() {
+        var ids=java.util.stream.IntStream.range(0,19).mapToObj(i->UUID.randomUUID().toString())
+                .collect(java.util.stream.Collectors.joining(","));
+        var c=new DiaryController(service,mock(DiaryCatalog.class),owner+","+ids);
+        c.configurePilot(owner.toString(),true);
+        var tooMany=new DiaryController(service,mock(DiaryCatalog.class),owner+","+ids+","+UUID.randomUUID());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,()->tooMany.configurePilot(owner.toString(),true));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,()->c.configurePilot(UUID.randomUUID().toString(),false));
+    }
+
     @Test void noDelegatedOrUnverifiedAccess() throws Exception {
         var mvc=MockMvcBuilders.standaloneSetup(controller).build();
         var unverified=actor(owner,"ROLE_USER");
