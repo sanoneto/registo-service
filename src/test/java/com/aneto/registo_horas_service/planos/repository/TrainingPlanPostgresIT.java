@@ -222,11 +222,12 @@ class TrainingPlanPostgresIT {
                 assertNull(plan.getClinicalReview());
                 plan.setClinicalReview(new TrainingPlanResponse.ClinicalReview(
                         "revisor", Instant.parse("2026-03-01T10:00:00Z"), "1"));
-                storage.save(key, plan);
+                storage.recordHistoricalReview(key, plan.getClinicalReview());
             });
             sessions.inTransaction(session -> {
                 var repositories = new JpaRepositoryFactory(session);
                 var storage = new PlanoDbStorage(repositories.getRepository(PlanoDadosRepository.class), mapper);
+                assertEquals("Plano legado", storage.load(key).orElseThrow().getSummary());
                 assertEquals("revisor", storage.load(key).orElseThrow().getClinicalReview().reviewer());
             });
         }

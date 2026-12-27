@@ -182,32 +182,36 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         // loadFromS3 já sincroniza os blocos com a estrutura legada.
         if ((planoDisponivelParaLeitura(plano.getEstadoPedido()) || EstadoPedido.FECHADO.name().equals(plano.getEstadoPedido())) && isLinkValido(plano.getLink())) {
             loadFromS3(plano.getLink()).ifPresent(data -> {
-                // Enrich the response only. Never regenerate or save a historical prescription.
-                if (data.getDeterministicPrescription() == null && data.getPlan() != null) {
-                    var catalogue = exerciseCatalog.getExerciseCatalog();
-                    for (var day : data.getPlan()) {
-                        if (day == null || day.getExercises() == null) continue;
-                        for (var ex : day.getExercises()) {
-                            if (ex == null || ex.getExerciseId() != null || ex.getName() == null
-                                    || ex.getVideoUrl() == null) continue;
-                            String ref = ExerciseVideoMapper.key(ex.getVideoUrl());
-                            if(ref.isEmpty()) continue;
-                            var matches = catalogue.stream()
-                                    .filter(c -> ex.getName().trim().equalsIgnoreCase(c.name()))
-                                    .filter(c -> ref.equals(ExerciseVideoMapper.key(c.videoUrl())))
-                                    .toList();
-                            if (matches.size() == 1 && matches.get(0).videoState() ==
-                                    com.aneto.registo_horas_service.planos.modelos.ExerciseVideoReview.State.CONTENT_VERIFIED) {
-                                ex.setExerciseId(matches.get(0).id());
-                            }
-                        }
-                    }
-                }
+                enrichHistoricalIds(data);
                 builder.plano(data);
             });
         }
 
         return builder.build();
+    }
+
+    private void enrichHistoricalIds(TrainingPlanResponse data) {
+        // Enrich the response only. Never regenerate or save a historical prescription.
+        if (data.getDeterministicPrescription() == null && data.getPlan() != null) {
+            var catalogue = exerciseCatalog.getExerciseCatalog();
+            for (var day : data.getPlan()) {
+                if (day == null || day.getExercises() == null) continue;
+                for (var ex : day.getExercises()) {
+                    if (ex == null || ex.getExerciseId() != null || ex.getName() == null
+                            || ex.getVideoUrl() == null) continue;
+                    String ref = ExerciseVideoMapper.key(ex.getVideoUrl());
+                    if(ref.isEmpty()) continue;
+                    var matches = catalogue.stream()
+                            .filter(c -> ex.getName().trim().equalsIgnoreCase(c.name()))
+                            .filter(c -> ref.equals(ExerciseVideoMapper.key(c.videoUrl())))
+                            .toList();
+                    if (matches.size() == 1 && matches.get(0).videoState() ==
+                            com.aneto.registo_horas_service.planos.modelos.ExerciseVideoReview.State.CONTENT_VERIFIED) {
+                        ex.setExerciseId(matches.get(0).id());
+                    }
+                }
+            }
+        }
     }
 
     private ContextoGeracao prepararContextoGeracao(UserProfileRequest request, String username) {
@@ -329,6 +333,25 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             planoStorage.save(existing.getLink(), plan);
             planoService.markReviewedRevisionPending(id);
             return;
+        }
+
+        boolean historical = reviewer != null && stored.getValidationStatus() == null
+                && stored.getClinicalReview() == null && existing.getAprovadoEm() == null
+                && ("FINALIZADO".equals(existing.getEstadoPedido()) || "PENDENTE".equals(existing.getEstadoPedido()));
+        if (historical) {
+            sincronizarBlocosComPlanoClassico(stored);
+            enrichHistoricalIds(stored);
+            if (java.util.Objects.equals(stored.getPlan(), plan.getPlan())) {
+                // Validate the request copy: the validator enriches exercises from today's catalogue.
+                validateEditedPrescription(plan, profile, clinical, existing.isDeload(), true);
+                planoStorage.recordHistoricalReview(existing.getLink(), new TrainingPlanResponse.ClinicalReview(
+                        reviewer, java.time.Instant.now(),
+                        com.aneto.registo_horas_service.planos.service.ClinicalEligibilityService.POLICY_VERSION));
+                return;
+            }
+            if ("FINALIZADO".equals(existing.getEstadoPedido())) {
+                throw new IllegalArgumentException("A prescrição mudou. Reabra o plano antes da revisão.");
+            }
         }
 
         plan.setDietPlan(stored.getDietPlan());

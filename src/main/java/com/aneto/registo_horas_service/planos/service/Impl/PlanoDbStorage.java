@@ -60,6 +60,17 @@ public class PlanoDbStorage {
     }
 
     /** Equivalente a sobrescrever o ficheiro no S3: cria ou substitui. */
+    // Update only the review envelope. Keep historical JSON, owner and unknown fields intact.
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void recordHistoricalReview(String key, TrainingPlanResponse.ClinicalReview review) {
+        var row = repository.findForExecution(key).orElseThrow();
+        var data = ((com.fasterxml.jackson.databind.node.ObjectNode) row.getDados()).deepCopy();
+        data.set("clinicalReview", objectMapper.valueToTree(review));
+        data.put("validationStatus", "REVISTO_POR_PROFISSIONAL");
+        data.put("reviewRequiredForEdits", true);
+        row.setDados(data);
+    }
+
     @Transactional
     public void save(String key, TrainingPlanResponse plan) {
         if (key == null || key.isBlank()) {

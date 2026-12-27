@@ -16,6 +16,16 @@ class PlanLifecycleTest {
     private final PlanLifecycleService service=new PlanLifecycleService(auth,mock(PlanoRepository.class));
     private final PlanoResponseDTO plan=PlanoResponseDTO.builder().estadoPlano("ATIVO").estadoPedido("PENDENTE").build();
 
+    @Test void unapprovedHistoricalPlanRequiresReviewBeforeApproval() {
+        plan.setEstadoPedido("FINALIZADO");
+        plan.setContaAssociada(true);
+        when(auth.isAssignedSpecialist(plan,actor)).thenReturn(true);
+        when(auth.publicationReview(plan)).thenThrow(new org.springframework.security.access.AccessDeniedException("review"))
+                .thenReturn(true);
+        assertEquals("Rever plano",service.decide(plan,actor,today).next());
+        assertEquals("Aprovar plano",service.decide(plan,actor,today).next());
+    }
+
     @Test void renewalKeepsPlanPendingAndRequiresResponsibleSpecialist() {
         var repo=mock(PlanoRepository.class);
         var lifecycle=new PlanLifecycleService(auth,repo);

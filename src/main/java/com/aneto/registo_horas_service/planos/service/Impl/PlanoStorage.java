@@ -58,6 +58,10 @@ public class PlanoStorage {
         return Optional.empty();
     }
 
+    public void recordHistoricalReview(String key, TrainingPlanResponse.ClinicalReview review) {
+        dbStorage.recordHistoricalReview(key, review);
+    }
+
     public void save(String key, TrainingPlanResponse plan) {
         // BD primeiro: fonte de verdade. Se falhar, o erro propaga-se (o plano não ficou guardado).
         dbStorage.save(key, plan);
