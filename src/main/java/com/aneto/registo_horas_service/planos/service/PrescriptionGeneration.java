@@ -84,7 +84,40 @@ public class PrescriptionGeneration {
 
     public record PhaseOption(String protocol, String label, boolean eligible, String reason,
                               int candidates, List<String> gaps, int sessions) {}
-    public record Recommendation(String recommended, String rationale, List<PhaseOption> phases) {}
+    public record Recommendation(String recommended, String rationale, List<PhaseOption> phases, FitnessPreview preview) {
+        public Recommendation(String recommended, String rationale, List<PhaseOption> phases) {
+            this(recommended, rationale, phases, null);
+        }
+    }
+
+    // Advisory only. No executable plan, exercise IDs or entitlement are issued here.
+    public record FitnessPreview(int requested, boolean complementary, boolean reduced, List<DayDose> days) {}
+    public record DayDose(java.time.DayOfWeek day, int seconds, int availableMinutes, int sets,
+                          Integer minPercent, Integer maxPercent) {}
+
+    static FitnessPreview preview(Context context, Result result, boolean complementary, RecoveryPolicy.State state) {
+        int requested = context.requestedDays();
+        if (requested < 2 || requested > 6
+                || (state == RecoveryPolicy.State.UNKNOWN && !context.readiness().assessedEntry())
+                || state == RecoveryPolicy.State.SUSPEND || state == null || !result.issues().isEmpty())
+            throw refused("REVIEW_REQUIRED");
+        var days = new ArrayList<DayDose>();
+        var seen = EnumSet.noneOf(java.time.DayOfWeek.class);
+        for (var session : result.plan().sessions()) {
+            int minutes = context.availability().stream().filter(a -> a.day() == session.day())
+                    .mapToInt(Availability::minutes).min().orElse(0);
+            int seconds = result.sessionSeconds().getOrDefault(session.day(), 0);
+            if (!seen.add(session.day()) || seconds <= 0 || seconds > minutes * 60)
+                throw refused("INSUFFICIENT_ELIGIBLE_EXERCISES_OR_SESSION_BUDGET");
+            var doses = session.blocks().stream().flatMap(b -> b.items().stream()).map(Item::dose).toList();
+            var load = doses.stream().map(d -> d.percent1rm()).filter(Objects::nonNull).toList();
+            days.add(new DayDose(session.day(), seconds, minutes, doses.stream().mapToInt(d -> d.sets()).sum(),
+                    load.isEmpty() ? null : Collections.min(load), load.isEmpty() ? null : Collections.max(load)));
+        }
+        if (days.size() < 2 || days.size() > requested) throw refused("REVIEW_REQUIRED");
+        return new FitnessPreview(requested, complementary, context.recovery() == Recovery.REDUCED
+                || state == RecoveryPolicy.State.REDUCED || state == RecoveryPolicy.State.DELOAD, List.copyOf(days));
+    }
 
     public Map<String, Set<String>> goalOptions() {
         Map<String, Set<String>> options = new TreeMap<>();
@@ -118,6 +151,7 @@ public class PrescriptionGeneration {
                 throw refused("INCOMPLETE_PRESCRIPTION_INTAKE");
             var now = Instant.now();
             var sessions = request.privateRecipient() ? List.<com.aneto.registo_horas_service.planos.dto.TrainingHistory.Session>of() : creationHistory(owner, null, actor, now);
+            FitnessPreview extension = null;
             boolean reduced = initialRecovery(request) == Recovery.REDUCED;
             var options = new ArrayList<PhaseOption>();
             for (var rule : registry.rules()) {
@@ -131,6 +165,12 @@ public class PrescriptionGeneration {
                     var candidate = request.toBuilder().protocol(rule.id()).build();
                     var context = intake(candidate, actor, null, owner);
                     if (context.requestedDays() < rule.weeklyFrequency().min()) throw refused("INSUFFICIENT_AVAILABLE_DAYS");
+                    if (FitnessScope.active()) {
+                        var level = FitnessScope.current().id().equals("P7") ? Level.MODERATE : Level.HIGH;
+                        if (context.experience() != level || !"nasm_hipertrofia".equals(rule.id())
+                                || context.requestedDays() < 2 || context.requestedDays() > 6
+                                || Boolean.TRUE.equals(request.getMaintenance())) throw refused("FITNESS_ROUTE_NOT_APPLICABLE");
+                    }
                     var screened = progression.screeningContext(context, now, sessions);
                     reduced |= screened.recovery() == Recovery.REDUCED;
                     var issues = phasePolicy.preparationIssues(rule, screened.readiness());
@@ -147,7 +187,18 @@ public class PrescriptionGeneration {
                     var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
                     if (quality.gaps().isEmpty()) requireCardio(candidate,evaluation.context(),result,evaluation.preview().recovery().state());
                     boolean valid = (!v1() && FitnessScope.policy(hybrid) == null) || quality.gaps().isEmpty();
-                    options.add(new PhaseOption(rule.id(), name, valid, valid ? "ELIGIBLE" : "V1_INCOMPLETE_COVERAGE",
+                    if (valid && FitnessScope.active()) {
+                        var state = evaluation.preview().recovery().state();
+                        var effective = evaluation.context();
+                        if (request.getCommercialGoal() != null || context.requestedDays() != 3 || reduced
+                                || effective.recovery() != Recovery.NORMAL || state != RecoveryPolicy.State.READY
+                                || !effective.highEffortIds().isEmpty() || result.plan().sessions().size() != 3) {
+                            if (state == RecoveryPolicy.State.UNKNOWN && !sessions.isEmpty()) throw refused("INSUFFICIENT_OBSERVED_HISTORY");
+                            extension = preview(effective, result, request.getCommercialGoal() != null, state);
+                            valid = false;
+                        }
+                    }
+                    options.add(new PhaseOption(rule.id(), name, valid, valid ? "ELIGIBLE" : extension != null ? "PROFESSIONAL_REVIEW_REQUIRED" : "V1_INCOMPLETE_COVERAGE",
                             count, quality.gaps(), result.plan().sessions().size()));
                 } catch (com.aneto.registo_horas_service.planos.exception.ClinicalReviewRequiredException ex) {
                     options.add(new PhaseOption(rule.id(), name, false, "REVIEW_REQUIRED", count, List.of(), 0));
@@ -157,6 +208,12 @@ public class PrescriptionGeneration {
                     options.add(new PhaseOption(rule.id(), name, false,
                             code.matches("[A-Z_0-9]+") ? code : "REVIEW_REQUIRED", count, List.of(), 0));
                 }
+            }
+            if (extension != null) {
+                String reason = extension.reduced() ? "Recuperação limitada. Rever a frequência, o volume e a intensidade antes de progredir."
+                        : "Distribuição limitada pelo tempo disponível, volume e intervalos de recuperação.";
+                if (input.initialAssessment() != null) reason += " Avaliação inicial sem histórico recente. Confirmar a tolerância antes de progredir.";
+                return new Recommendation(null, reason, options, extension);
             }
             var recommendation = choosePhase(options, input.goal().name(), reduced);
             if (recommendation.recommended() == null) return recommendation;
