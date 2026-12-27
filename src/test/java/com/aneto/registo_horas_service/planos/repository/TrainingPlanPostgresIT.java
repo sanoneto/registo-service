@@ -118,9 +118,7 @@ class TrainingPlanPostgresIT {
                     session.persist(new PlanoDados(historical.getLink(),doc,null,"fixture"));
                     session.flush();
                     var hid = historical.getId();
-                    var conflict = assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                            () -> service.deletePlano(hid));
-                    assertEquals(409, conflict.getStatusCode().value());
+                    assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.deletePlano(hid,reader.toString()));
                     assertTrue(plans.existsById(hid));
                     assertTrue(service.historicalTraining(reader,hid).isEmpty());
                     session.createNativeMutationQuery("""
@@ -143,8 +141,7 @@ class TrainingPlanPostgresIT {
                     assertTrue(service.historicalTraining(new java.util.UUID(0,904),hid).isEmpty());
                     session.createNativeMutationQuery("update registos.legacy_plan_read set revoked_at=now()").executeUpdate();
                     assertTrue(service.historicalTraining(reader,hid).isEmpty());
-                    assertEquals(409, assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                            () -> service.deletePlano(hid)).getStatusCode().value());
+                    assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.deletePlano(hid,reader.toString()));
                     session.createNativeMutationQuery("update registos.legacy_plan_read set revoked_at=null").executeUpdate();
                 } catch (Exception ex) { throw new AssertionError(ex); }
                 verify(storage,org.mockito.Mockito.times(2)).snapshots(java.util.List.of());
@@ -280,6 +277,15 @@ class TrainingPlanPostgresIT {
                 var expired = service.getByPlanoById(approvalId);
                 assertFalse(expired.isDisponivel());
                 assertFalse(auth.eligibleSnapshot(expired,owner));
+                assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                        () -> service.deletePlano(approvalId, client.toString()));
+                service.deletePlano(approvalId, reviewer.toString());
+                session.flush();
+                session.clear();
+                assertTrue(plans.findById(approvalId).isEmpty());
+                assertEquals(1L,session.createNativeQuery("select count(*) from registos.planos where id=:id and retirado_em is not null and aprovado_em is not null", Long.class)
+                        .setParameter("id",approvalId).getSingleResult());
+                assertEquals("Plano legado",db.load(key).orElseThrow().getSummary());
             });
         }
     }

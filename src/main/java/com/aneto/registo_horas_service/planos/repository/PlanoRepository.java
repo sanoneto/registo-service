@@ -20,8 +20,6 @@ import java.util.UUID;
 
 @Repository
 public interface PlanoRepository extends JpaRepository<Plano, UUID> {
-    @Query("select count(r) > 0 from LegacyPlanRead r where r.planId = :id")
-    boolean hasHistoricalEvidence(@Param("id") UUID id);
 
     List<Plano> findByNomeAlunoAndContaAssociadaTrueOrderByDataCreateDesc(String nomeAluno);
     interface SpecialistChoice {
@@ -32,7 +30,7 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     // A generic legacy grant is list-only. Only the sealed R13 batch can disclose names and training.
     String R13 = """
         FROM registos.legacy_plan_read r
-        JOIN registos.planos p ON p.id=r.plan_id AND p.link=r.original_link AND p.especialista=r.original_name
+        JOIN registos.planos p ON p.id=r.plan_id AND p.retirado_em IS NULL AND p.link=r.original_link AND p.especialista=r.original_name
         JOIN registos.plano_dados d ON d.link=p.link
         WHERE r.reader_id=:reader AND r.reader_kind='SPECIALIST' AND r.revoked_at IS NULL
           AND EXISTS (SELECT 1 FROM auth.tb_users s JOIN registos.personal_access a ON a.account_id=s.public_id
@@ -341,7 +339,7 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
         LEFT JOIN auth.tb_users student ON p.conta_associada IS TRUE
             AND cast(student.public_id AS text)=lower(p.nome_aluno)
         LEFT JOIN registos.training_effective_access a ON a.plan_id=p.id
-        WHERE p.id IN (:ids)
+        WHERE p.retirado_em IS NULL AND p.id IN (:ids)
         """, nativeQuery=true)
     List<DashboardRow> dashboardRows(@Param("ids") List<UUID> ids);
 

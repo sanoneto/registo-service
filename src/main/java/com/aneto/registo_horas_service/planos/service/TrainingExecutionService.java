@@ -176,7 +176,7 @@ public class TrainingExecutionService {
     @Transactional
     public void delete(UUID id, Authentication actor) {
         authorization.requirePublisher(authorization.loadPlan(id, true), actor);
-        plans.deletePlano(id);
+        plans.deletePlano(id, actor.getName());
     }
 
     private Stream<TrainingDay> days(TrainingPlanResponse plan) {

@@ -42,6 +42,19 @@ public class TrainingValidator {
     public void validateForPublication(List<TrainingDay> days,
                                        com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest profile,
                                        boolean deload, boolean professionallyReviewed, Map<String, List<String>> catalog) {
+        validatePrescription(days,profile,deload,professionallyReviewed,catalog,false);
+    }
+
+    /** Only for a locked, unchanged pre-engine prescription checked by the assigned specialist. */
+    public void validateHistoricalReview(List<TrainingDay> days,
+            com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest profile, boolean deload,
+            Map<String,List<String>> catalog) {
+        validatePrescription(days,profile,deload,true,catalog,true);
+    }
+
+    private void validatePrescription(List<TrainingDay> days,
+            com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest profile, boolean deload,
+            boolean professionallyReviewed, Map<String,List<String>> catalog, boolean unchangedHistorical) {
         if (days == null || days.isEmpty()) throw new IllegalArgumentException("O plano não contém sessões.");
         int expectedDays = profile.getFrequencyPerWeek() == null ? days.size() : profile.getFrequencyPerWeek();
         validarDias(days, expectedDays, professionallyReviewed, TrainingUtils.isFocoGluteo(profile.getObjective()),
@@ -53,6 +66,11 @@ public class TrainingValidator {
             for (TrainingExercise exercise : day.getExercises()) {
                 if (exercise == null || exercise.getName() == null) {
                     throw new IllegalArgumentException("Escolha um exercício válido do catálogo.");
+                }
+                if (unchangedHistorical && exercise.getExerciseId() == null) {
+                    if (exercise.getName().isBlank()) throw new IllegalArgumentException("Exercício histórico sem nome. Verifique a prescrição.");
+                    validateEffort(exercise.getRpe(), maxEffort, professionallyReviewed);
+                    continue; // Do not infer a catalogue identity or replace a historical video.
                 }
                 var item = resolveCatalogIdentity(exercise);
                 if (item.isEmpty() && !catalogNames.contains(exercise.getName())) {

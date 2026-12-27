@@ -162,20 +162,16 @@ public class PlanoServiceImpl implements PlanoService {
 
     @Override
     @Transactional
-    public void deletePlano(UUID id) {
-        log.debug("[deletePlano] id={}", id);
-        if (!repository.existsById(id)) {
-            log.warn("[deletePlano] Plano não encontrado para apagar | id={}", id);
-            throw new RuntimeException("Não é possível Deletar: Plano não encontrado");
+    public void deletePlano(UUID id, String specialist) {
+        var row = lockedPlan(id);
+        if (specialist == null || !specialist.equals(row.getEspecialista())) {
+            throw new org.springframework.security.access.AccessDeniedException("Só o especialista responsável pode eliminar o plano.");
         }
-        // A revogação retira o acesso, mas preserva a prova histórica.
-        if (repository.hasHistoricalEvidence(id)) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.CONFLICT,
-                    "Este plano tem histórico associado e não pode ser eliminado.");
-        }
-        repository.deleteById(id);
-        log.info("[deletePlano] Plano apagado | id={}", id);
+        // Keep the original prescription, ownership, approval and all dependent records.
+        row.setRetiradoEm(java.time.Instant.now());
+        row.setEstadoPlano(EstadoPlano.INATIVO);
+        row.setEstadoPedido(EstadoPedido.FECHADO);
+        if (row.getDataFechado() == null) row.setDataFechado(java.time.LocalDateTime.now());
     }
 
     @Override

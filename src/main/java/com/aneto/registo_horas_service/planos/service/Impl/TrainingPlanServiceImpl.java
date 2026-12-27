@@ -343,7 +343,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             enrichHistoricalIds(stored);
             if (java.util.Objects.equals(stored.getPlan(), plan.getPlan())) {
                 // Validate the request copy: the validator enriches exercises from today's catalogue.
-                validateEditedPrescription(plan, profile, clinical, existing.isDeload(), true);
+                trainingValidator.validateHistoricalReview(plan.getPlan(), profile, existing.isDeload(), exerciseCatalog.getExerciseDictionary());
                 planoStorage.recordHistoricalReview(existing.getLink(), new TrainingPlanResponse.ClinicalReview(
                         reviewer, java.time.Instant.now(),
                         com.aneto.registo_horas_service.planos.service.ClinicalEligibilityService.POLICY_VERSION));

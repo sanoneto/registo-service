@@ -21,7 +21,7 @@ public interface PlanoService {
     boolean legacyRead(UUID id, boolean specialist, String principal);
     PlanoResponseDTO getByPlanoById(UUID id);
 
-    void deletePlano(UUID id);
+    void deletePlano(UUID id, String specialist);
 
     Page<PlanoResponseDTO> listAllOrName(String nomeAluno, String estadoPlanoStr, Pageable pageable, boolean admin, boolean specialist, String principal);
 
