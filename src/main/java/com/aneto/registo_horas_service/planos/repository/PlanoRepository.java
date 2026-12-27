@@ -20,6 +20,9 @@ import java.util.UUID;
 
 @Repository
 public interface PlanoRepository extends JpaRepository<Plano, UUID> {
+    @Query("select count(r) > 0 from LegacyPlanRead r where r.planId = :id")
+    boolean hasHistoricalEvidence(@Param("id") UUID id);
+
     List<Plano> findByNomeAlunoAndContaAssociadaTrueOrderByDataCreateDesc(String nomeAluno);
     interface SpecialistChoice {
         UUID getPublicId();
