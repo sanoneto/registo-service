@@ -230,6 +230,51 @@ class TrainingPlanPostgresIT {
                 assertEquals("Plano legado", storage.load(key).orElseThrow().getSummary());
                 assertEquals("revisor", storage.load(key).orElseThrow().getClinicalReview().reviewer());
             });
+            var reviewer = java.util.UUID.randomUUID();
+            var client = java.util.UUID.randomUUID();
+            var approvalId = sessions.fromTransaction(session -> {
+                var repos = new JpaRepositoryFactory(session);
+                var plans = repos.getRepository(PlanoRepository.class);
+                var db = new PlanoDbStorage(repos.getRepository(PlanoDadosRepository.class),mapper);
+                session.createNativeMutationQuery("insert into auth.tb_users(public_id,enabled,role,username) values (:client,true,'USER','fixture-client')")
+                        .setParameter("client",client).executeUpdate();
+                var row = plans.findFirstByNomeAlunoAndEstadoPlanoAndEstadoPedidoOrderByDataUpdateDesc(
+                        "aluno",EstadoPlano.ATIVO,EstadoPedido.FINALIZADO).orElseThrow();
+                row.setClienteId(client);
+                row.setNomeAluno(client.toString());
+                row.setContaAssociada(true);
+                row.setEspecialista(reviewer.toString());
+                row.setDataInicio(java.time.LocalDate.now().minusDays(2));
+                row.setDataFim(java.time.LocalDate.now().plusDays(2));
+                db.recordHistoricalReview(key,new TrainingPlanResponse.ClinicalReview(reviewer.toString(),Instant.now().minusSeconds(1),
+                        com.aneto.registo_horas_service.planos.service.ClinicalEligibilityService.POLICY_VERSION));
+                var service = new PlanoServiceImpl(plans,org.mapstruct.factory.Mappers.getMapper(com.aneto.registo_horas_service.planos.mapper.PlanoMapper.class),null,session);
+                var auth = new TrainingExecutionAuthorization(service,db,new com.aneto.registo_horas_service.planos.service.ClinicalEligibilityService());
+                var specialist = new UsernamePasswordAuthenticationToken(reviewer.toString(),null,AuthorityUtils.createAuthorityList("ROLE_ESPECIALISTA"));
+                specialist.setDetails(new VerifiedUsername("fixture-coach"));
+                assertFalse(service.getByPlanoById(row.getId()).isDisponivel());
+                new com.aneto.registo_horas_service.planos.controller.PlanoApprovalController(plans,auth,null)
+                        .approve(row.getId(),client,specialist);
+                return row.getId();
+            });
+            sessions.inTransaction(session -> {
+                var repos = new JpaRepositoryFactory(session);
+                var plans = repos.getRepository(PlanoRepository.class);
+                var db = new PlanoDbStorage(repos.getRepository(PlanoDadosRepository.class),mapper);
+                var service = new PlanoServiceImpl(plans,org.mapstruct.factory.Mappers.getMapper(com.aneto.registo_horas_service.planos.mapper.PlanoMapper.class),null,session);
+                var auth = new TrainingExecutionAuthorization(service,db,new com.aneto.registo_horas_service.planos.service.ClinicalEligibilityService());
+                var owner = new UsernamePasswordAuthenticationToken(client.toString(),null,AuthorityUtils.createAuthorityList("ROLE_USER"));
+                owner.setDetails(new VerifiedUsername("fixture-client"));
+                var visible = auth.requirePlanRead(approvalId.toString(),owner);
+                assertEquals(reviewer,visible.getAprovadoPor());
+                assertNotNull(visible.getAprovadoEm());
+                assertTrue(visible.isDisponivel());
+                assertTrue(auth.eligibleSnapshot(visible,owner));
+                plans.findById(approvalId).orElseThrow().setDataFim(java.time.LocalDate.now().minusDays(1));
+                var expired = service.getByPlanoById(approvalId);
+                assertFalse(expired.isDisponivel());
+                assertFalse(auth.eligibleSnapshot(expired,owner));
+            });
         }
     }
 }
