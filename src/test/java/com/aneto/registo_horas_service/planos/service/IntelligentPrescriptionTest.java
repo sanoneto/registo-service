@@ -1067,4 +1067,19 @@ class IntelligentPrescriptionTest {
             assertThrows(IllegalArgumentException.class,()->PrescriptionSessionContract.check(day,old,payload.replace("WARM_UP",invalid),guide));
         assertThrows(IllegalArgumentException.class,()->PrescriptionSessionContract.check(day,old,payload));
     }
+
+    @Test
+    void guidedRollbackRetainsOnlyCurrentProgress() throws Exception {
+        String old = """
+            {"completed":[],"active":{"donePhases":["WARM_UP"],"entries":[]}}
+            """.trim();
+        var legacy = old.replace("\"donePhases\":[\"WARM_UP\"],", "");
+        var mapper = new ObjectMapper();
+        assertEquals(mapper.readTree(old), mapper.readTree(PrescriptionSessionContract.retainProgress(old,legacy)));
+        String closed = "{\"completed\":[{\"entries\":[]}]}";
+        assertTrue(PrescriptionSessionContract.retainProgress(old,closed).contains("WARM_UP"));
+        assertEquals(legacy, PrescriptionSessionContract.retainProgress(closed,legacy));
+        assertThrows(IllegalArgumentException.class, () ->
+                PrescriptionSessionContract.retainProgress(old,old.replace("WARM_UP","WORK")));
+    }
 }

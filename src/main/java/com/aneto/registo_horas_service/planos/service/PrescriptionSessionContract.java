@@ -7,6 +7,34 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 final class PrescriptionSessionContract {
     private static final ObjectMapper JSON = new ObjectMapper();
 
+    // Older clients rebuild the active entry with just its sets. Preserve only server-known
+    // phase markers. check() still validates every set, transition and completed entry.
+    static String retainProgress(String previous, String payload) {
+        try {
+            var old = JSON.readTree(previous);
+            var markers = old.path("active").path("donePhases");
+            if (!markers.isArray() || markers.isEmpty()) return payload;
+            var next = JSON.readTree(payload);
+            int size = old.path("completed").size();
+            var target = next.path("completed").size() == size + 1
+                    ? next.path("completed").path(size) : next.path("active");
+            if (target instanceof com.fasterxml.jackson.databind.node.ObjectNode entry) {
+                if (!entry.has("donePhases")) {
+                    entry.set("donePhases", markers);
+                    return next.toString();
+                }
+                for (var marker : markers) {
+                    boolean retained = false;
+                    for (var value : entry.path("donePhases")) retained |= marker.equals(value);
+                    require(retained);
+                }
+            }
+            return payload;
+        } catch (java.io.IOException ex) {
+            throw new IllegalArgumentException("Sessão inválida.", ex);
+        }
+    }
+
     static JsonNode check(TrainingDay day, String previous, String payload) {
         return check(day, previous, payload, null);
     }

@@ -45,9 +45,10 @@ public class TrainingExecutionService {
         if (plan.getDeterministicPrescription() != null) {
             var old = sessions.findSnapshot(principal, planId, day);
             if (old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::revision).orElse(0) != revision) return false;
-            completed = PrescriptionSessionContract.check(prescribed.orElseThrow(),
-                    old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::history).orElse("{\"completed\":[]}"), payload,
-                    plan.getSessionGuides()==null ? null : plan.getSessionGuides().get(day));
+            var previous = old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::history).orElse("{\"completed\":[]}");
+            var guide = plan.getSessionGuides()==null ? null : plan.getSessionGuides().get(day);
+            if (guide != null) payload = PrescriptionSessionContract.retainProgress(previous, payload);
+            completed = PrescriptionSessionContract.check(prescribed.orElseThrow(), previous, payload, guide);
         }
         if (!sessions.save(principal, planId, day, revision, payload)) return false;
         if (completed != null) {

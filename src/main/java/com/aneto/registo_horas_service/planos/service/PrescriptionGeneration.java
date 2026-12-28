@@ -32,6 +32,9 @@ import com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Goal;
 
 @RequiredArgsConstructor
 public class PrescriptionGeneration {
+    @org.springframework.beans.factory.annotation.Value("${training.guided.new-plans:false}")
+    private boolean guidedNewPlans;
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private HybridTrainingPolicy hybrid;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
@@ -346,7 +349,7 @@ public class PrescriptionGeneration {
                             result, fatLoss(request) || request.getCommercialGoal() != null, Boolean.TRUE.equals(request.getMaintenance()), false, orchestrator.currentCandidates(evaluation.context()).values(),
                             weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)))
                     .deterministicPrescription(result).plan(toClassic(result, ids, evaluation.context())).build();
-            if (newPlan) response.setSessionGuides(GuidedSessionPlanner.build(evaluation.context(),result,response.getPlan(),
+            if (newPlan && guidedNewPlans) response.setSessionGuides(GuidedSessionPlanner.build(evaluation.context(),result,response.getPlan(),
                     registry.require(context.protocolId()).label(),orchestrator.currentCandidates(evaluation.context())));
             if (route != null) {
                 route.verify(result,response.getHybridReview());
