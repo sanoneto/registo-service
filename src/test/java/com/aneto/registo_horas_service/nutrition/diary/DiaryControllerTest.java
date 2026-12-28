@@ -25,6 +25,24 @@ class DiaryControllerTest {
         return auth;
     }
 
+    @Test void plansArePrivateAndNeverCached() throws Exception {
+        var plans=mock(DiaryPlans.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller,"plans",plans);
+        controller.configurePilot(owner.toString(),false);
+        var mvc=MockMvcBuilders.standaloneSetup(controller).build();
+        var id=UUID.randomUUID();
+        mvc.perform(get(PATH+"/plans").principal(actor(UUID.randomUUID(),"ROLE_USER")))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(plans);
+        var admin=actor(owner,"ROLE_ADMIN");
+        when(plans.available(owner,admin,id)).thenReturn(List.of(
+            new DiaryPlans.Context(id,DiaryPlans.Goal.STRENGTH,null,null,List.of(DiaryPlans.Slot.TRAINING))));
+        mvc.perform(get(PATH+"/plans").param("selected",id.toString()).principal(admin))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$[0].goal").value("STRENGTH"))
+            .andExpect(jsonPath("$[0].week[0]").value("TRAINING"));
+    }
+
     @Test void missingPilotAdminDeniesEvenListedUser() throws Exception {
         controller.configurePilot("",false);
         MockMvcBuilders.standaloneSetup(controller).build().perform(get(PATH+"/access")

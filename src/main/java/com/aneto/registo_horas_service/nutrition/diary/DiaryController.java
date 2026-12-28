@@ -114,6 +114,14 @@ class DiaryController {
         }
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private DiaryPlans plans;
+
+    @GetMapping("/plans")
+    ResponseEntity<List<DiaryPlans.Context>> plans(Authentication actor, @RequestParam(required=false) UUID selected) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(plans.available(owner(actor),actor,selected));
+    }
+
     @GetMapping("/foods")
     Collection<DiaryCatalog.Food> foods(Authentication actor){
         owner(actor);
