@@ -8,6 +8,11 @@ final class PrescriptionSessionContract {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     static JsonNode check(TrainingDay day, String previous, String payload) {
+        return check(day, previous, payload, null);
+    }
+
+    static JsonNode check(TrainingDay day, String previous, String payload,
+                          com.aneto.registo_horas_service.planos.dto.response.SessionGuide guide) {
         try {
             var old = JSON.readTree(previous);
             var next = JSON.readTree(payload);
@@ -55,12 +60,34 @@ final class PrescriptionSessionContract {
                     require(new java.math.BigDecimal(load.replace(',', '.')).compareTo(java.math.BigDecimal.valueOf(1500)) <= 0);
             }
             require(entries.size() == index);
+            validatePhases(day, delta==1 ? completed.get(past.size()) : next.path("active"),guide);
             if (delta != 1) return null;
             // A partial closure remains resumable and must not count as a second exposure.
             for (var entry : entries) if (!entry.has("result")) return null;
             return entries;
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalArgumentException("Histórico inválido.");
+        }
+    }
+
+    private static void validatePhases(TrainingDay day, JsonNode session,
+                                       com.aneto.registo_horas_service.planos.dto.response.SessionGuide guide) {
+        if (!session.has("donePhases")) return;
+        var done = session.get("donePhases");
+        require(guide != null && guide.version()==1 && done.isArray() && done.size() <= guide.phases().size());
+        var seen = new java.util.HashSet<String>();
+        for (var key : done) {
+            require(key.isTextual() && seen.add(key.textValue()));
+            var phase = guide.phases().stream().filter(p -> p.key().equals(key.textValue())).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Fase desconhecida."));
+            int offset=0;
+            for (int i=0; i<day.getExercises().size(); i++) {
+                int sets=Integer.parseInt(day.getExercises().get(i).getSets());
+                if (phase.indices().contains(i)) {
+                    for (int n=0; n<sets; n++) require(session.path("entries").path(offset+n).has("result"));
+                }
+                offset+=sets;
+            }
         }
     }
 

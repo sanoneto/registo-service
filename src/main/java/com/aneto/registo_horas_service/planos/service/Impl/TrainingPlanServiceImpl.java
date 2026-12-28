@@ -153,7 +153,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             var actor = currentActor();
             var reservation = prescriptionGeneration.get().reserve(request, username, key, planId, actor);
             trainingGenerationAsyncService.gerarPrescricao(request, username, reservation.getId(),
-                    reservation.getLink(), actor);
+                    reservation.getLink(), actor, isBlank(planId));
             return reservation;
         }
         ContextoGeracao ctx = prepararContextoGeracao(request, username);
@@ -290,6 +290,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         profile.setAlunoTempId(isBlank(student) ? UUID.randomUUID().toString() : null);
         String username = isBlank(student) ? reviewer : student;
         if (plan.getDietPlan() != null) throw new IllegalArgumentException("Utilize o editor nutricional.");
+        plan.setSessionGuides(null);
         validateEditedPrescription(plan, profile, true, false, true);
         plan.setPrimaryDiagnosis(null);
         recordReview(plan, profile, reviewer);
@@ -354,6 +355,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             }
         }
 
+        plan.setSessionGuides(null);
         plan.setDietPlan(stored.getDietPlan());
         validateEditedPrescription(plan, profile, clinical, existing.isDeload(), reviewer != null);
         plan.setPrimaryDiagnosis(stored.getPrimaryDiagnosis());

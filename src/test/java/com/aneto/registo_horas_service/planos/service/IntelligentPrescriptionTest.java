@@ -1026,4 +1026,45 @@ class IntelligentPrescriptionTest {
         assertEquals(before,engine.generate(v1));
         verify(repo,atLeast(2)).findAll();
     }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Level.class)
+    void guidedSessionReusesValidatedTimeAndDose(Level level) throws Exception {
+        fixtures(generalFixtures());
+        var context = context("nasm_estabilizacao", Goal.GENERAL_FITNESS, level,45,2,Set.of(),Set.of());
+        var result = engine.generate(context);
+        var days = result.plan().sessions().stream().map(session ->
+                new com.aneto.registo_horas_service.planos.dto.TrainingDay(session.day().name(),
+                    session.blocks().stream().flatMap(b -> b.items().stream()).map(item ->
+                        TrainingExercise.builder().exerciseId(item.dose().exerciseId()).build()).toList())).toList();
+        var guides = GuidedSessionPlanner.build(context,result,days,"NASM",engine.currentCandidates(context));
+        for (var day : days) {
+            var g=guides.get(day.getDay());
+            assertEquals(level.name(),g.level());
+            assertEquals(result.sessionSeconds().get(java.time.DayOfWeek.valueOf(day.getDay())),g.totalSeconds());
+            assertEquals(g.totalSeconds(),g.phases().stream().mapToInt(p->p.seconds()).sum());
+            assertEquals(java.util.stream.IntStream.range(0,day.getExercises().size()).boxed().toList(),
+                    g.phases().stream().flatMap(p->p.indices().stream()).sorted().toList());
+        }
+        var mapper = new ObjectMapper();
+        var plan=TrainingPlanResponse.builder().sessionGuides(guides).build();
+        assertEquals(guides,mapper.readValue(mapper.writeValueAsBytes(plan),TrainingPlanResponse.class).getSessionGuides());
+        assertNull(mapper.readValue("{}",TrainingPlanResponse.class).getSessionGuides());
+    }
+
+    @Test
+    void guidedCompletionCannotInventSetsOrPhases() {
+        var day = new com.aneto.registo_horas_service.planos.dto.TrainingDay("A",
+                List.of(TrainingExercise.builder().name("A").sets("1").reps("8").build()));
+        var guide = new com.aneto.registo_horas_service.planos.dto.response.SessionGuide(1,"LOW","NASM",400,List.of(
+                new com.aneto.registo_horas_service.planos.dto.response.SessionGuide.Phase("WARM_UP",300,"",List.of()),
+                new com.aneto.registo_horas_service.planos.dto.response.SessionGuide.Phase("WORK",100,"",List.of(0))));
+        String old = "{\"completed\":[]}";
+        String payload = """
+            {"completed":[],"active":{"donePhases":["WARM_UP"],"entries":[{"name":"A","number":1,"targetReps":"8"}]}}
+            """;
+        assertNull(PrescriptionSessionContract.check(day,old,payload,guide));
+        for(String invalid:List.of("WORK","UNKNOWN","WARM_UP\",\"WARM_UP"))
+            assertThrows(IllegalArgumentException.class,()->PrescriptionSessionContract.check(day,old,payload.replace("WARM_UP",invalid),guide));
+        assertThrows(IllegalArgumentException.class,()->PrescriptionSessionContract.check(day,old,payload));
+    }
 }

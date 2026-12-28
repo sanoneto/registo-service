@@ -46,7 +46,8 @@ public class TrainingExecutionService {
             var old = sessions.findSnapshot(principal, planId, day);
             if (old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::revision).orElse(0) != revision) return false;
             completed = PrescriptionSessionContract.check(prescribed.orElseThrow(),
-                    old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::history).orElse("{\"completed\":[]}"), payload);
+                    old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::history).orElse("{\"completed\":[]}"), payload,
+                    plan.getSessionGuides()==null ? null : plan.getSessionGuides().get(day));
         }
         if (!sessions.save(principal, planId, day, revision, payload)) return false;
         if (completed != null) {

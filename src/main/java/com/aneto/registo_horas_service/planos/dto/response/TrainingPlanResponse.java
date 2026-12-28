@@ -36,6 +36,9 @@ public class TrainingPlanResponse implements Serializable {
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private Boolean personalSessionEligible;
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private java.util.Map<String,SessionGuide> sessionGuides;
+
     private Boolean isExistingPlan;
 
     @JsonAlias("clinicalSummary")

@@ -79,11 +79,16 @@ public class SessionDurationCalculator {
 
     // Core work is the closing complement. Attribute its entry transition to this section.
     int complementarySeconds(Session session,Map<Long,Candidate> catalogue) {
+        return phaseBlockSeconds(session,catalogue,Purpose.CORE);
+    }
+
+    static int phaseBlockSeconds(Session session,Map<Long,Candidate> catalogue,Purpose purpose) {
+        var calculator=new SessionDurationCalculator();
         int seconds=0;
         for (int i=0;i<session.blocks().size();i++) {
             var b=session.blocks().get(i);
-            if (b.purpose()!=Purpose.CORE) continue;
-            var t=calculate(new Session(session.day(), java.util.List.of(b)),catalogue);
+            if (b.purpose()!=purpose) continue;
+            var t=calculator.calculate(new Session(session.day(), java.util.List.of(b)),catalogue);
             seconds+=t.workSeconds()+t.restSeconds()+t.transitionSeconds()+(i>0?CHANGE_BLOCK_SECONDS:0);
         }
         return seconds;

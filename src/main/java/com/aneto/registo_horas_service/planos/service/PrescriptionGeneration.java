@@ -277,6 +277,12 @@ public class PrescriptionGeneration {
     @Transactional
     public TrainingPlanResponse generate(UserProfileRequest request, String owner, String key, String planId,
                                          Authentication actor, boolean background) {
+        return generate(request,owner,key,planId,actor,background,planId==null || planId.isBlank());
+    }
+
+    @Transactional
+    public TrainingPlanResponse generate(UserProfileRequest request, String owner, String key, String planId,
+                                         Authentication actor, boolean background, boolean newPlan) {
         try (var scope = new FitnessScope(fitness, request)) {
             var current = authorizedPlan(owner, planId, actor, true);
             if (current != null) {
@@ -340,6 +346,8 @@ public class PrescriptionGeneration {
                             result, fatLoss(request) || request.getCommercialGoal() != null, Boolean.TRUE.equals(request.getMaintenance()), false, orchestrator.currentCandidates(evaluation.context()).values(),
                             weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)))
                     .deterministicPrescription(result).plan(toClassic(result, ids, evaluation.context())).build();
+            if (newPlan) response.setSessionGuides(GuidedSessionPlanner.build(evaluation.context(),result,response.getPlan(),
+                    registry.require(context.protocolId()).label(),orchestrator.currentCandidates(evaluation.context())));
             if (route != null) {
                 route.verify(result,response.getHybridReview());
                 fitness.verifyMedia(route);
@@ -493,6 +501,8 @@ public class PrescriptionGeneration {
                     + (quality.gaps().isEmpty() ? "" : " · Cobertura incompleta: " + String.join(", ", quality.gaps())));
             stored.setPlan(toClassic(result, ids, evaluation.context()));
             stored.setDeterministicPrescription(result);
+            if (stored.getSessionGuides()!=null) stored.setSessionGuides(GuidedSessionPlanner.build(evaluation.context(),result,
+                    stored.getPlan(),registry.require(evaluation.context().protocolId()).label(),orchestrator.currentCandidates(evaluation.context())));
             stored.setHybridReview(FitnessScope.policy(hybrid) == null ? null : FitnessScope.policy(hybrid).review(evaluation,
                     registry.require(evaluation.context().protocolId()), result, fatLoss(profile) || profile.getCommercialGoal() != null, Boolean.TRUE.equals(profile.getMaintenance()), true, orchestrator.currentCandidates(evaluation.context()).values(),
                             weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)));
