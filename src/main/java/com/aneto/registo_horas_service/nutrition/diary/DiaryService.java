@@ -62,11 +62,16 @@ class DiaryService {
 
     @Transactional(readOnly=true)
     public Period period(UUID owner,LocalDate from,int days){
+        return period(owner,from,days,true);
+    }
+
+    @Transactional(readOnly=true)
+    public Period period(UUID owner,LocalDate from,int days,boolean includeWorkouts){
         if(days != 1 && days != 7) throw new IllegalArgumentException();
         var end = from.plusDays(days);
         var entries = meals.findByOwnerIdAndDayBetweenOrderByDay(owner,from,end.minusDays(1));
-        var training = meals.workouts(owner.toString(),from.atStartOfDay(LISBON).toInstant(),
-                end.atStartOfDay(LISBON).toInstant());
+        List<Instant> training = includeWorkouts ? meals.workouts(owner.toString(),from.atStartOfDay(LISBON).toInstant(),
+                end.atStartOfDay(LISBON).toInstant()) : List.of();
         var water=logs.findByOwnerIdAndDayBetweenOrderByDay(owner,from,end.minusDays(1)).stream().map(this::water).toList();
         return new Period(entries.stream().map(this::view).toList(),
                 total(entries.stream().flatMap(m->m.items.stream()).toList()),training,water,water.stream().mapToLong(Water::ml).sum());

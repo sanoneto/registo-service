@@ -1,6 +1,7 @@
 package com.aneto.registo_horas_service.nutrition.diary;
 
 import com.aneto.registo_horas_service.security.TrainingBearerIdentity.VerifiedUsername;
+import com.aneto.registo_horas_service.security.TrialExpiryGuard;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.*;
@@ -14,7 +15,9 @@ import java.util.*;
 @RestController
 @RequestMapping("/api/v1/training/diary")
 @ConditionalOnProperty(name="nutrition.diary.enabled",havingValue="true")
-class DiaryController {
+class DiaryController implements TrialExpiryGuard.PilotDiary {
+    @Override public boolean freePilotEnabled() { return free != null; }
+
     private final DiaryService service;
     private final DiaryCatalog catalog;
     private final Set<String> adults;
@@ -129,8 +132,10 @@ class DiaryController {
     }
 
     @GetMapping
-    DiaryService.Period period(Authentication actor,@RequestParam LocalDate from,@RequestParam int days){
-        return service.period(owner(actor),from,days);
+    DiaryService.Period period(Authentication actor,@RequestParam LocalDate from,@RequestParam int days,
+                               @RequestAttribute(value=TrialExpiryGuard.WORKOUTS,required=false) Boolean workouts){
+        UUID id=owner(actor);
+        return service.period(id,from,days,free==null || id.equals(pilotAdmin) || Boolean.TRUE.equals(workouts));
     }
 
     @PostMapping("/meals")

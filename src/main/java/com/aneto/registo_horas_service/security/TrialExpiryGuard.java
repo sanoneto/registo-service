@@ -11,6 +11,18 @@ import java.util.UUID;
 
 @Configuration
 public class TrialExpiryGuard implements WebMvcConfigurer {
+    // Only the diary controller may delegate these operations to its owner/invitation check.
+    public interface PilotDiary {
+        boolean freePilotEnabled();
+    }
+
+    public static final String WORKOUTS = "proact.trialExpiryGuard.workouts";
+    private static final String DIARY = "/api/v1/training/diary";
+    private static final java.util.Set<String> PILOT_PATHS = java.util.Set.of(
+            DIARY, DIARY + "/access", DIARY + "/foods", DIARY + "/meals", DIARY + "/meals/{id}",
+            DIARY + "/water", DIARY + "/water/{id}", DIARY + "/export", DIARY + "/pilot/quota",
+            DIARY + "/pilot/consent", DIARY + "/plus/analyses");
+
     private final JdbcClient db;
 
     public TrialExpiryGuard(JdbcClient db) {
@@ -38,7 +50,26 @@ public class TrialExpiryGuard implements WebMvcConfigurer {
                     return false;
                 }
                 try {
-                    if (entitled(UUID.fromString(principal.getName()), plan)) return true;
+                    UUID actor = UUID.fromString(principal.getName());
+                    // Match the resolved Spring mapping, never a user-controlled URI prefix.
+                    if ("PLANOS_TREINOS".equals(plan)
+                            && handler instanceof org.springframework.web.method.HandlerMethod method
+                            && method.getBean() instanceof PilotDiary diary && diary.freePilotEnabled()
+                            && request.getAttribute(org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)
+                                instanceof String pattern && PILOT_PATHS.contains(pattern)) {
+                        if (DIARY.equals(pattern) && !"DELETE".equals(request.getMethod())) {
+                            boolean allowed;
+                            try {
+                                allowed = entitled(actor, plan);
+                            } catch (DataAccessException unavailable) {
+                                allowed = false;
+                            }
+                            request.setAttribute(WORKOUTS, allowed);
+                        }
+                        return true;
+                    }
+                    // Includes diary/plans: Training here, then Nutrition and plan ownership in the controller.
+                    if (entitled(actor, plan)) return true;
                     response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 } catch (IllegalArgumentException invalidIdentity) {
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
