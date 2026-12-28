@@ -47,11 +47,46 @@ class DiaryController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void access(Authentication actor){ owner(actor); }
 
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private FreePilot free;
+
+    private FreePilot pilot(){
+        if(free==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return free;
+    }
+
+    @GetMapping("/pilot/invitations")
+    List<UUID> members(Authentication actor){return pilot().members(owner(actor));}
+
+    @PutMapping("/pilot/invitations")
+    void invite(Authentication actor,@RequestBody FreePilot.Invite invitation){
+        pilot().manage(owner(actor),invitation);
+    }
+
+    @GetMapping("/pilot/quota")
+    FreePilot.Quota quota(Authentication actor){return pilot().quota(owner(actor));}
+
+    record Consent(String notice,boolean accepted) {}
+
+    @PutMapping("/pilot/consent")
+    void consent(Authentication actor,@RequestBody Consent command){
+        pilot().consent(owner(actor),command.notice(),command.accepted());
+    }
+
     private UUID owner(Authentication actor){
         if(actor==null || !(actor.getDetails() instanceof VerifiedUsername)
-                || !adults.contains(actor.getName()) || actor.getAuthorities().size()!=1)
+                || actor.getAuthorities().size()!=1)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        UUID id=UUID.fromString(actor.getName());
+        UUID id;
+        try {id=UUID.fromString(actor.getName());}
+        catch(IllegalArgumentException ex){throw new ResponseStatusException(HttpStatus.FORBIDDEN);}
+        if(free!=null && pilotAdmin==null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if(free!=null && !id.equals(pilotAdmin)){
+            if(!"ROLE_USER".equals(actor.getAuthorities().iterator().next().getAuthority()) || !free.invited(id))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            return id;
+        }
+        if(!adults.contains(actor.getName())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         String role=actor.getAuthorities().iterator().next().getAuthority();
         if(id.equals(pilotAdmin) ? !"ROLE_ADMIN".equals(role) :
                 !"ROLE_USER".equals(role) || (pilotAdmin!=null && !expanded))
@@ -68,7 +103,7 @@ class DiaryController {
     ResponseEntity<Candidate> commercialPhoto(Authentication actor,@RequestHeader("Idempotency-Key") UUID key,
             @RequestHeader("X-Nutrition-Consent") String consent,java.io.InputStream body) {
         UUID id=owner(actor);
-        if(commercial==null || !expanded || pilotAdmin==null || id.equals(pilotAdmin))
+        if(commercial==null || (free==null && !expanded) || pilotAdmin==null || id.equals(pilotAdmin))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         try {
             var s=commercial.analyze(id,key,consent,body);
@@ -124,19 +159,25 @@ class DiaryController {
         service.erase(owner(actor));
     }
 
+    private UUID simulationOwner(Authentication actor){
+        UUID id=owner(actor);
+        if(free!=null && !id.equals(pilotAdmin)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return id;
+    }
+
     @GetMapping("/plus")
-    SimulatedBilling.Status plus(Authentication actor){return service.plus(owner(actor));}
+    SimulatedBilling.Status plus(Authentication actor){return service.plus(simulationOwner(actor));}
 
     @PutMapping("/plus")
     SimulatedBilling.Status change(Authentication actor,@RequestBody SimulatedBilling.Change command){
-        return service.change(owner(actor),command);
+        return service.change(simulationOwner(actor),command);
     }
 
     @PostMapping("/analyses")
     DiaryService.Suggestion mock(Authentication actor,@RequestHeader("Idempotency-Key") UUID key,
                                  jakarta.servlet.http.HttpServletRequest request) throws java.io.IOException {
         if(request.getInputStream().read()!=-1) throw new IllegalArgumentException();
-        return service.mock(owner(actor),key);
+        return service.mock(simulationOwner(actor),key);
     }
 
     @ExceptionHandler(ResponseStatusException.class)

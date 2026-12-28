@@ -19,12 +19,27 @@ final class NutritionPhotoGate {
         int localInputUpperBound(byte[] jpeg);
         Outcome analyze(byte[] jpeg,int maxOutputTokens) throws IOException;
     }
-    private final NutritionBillingBridge billing;
+    interface Budget {
+        int maxMicro();
+        void reservePlus(UUID actor,UUID request);
+        void settlePlus(UUID actor,UUID request,int input,int output,long cost,boolean exceeded);
+    }
+    private final Budget billing;
     private final Provider provider;
     private final Tariff tariff;
     private final String approvedNotice;
 
     NutritionPhotoGate(NutritionBillingBridge billing,Provider provider,Tariff tariff,String approvedNotice) {
+        this(new Budget() {
+            public int maxMicro(){return 5000;}
+            public void reservePlus(UUID id,UUID request){billing.reservePlus(id,request);}
+            public void settlePlus(UUID id,UUID request,int in,int out,long cost,boolean exceeded){
+                billing.settlePlus(id,request,in,out,cost);
+            }
+        },provider,tariff,approvedNotice);
+    }
+
+    NutritionPhotoGate(Budget billing,Provider provider,Tariff tariff,String approvedNotice) {
         this.billing=billing;
         this.provider=provider;
         this.tariff=tariff;
@@ -32,12 +47,16 @@ final class NutritionPhotoGate {
     }
 
     static void checkCost(Tariff rate,int tokens,Instant now) {
+        checkCost(rate,tokens,now,5000);
+    }
+
+    private static void checkCost(Tariff rate,int tokens,Instant now,int limit) {
         // Tax and FX inclusive upper bounds, including any thinking tokens.
         if(rate==null || !rate.validUntil().isAfter(now.plusSeconds(60)) || tokens<=0
                 || rate.inputPerMillionEur().signum()<=0 || rate.outputPerMillionEur().signum()<=0
                 || rate.inputPerMillionEur().multiply(BigDecimal.valueOf(tokens))
                     .add(rate.outputPerMillionEur().multiply(BigDecimal.valueOf(512)))
-                    .compareTo(BigDecimal.valueOf(5000))>0)
+                    .compareTo(BigDecimal.valueOf(limit))>0)
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     }
 
@@ -49,17 +68,18 @@ final class NutritionPhotoGate {
         try {
             checkCost(tariff,1,Instant.now());
             int tokens=provider.localInputUpperBound(clean);
-            checkCost(tariff,tokens,Instant.now());
+            checkCost(tariff,tokens,Instant.now(),billing.maxMicro());
             billing.reservePlus(owner,key);
-            checkCost(tariff,tokens,Instant.now());
+            checkCost(tariff,tokens,Instant.now(),billing.maxMicro());
             Outcome usage=provider.analyze(clean,512);
             if(usage==null || usage.input()<=0 || usage.output()<0)
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
             long cost=tariff.inputPerMillionEur().multiply(BigDecimal.valueOf(usage.input()))
                     .add(tariff.outputPerMillionEur().multiply(BigDecimal.valueOf(usage.output())))
                     .setScale(0,java.math.RoundingMode.CEILING).longValueExact();
-            billing.settlePlus(owner,key,usage.input(),usage.output(),cost);
-            if(cost>5000 || usage.input()>tokens || usage.output()>512)
+            boolean exceeded=cost>billing.maxMicro() || usage.input()>tokens || usage.output()>512;
+            billing.settlePlus(owner,key,usage.input(),usage.output(),cost,exceeded);
+            if(exceeded)
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
             var result=usage.suggestion();
             if(result==null || result.confirmed() || result.grams()<=0 || result.grams()>5000
