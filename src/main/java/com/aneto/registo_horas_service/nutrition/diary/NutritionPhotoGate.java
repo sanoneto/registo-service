@@ -5,6 +5,7 @@ import java.io.*;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.UUID;
+import java.util.List;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
@@ -14,7 +15,8 @@ import org.springframework.web.server.ResponseStatusException;
 /** Commercial calls only. No raw image, JWT or user ID reaches the model adapter. */
 final class NutritionPhotoGate {
     record Tariff(BigDecimal inputPerMillionEur, BigDecimal outputPerMillionEur, Instant validUntil) {}
-    record Outcome(int input,int output,DiaryService.Suggestion suggestion) {}
+    static final int MAX_FOODS=8;
+    record Outcome(int input,int output,List<DiaryService.Suggestion> suggestions) {}
     interface Provider {
         int localInputUpperBound(byte[] jpeg);
         Outcome analyze(byte[] jpeg,int maxOutputTokens) throws IOException;
@@ -60,7 +62,7 @@ final class NutritionPhotoGate {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     }
 
-    DiaryService.Suggestion analyze(UUID owner,UUID key,String acceptedNotice,InputStream image) throws IOException {
+    List<DiaryService.Suggestion> analyze(UUID owner,UUID key,String acceptedNotice,InputStream image) throws IOException {
         if(approvedNotice==null || approvedNotice.isBlank() || !approvedNotice.equals(acceptedNotice)
                 || SimulatedBilling.NOTICE.equals(acceptedNotice))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
@@ -81,11 +83,12 @@ final class NutritionPhotoGate {
             billing.settlePlus(owner,key,usage.input(),usage.output(),cost,exceeded);
             if(exceeded)
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
-            var result=usage.suggestion();
-            if(result==null || result.confirmed() || result.grams()<=0 || result.grams()>5000
-                    || !"incerta".equals(result.confidence()))
+            var results=usage.suggestions();
+            if(results==null || results.isEmpty() || results.size()>MAX_FOODS
+                    || results.stream().anyMatch(result -> result==null || result.confirmed()
+                    || result.grams()<=0 || result.grams()>5000 || !"incerta".equals(result.confidence())))
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY);
-            return result;
+            return results;
         } finally {java.util.Arrays.fill(clean,(byte)0);}
     }
 

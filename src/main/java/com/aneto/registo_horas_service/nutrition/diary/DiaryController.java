@@ -108,16 +108,20 @@ class DiaryController implements TrialExpiryGuard.PilotDiary {
 
     record Candidate(int foodId,int grams,String confidence,boolean confirmed) {}
 
+    // The first suggestion also remains readable by cached single-item clients.
+    record PhotoResult(int foodId,int grams,String confidence,boolean confirmed,java.util.List<Candidate> items) {}
     @PostMapping(value="/plus/analyses", consumes="image/jpeg")
-    ResponseEntity<Candidate> commercialPhoto(Authentication actor,@RequestHeader("Idempotency-Key") UUID key,
+    ResponseEntity<PhotoResult> commercialPhoto(Authentication actor,@RequestHeader("Idempotency-Key") UUID key,
             @RequestHeader("X-Nutrition-Consent") String consent,java.io.InputStream body) {
         UUID id=owner(actor);
         if(commercial==null || (free==null && !expanded) || pilotAdmin==null || id.equals(pilotAdmin))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         try {
-            var s=commercial.analyze(id,key,consent,body);
+            var items=commercial.analyze(id,key,consent,body).stream()
+                    .map(s -> new Candidate(s.foodId(),s.grams(),s.confidence(),false)).toList();
+            var first=items.get(0);
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .body(new Candidate(s.foodId(),s.grams(),s.confidence(),false));
+                    .body(new PhotoResult(first.foodId(),first.grams(),first.confidence(),false,items));
         } catch(java.io.IOException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
         }

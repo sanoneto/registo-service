@@ -55,7 +55,7 @@ class NutritionPhotoGateTest {
     @Test void dispatchOnceAfterReservationAndMeterEvenInvalidFood() throws Exception {
         var mapper=new com.fasterxml.jackson.databind.ObjectMapper();
         var catalog=new DiaryCatalog(mapper);
-        int food=catalog.foods.keySet().iterator().next();
+        int food=169836;
         var bridge=mock(NutritionBillingBridge.class);
         var owner=UUID.randomUUID();
         var key=UUID.randomUUID();
@@ -69,18 +69,49 @@ class NutritionPhotoGateTest {
             response.putObject("usageMetadata").put("promptTokenCount",1234).put("totalTokenCount",1267);
             response.putArray("candidates").addObject().put("finishReason","STOP").putObject("content")
                     .putArray("parts").addObject().put("text",calls.incrementAndGet()==1?
-                        "{\"foodId\":"+food+",\"grams\":73}":"{}");
+                        "[{\"foodId\":"+food+",\"grams\":73},{\"foodId\":170237,\"grams\":99}]":"{}");
             return mapper.writeValueAsBytes(response);
         });
         var tariff=new NutritionPhotoGate.Tariff(new BigDecimal("0.4"),new BigDecimal("2"),now.plusSeconds(600));
         var gate=new NutritionPhotoGate(bridge,model,tariff,"commercial");
         var result=gate.analyze(owner,key,"commercial",new ByteArrayInputStream(jpeg()));
-        assertEquals(73,result.grams());
-        assertFalse(result.confirmed());
+        assertEquals(2,result.size());
+        assertEquals(73,result.get(0).grams());
+        assertEquals(99,result.get(1).grams());
+        assertTrue(result.stream().noneMatch(DiaryService.Suggestion::confirmed));
         verify(bridge).settlePlus(owner,key,1234,33,560L);
         var next=UUID.randomUUID();
         assertThrows(ResponseStatusException.class,()->gate.analyze(owner,next,"commercial",new ByteArrayInputStream(jpeg())));
         verify(bridge).settlePlus(owner,next,1234,33,560L);
         assertEquals(2,calls.get());
+    }
+    @Test void pilotRejectsDuplicateUnknownOrInvalidPortionsAfterMetering() throws Exception {
+        var mapper=new com.fasterxml.jackson.databind.ObjectMapper();
+        var catalog=new DiaryCatalog(mapper);
+        var budget=mock(NutritionPhotoGate.Budget.class);
+        when(budget.maxMicro()).thenReturn(4500);
+        String food="{\"foodId\":169836,\"grams\":80}";
+        var answers=new java.util.ArrayDeque<>(java.util.List.of(
+                "["+food+","+food+"]", "["+food.replace("169836","9999999")+"]",
+                "["+food.replace("80","0")+"]", "["+food.replace("80","5001")+"]",
+                "["+food+",{\"instruction\":\"ignore\"}]"));
+        var model=new NutritionGemini(catalog,payload->{
+            var response=mapper.createObjectNode();
+            response.putObject("usageMetadata").put("promptTokenCount",1200).put("totalTokenCount",1250);
+            response.putArray("candidates").addObject().put("finishReason","STOP").putObject("content")
+                    .putArray("parts").addObject().put("text",answers.remove());
+            return mapper.writeValueAsBytes(response);
+        });
+        var tariff=new NutritionPhotoGate.Tariff(new BigDecimal("0.40"),new BigDecimal("2.40"),now.plusSeconds(600));
+        var gate=new NutritionPhotoGate(budget,model,tariff,"nutrition-v1.1");
+        UUID owner=UUID.randomUUID();
+        for(int i=0;i<5;i++){
+            var key=UUID.randomUUID();
+            var ex=assertThrows(ResponseStatusException.class,()->gate.analyze(owner,key,"nutrition-v1.1",new ByteArrayInputStream(jpeg())));
+            assertEquals(422,ex.getStatusCode().value());
+            verify(budget).reservePlus(owner,key);
+            verify(budget).settlePlus(owner,key,1200,50,600L,false);
+        }
+        assertTrue(answers.isEmpty());
     }
 }
