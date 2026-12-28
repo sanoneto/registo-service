@@ -648,6 +648,44 @@ class IntelligentPrescriptionTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints={40,41,42,43,44,45,46,47,48,49,50})
+    void twoDayCore(int minutes) throws Exception {
+        var base=context("nasm_hipertrofia",Goal.HYPERTROPHY,Level.HIGH,45,2,EnumSet.allOf(Equipment.class),Set.of());
+        var ctx=new Context(base.protocolId(),new Readiness(Screening.CLEARED,Goal.HYPERTROPHY,EnumSet.allOf(Preparation.class),Capacity.INDEPENDENT,List.of(),true),base.experience(),base.recovery(),base.equipment(),
+                Set.of(),List.of(new Availability(DayOfWeek.MONDAY,minutes),new Availability(DayOfWeek.THURSDAY,minutes)),
+                Set.copyOf(TrainingQuality.coveragePatterns()),Set.of(),Map.of(),Set.of());
+        var rows=new ArrayList<ExerciseCatalogMetadata>();
+        for(var spec:new ObjectMapper().readValue(getClass().getResourceAsStream("/catalog-evidence-v1.json"),CommercialReviewController.Evidence[].class)){
+            var r=new ExerciseCatalogMetadata(spec.id());
+            r.setRevision(spec.revision());
+            r.setState(State.VERIFIED);
+            r.setMetadata(spec.metadata());
+            rows.add(r);
+        }
+        var items=new TreeMap<Long,Exercises>();
+        for(var item:new ObjectMapper().readTree(getClass().getResourceAsStream("/catalog-technical-v1.json"))){
+            long id=item.get("id").asLong();
+            items.put(id,Exercises.builder().id(id).name(item.get("name").asText()).category(item.get("category").asText())
+                    .subcategory(item.get("subcategory").asText(null)).clinicalIndications(item.get("tags").asText(null)).build());
+            if(rows.stream().noneMatch(r->r.getExerciseId()==id)) rows.add(new ExerciseCatalogMetadata(id));
+        }
+        for(var row:rows) items.putIfAbsent(row.getExerciseId(),Exercises.builder().id(row.getExerciseId()).name("verified").build());
+        when(exercises.findAll()).thenReturn(List.copyOf(items.values()));
+        when(catalogue.findAll()).thenReturn(rows);
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            eligibility.technical=new TechnicalCatalogue(mock(com.aneto.registo_horas_service.planos.repository.ExerciseClassificationProposalRepository.class),
+                    exercises,factory.getValidator());
+            eligibility.technical.loadEvidence();
+            var result=engine.generate(ctx);
+            assertNotNull(result.plan(),result.issues().toString());
+            var pool=engine.currentCandidates(ctx);
+            assertEquals(2, result.plan().sessions().size());
+            assertTrue(result.sessionSeconds().values().stream().allMatch(seconds -> seconds <= minutes * 60));
+            assertEquals(List.of(),TrainingQuality.assess(result,pool).gaps(),()->minutes+" "+pool.size()+" "+result.sessionSeconds());
+        }
+    }
+
     private void fixtures(List<ExerciseCatalogMetadata> rows) {
         when(catalogue.findAllByStateOrderByExerciseId(State.VERIFIED)).thenReturn(rows);
         when(catalogue.findAllById(any())).thenReturn(rows);
