@@ -11,8 +11,8 @@ import java.time.*;
 import java.util.*;
 
 @Component
-@Profile("(dev | fitness-lab) & !prod & !production")
-@ConditionalOnProperty(name="training.prescription.external-observations", havingValue="true")
+@Profile({"(dev | fitness-lab) & !prod & !production", "(prod | production) & !dev & !test & !fitness-lab & !cert47"})
+@ConditionalOnProperty(prefix="training.prescription", name={"external-observations","fitness-controlled"}, havingValue="true")
 final class ExternalObservationPolicy {
     static final String VERSION = "external-entry-dev-1";
     private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");

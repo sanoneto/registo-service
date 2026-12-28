@@ -1,6 +1,6 @@
-# Observação externa • proposta external-entry-dev-1
+# Observação externa · external-entry-dev-1 homologada para P7/P8
 
-Só em DEV ou fitness-lab, sem perfis prod/production. Ativar training.prescription.external-observations=true e compilar a interface com VITE_EXTERNAL_OBSERVATIONS=true. Não ativar em produção. A política exige homologação profissional e preparação de uma versão de produção. Reversão em DEV por desativação das opções e reposição dos artefactos anteriores, sem apagar planos ou evidências. Sem migrações.
+Homologação profissional expressa de Neto para os originais P7/P8. Em produção exigir perfis sem DEV, test, cert47 ou fitness-lab e ambas as opções training.prescription.external-observations e training.prescription.fitness-controlled explicitamente ativas. Manter desligadas até validação e abertura controlada. Interface VITE_EXTERNAL_OBSERVATIONS=true. Reverter opções e artefactos anteriores sem apagar evidências. Sem migrações.
 
 O especialista associado documenta a experiência, competências e preparação na avaliação inicial de um novo praticante elegível sem histórico. Duas sessões completas observadas pessoalmente nos últimos 28 dias, referências distintas, separação mínima de 24 h e última há pelo menos 24 h e menos de sete dias. Técnica controlada, tolerância, estabilidade do desempenho, sem sintomas ou restrições. RPE máximo <8, RIR mínimo >2, fadiga e dor muscular até 3/5 e sono a partir de 3/5. Mantêm-se o controlo de volume e a avaliação de recuperação Java. Limiares propostos para revisão, sem equivalência automática a experiência declarada.
 
