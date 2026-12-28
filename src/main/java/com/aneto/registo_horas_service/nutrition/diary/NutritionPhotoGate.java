@@ -1,0 +1,86 @@
+package com.aneto.registo_horas_service.nutrition.diary;
+
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.UUID;
+import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Commercial calls only. No raw image, JWT or user ID reaches the model adapter. */
+final class NutritionPhotoGate {
+    record Tariff(BigDecimal inputPerMillionEur, BigDecimal outputPerMillionEur, Instant validUntil) {}
+    interface Provider {
+        int localInputUpperBound(byte[] jpeg);
+        DiaryService.Suggestion analyze(byte[] jpeg,int maxOutputTokens);
+    }
+    private final NutritionBillingBridge billing;
+    private final Provider provider;
+    private final Tariff tariff;
+    private final String approvedNotice;
+
+    NutritionPhotoGate(NutritionBillingBridge billing,Provider provider,Tariff tariff,String approvedNotice) {
+        this.billing=billing;
+        this.provider=provider;
+        this.tariff=tariff;
+        this.approvedNotice=approvedNotice;
+    }
+
+    static void checkCost(Tariff rate,int tokens,Instant now) {
+        // Tax and FX inclusive upper bounds, including any thinking tokens.
+        if(rate==null || !rate.validUntil().isAfter(now.plusSeconds(60)) || tokens<=0
+                || rate.inputPerMillionEur().signum()<=0 || rate.outputPerMillionEur().signum()<=0
+                || rate.inputPerMillionEur().multiply(BigDecimal.valueOf(tokens))
+                    .add(rate.outputPerMillionEur().multiply(BigDecimal.valueOf(512)))
+                    .compareTo(BigDecimal.valueOf(5000))>0)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    DiaryService.Suggestion analyze(UUID owner,UUID key,String acceptedNotice,InputStream image) throws IOException {
+        if(approvedNotice==null || approvedNotice.isBlank() || !approvedNotice.equals(acceptedNotice)
+                || SimulatedBilling.NOTICE.equals(acceptedNotice))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        byte[] clean=sanitize(image);
+        try {
+            checkCost(tariff,1,Instant.now());
+            int tokens=provider.localInputUpperBound(clean);
+            checkCost(tariff,tokens,Instant.now());
+            billing.reservePlus(owner,key);
+            checkCost(tariff,tokens,Instant.now());
+            var result=provider.analyze(clean,512);
+            if(result==null || result.confirmed() || result.grams()<=0 || result.grams()>5000
+                    || !"incerta".equals(result.confidence()))
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY);
+            return result;
+        } finally {java.util.Arrays.fill(clean,(byte)0);}
+    }
+
+    static byte[] sanitize(InputStream body) throws IOException {
+        byte[] raw=body.readNBytes(4194305);
+        if(raw.length>4194304 || raw.length<4 || raw[0]!=(byte)0xff || raw[1]!=(byte)0xd8)
+            throw new IllegalArgumentException("Invalid JPEG");
+        var reader=ImageIO.getImageReadersByFormatName("JPEG").next();
+        var writer=ImageIO.getImageWritersByFormatName("JPEG").next();
+        var result=new ByteArrayOutputStream();
+        try(var in=new MemoryCacheImageInputStream(new ByteArrayInputStream(raw));
+            var out=new MemoryCacheImageOutputStream(result)) {
+            reader.setInput(in,true,true);
+            int w=reader.getWidth(0), h=reader.getHeight(0);
+            if(w<32 || h<32 || w>4096 || h>4096 || (long)w*h>12000000)
+                throw new IllegalArgumentException("Invalid dimensions");
+            double scale=Math.min(1,768.0/Math.max(w,h));
+            var rgb=new BufferedImage(Math.max(1,(int)(w*scale)),Math.max(1,(int)(h*scale)),BufferedImage.TYPE_INT_RGB);
+            var g=rgb.createGraphics();
+            try {g.drawImage(reader.read(0),0,0,rgb.getWidth(),rgb.getHeight(),null);}
+            finally {g.dispose();}
+            writer.setOutput(out);
+            writer.write(rgb);
+            out.flush();
+            return result.toByteArray();
+        } finally {reader.dispose();writer.dispose();java.util.Arrays.fill(raw,(byte)0);}
+    }
+}

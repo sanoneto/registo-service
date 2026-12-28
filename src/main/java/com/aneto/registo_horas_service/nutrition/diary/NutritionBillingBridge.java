@@ -45,13 +45,17 @@ final class NutritionBillingBridge {
     }
 
     private JsonNode call(UUID actor,String path,boolean post) {
-        if(!owner.equals(actor) || !(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes ctx))
+        return exchange(actor,path,post,false);
+    }
+
+    private JsonNode exchange(UUID actor,String path,boolean post,boolean paid) {
+        if((paid ? sandbox || owner.equals(actor) : !owner.equals(actor)) || !(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes ctx))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         String bearer=ctx.getRequest().getHeader("Authorization");
         if(bearer==null || !bearer.startsWith("Bearer ") || bearer.length()<=7)
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         var request=HttpRequest.newBuilder(root.resolve(path)).header("Authorization",bearer)
-                .timeout(Duration.ofSeconds(2)).header("Accept","application/json");
+                .timeout(Duration.ofSeconds(paid?15:2)).header("Accept","application/json");
         if(post) request.POST(HttpRequest.BodyPublishers.noBody());
         try {
             var response=http.send(request.build(),HttpResponse.BodyHandlers.ofString());
@@ -107,7 +111,14 @@ final class NutritionBillingBridge {
 
     void reserve(UUID actor,UUID request) {
         if(!sandbox) return;
-        var reply=call(actor,"nutrition-test/mock-reservations/"+request,true);
+        requireReservation(call(actor,"nutrition-test/mock-reservations/"+request,true));
+    }
+
+    void reservePlus(UUID actor,UUID request) {
+        requireReservation(exchange(actor,"nutrition/plus/reservations/"+request,true,true));
+    }
+
+    static void requireReservation(JsonNode reply) {
         // Only a new reservation may initiate an analysis.
         switch(reply.asText()) {
             case "RESERVED" -> {return;}
