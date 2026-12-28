@@ -67,7 +67,12 @@ class DiaryController implements TrialExpiryGuard.PilotDiary {
     }
 
     @GetMapping("/pilot/quota")
-    FreePilot.Quota quota(Authentication actor){return pilot().quota(owner(actor));}
+    FreePilot.Quota quota(Authentication actor){
+        UUID id=owner(actor);
+        FreePilot pilot=pilot();
+        // Only the configured manager uses the administrative simulation.
+        return id.equals(pilotAdmin) ? new FreePilot.Quota("manager",0,FreePilot.NOTICE) : pilot.quota(id);
+    }
 
     record Consent(String notice,boolean accepted) {}
 
@@ -85,7 +90,8 @@ class DiaryController implements TrialExpiryGuard.PilotDiary {
         catch(IllegalArgumentException ex){throw new ResponseStatusException(HttpStatus.FORBIDDEN);}
         if(free!=null && pilotAdmin==null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         if(free!=null && !id.equals(pilotAdmin)){
-            if(!"ROLE_USER".equals(actor.getAuthorities().iterator().next().getAuthority()) || !free.invited(id))
+            // The verified account owns the invitation, independent of its professional role.
+            if(!actor.isAuthenticated() || !free.invited(id))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN);
             return id;
         }

@@ -25,8 +25,16 @@ class FreePilotControllerTest {
         when(pilot.invited(id)).thenReturn(true);
         mvc.perform(get(root+"/access").principal(user)).andExpect(status().isNoContent());
         mvc.perform(get(root+"/plus").principal(user)).andExpect(status().isForbidden());
-        mvc.perform(get(root+"/access").principal(actor(id,"ROLE_PT"))).andExpect(status().isForbidden());
-        mvc.perform(get(root+"/access").principal(actor(id,"ROLE_ADMIN"))).andExpect(status().isForbidden());
+        for (String role : List.of("ROLE_ESPECIALISTA","ROLE_PT","ROLE_ADMIN")) {
+            var invited=actor(id,role);
+            mvc.perform(get(root+"/access").principal(invited)).andExpect(status().isNoContent());
+            mvc.perform(get(root+"/plus").principal(invited)).andExpect(status().isForbidden());
+        }
+        mvc.perform(get(root+"/pilot/quota").principal(actor(admin,"ROLE_ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("manager"));
+        mvc.perform(get(root+"/access").principal(actor(UUID.randomUUID(),"ROLE_ESPECIALISTA")))
+                .andExpect(status().isForbidden());
+
         mvc.perform(get(root+"/access").principal(actor(admin,"ROLE_USER"))).andExpect(status().isForbidden());
         mvc.perform(get(root+"/pilot/invitations").principal(actor(admin,"ROLE_ADMIN"))).andExpect(status().isOk());
         verify(pilot).members(admin);
