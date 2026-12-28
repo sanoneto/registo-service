@@ -20,6 +20,10 @@ class SimulatedBilling {
     private final UsageLedger ledger;
     private final DiaryRequests requests;
     private final BigDecimal ceiling;
+    private NutritionBillingBridge bridge;
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void connect(NutritionBillingBridge bridge){this.bridge=bridge;}
 
     SimulatedBilling(PlusAccounts accounts,UsageLedger ledger,DiaryRequests requests,
             @Value("${nutrition.diary.mock-budget-eur:45}") BigDecimal ceiling){
@@ -50,9 +54,10 @@ class SimulatedBilling {
         String key=subject(owner,month);
         long used=ledger.countBySubjectKeyAndUsageDayGreaterThanEqual(key,month);
         boolean enabled=active(a,day);
-        return new Status("Plus DEV",PRICE,month.plusMonths(1),enabled,enabled?a.consentAt:null,
+        var local=new Status("Plus DEV",PRICE,month.plusMonths(1),enabled,enabled?a.consentAt:null,
                 NOTICE,used,ledger.countBySubjectKeyAndUsageDayGreaterThanEqual(key,day),
                 MONTHLY,DAILY,MAX_COST.multiply(BigDecimal.valueOf(used)),BigDecimal.ZERO);
+        return bridge==null ? local : bridge.status(owner,local);
     }
 
     public Status change(UUID owner,Change command){
@@ -86,6 +91,10 @@ class SimulatedBilling {
     }
 
     void reserve(UUID owner,UUID key,LocalDate day){
+        if(bridge!=null && bridge.sandbox()) {
+            bridge.reserve(owner,key);
+            return;
+        }
         LocalDate month=day.withDayOfMonth(1);
         String subject=subject(owner,month);
         ledger.expire(month);
