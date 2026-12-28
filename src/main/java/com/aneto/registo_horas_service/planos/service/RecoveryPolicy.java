@@ -35,28 +35,37 @@ public class RecoveryPolicy {
         Integer previousSets = previous.isEmpty() ? null : (int) previous.stream().flatMap(row -> row.details().sets().stream())
                 .filter(row -> row.observation().completed()).count();
 
-        var reasons = new LinkedHashSet<String>();
         boolean concerning = sets.stream().anyMatch(row -> row.observation().symptom() == Symptom.REQUIRES_REVIEW)
                 || recent.stream().map(session -> session.details().checkIn()).filter(Objects::nonNull)
                 .anyMatch(check -> Boolean.TRUE.equals(check.functionalLimitation()));
-        if (concerning) reasons.add("SUSPEND_AND_SEEK_PROFESSIONAL_REVIEW");
+
         boolean lowRecovery = recent.stream().limit(2).map(session -> session.details().checkIn()).filter(Objects::nonNull)
                 .anyMatch(check -> (check.fatigue() != null && check.fatigue() >= 4)
                         || (check.sleepQuality() != null && check.sleepQuality() <= 2)
                         || (check.soreness() != null && check.soreness() >= 4));
-        if (lowRecovery) reasons.add("OBSERVED_RECOVERY_FLAGS");
+
         long incomplete = recent.stream().limit(3).filter(session -> session.details().completion() == Completion.INCOMPLETE).count();
+        return classify(recent.isEmpty(), concerning, lowRecovery, incomplete, hours, rpe, previousSets,
+                work.size(), frequency, performanceDeclined(recent));
+    }
+
+    static Assessment classify(boolean empty, boolean concerning, boolean lowRecovery, long incomplete,
+            Long hours, Integer rpe, Integer previousSets, int workSets, Map<Muscle, Integer> frequency,
+            boolean declined) {
+        var reasons = new LinkedHashSet<String>();
+        if (concerning) reasons.add("SUSPEND_AND_SEEK_PROFESSIONAL_REVIEW");
+        if (lowRecovery) reasons.add("OBSERVED_RECOVERY_FLAGS");
         if (incomplete > 0) reasons.add("RECENT_INCOMPLETE_SESSION");
         if (hours != null && hours < 24) reasons.add("SHORT_RECOVERY_INTERVAL");
         if (rpe != null && rpe >= 9) reasons.add("HIGH_RECORDED_EFFORT");
-        if (previousSets != null && previousSets > 0 && work.size() * 4 > previousSets * 5) reasons.add("RECENT_VOLUME_INCREASE");
-        if (performanceDeclined(recent)) reasons.add("COMPARABLE_PERFORMANCE_DECLINE");
+        if (previousSets != null && previousSets > 0 && workSets * 4 > previousSets * 5) reasons.add("RECENT_VOLUME_INCREASE");
+        if (declined) reasons.add("COMPARABLE_PERFORMANCE_DECLINE");
 
         boolean repeatedStress = incomplete >= 2 || (lowRecovery && reasons.size() >= 2);
-        State state = concerning ? State.SUSPEND : recent.isEmpty() ? State.UNKNOWN : repeatedStress ? State.DELOAD
+        State state = concerning ? State.SUSPEND : empty ? State.UNKNOWN : repeatedStress ? State.DELOAD
                 : reasons.isEmpty() ? State.READY : State.REDUCED;
         if (state == State.UNKNOWN) reasons.add("RECENT_HISTORY_UNAVAILABLE");
-        return new Assessment(VERSION, state, List.copyOf(reasons), work.size(), Map.copyOf(frequency), rpe, hours, previousSets);
+        return new Assessment(VERSION, state, List.copyOf(reasons), workSets, Map.copyOf(frequency), rpe, hours, previousSets);
     }
 
     private static boolean performanceDeclined(List<Session> recent) {

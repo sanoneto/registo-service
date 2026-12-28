@@ -37,6 +37,8 @@ public class PrescriptionGeneration {
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private FitnessRoutes fitness;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private ExternalObservationPolicy externalPolicy;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
     private CommercialSimulation simulation;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private ControlledAiPersonalizationService personalization;
@@ -364,6 +366,11 @@ public class PrescriptionGeneration {
                     criteria,
                     step.action().name(),step.reasons(),decisions));
             }
+            var assessment = request.getPrescriptionIntake().initialAssessment();
+            if (assessment!=null && assessment.external()!=null) {
+                response.setExternalReview(new TrainingPlanResponse.ExternalReview(authorization.requireIdentity(actor),
+                        owner, now, ExternalObservationPolicy.VERSION, request.getFitnessRoute()));
+            }
             var createProfile = creationProfile(request);
             storage.save(key, response);
             records.upsert(owner, current == null ? createProfile : request, key, planId, week(current),
@@ -574,6 +581,13 @@ public class PrescriptionGeneration {
                 throw refused("GOAL_PROTOCOL_MISMATCH");
             return progression.evaluateAuthorizedHistory(null, context, now, sessions, true);
         }
+        var assessment = profile.getPrescriptionIntake().initialAssessment();
+        if (assessment!=null && assessment.external()!=null) {
+            if (externalPolicy==null || !context.readiness().assessedEntry() || context.recovery()!=Recovery.NORMAL)
+                throw refused("EXTERNAL_REVIEW_REQUIRED");
+            var external = externalPolicy.assess(assessment, now, !sessions.isEmpty());
+            return progression.evaluateAuthorizedHistory(null,context,now,sessions,false,external);
+        }
         return progression.evaluateAuthorizedHistory(null, context, now, sessions);
     }
 
@@ -622,11 +636,18 @@ public class PrescriptionGeneration {
         var assessment = input.initialAssessment();
         if (assessment != null) {
             authorization.requireSpecialist(actor);
+            if (assessment.external()!=null) {
+                if (externalPolicy==null) throw refused("EXTERNAL_DISABLED");
+                ExternalObservationPolicy.validateScope(profile, owner==null && existing!=null ? existing.getNomeAluno() : owner, assessment.external());
+                externalPolicy.assess(assessment, Instant.now(), false);
+            }
             String professional = authorization.requireIdentity(actor);
             // owner is supplied by the authorised reservation/generation path only.
             // Edits use the persisted intake, never an updated questionnaire.
-            if (!profile.privateRecipient() && owner != null && (owner.equals(professional) || (existing != null && !processing(existing))
-                    || !plans.initialAssessmentAvailable(owner, professional)))
+            boolean fresh = assessment.external()!=null && ExternalObservationPolicy.reserved(owner, professional,
+                    existing==null ? null : existing.getId().toString());
+            if (!profile.privateRecipient() && owner != null && (owner.equals(professional) ||
+                    (!fresh && ((existing != null && !processing(existing)) || !plans.initialAssessmentAvailable(owner, professional)))))
                 throw refused("INITIAL_ASSESSMENT_NOT_APPLICABLE");
             if (owner == null && (existing == null || !authorization.isAssignedSpecialist(existing, actor)))
                 throw authorization.inaccessiblePlan();

@@ -63,7 +63,15 @@ public class TrainingProgressionService {
 
     Evaluation evaluateAuthorizedHistory(UUID planId, Context request, Instant now, List<TrainingHistory.Session> sessions,
                                          boolean maintenance) {
-        var recoveryDecision = recovery.assess(now, sessions);
+        return evaluateAuthorizedHistory(planId, request, now, sessions, maintenance, null);
+    }
+
+    Evaluation evaluateAuthorizedHistory(UUID planId, Context request, Instant now, List<TrainingHistory.Session> sessions,
+                                         boolean maintenance, RecoveryPolicy.Assessment external) {
+        if (external != null && (!sessions.isEmpty() || !request.readiness().assessedEntry()
+                || !FitnessScope.active() || maintenance || planId!=null))
+            throw FitnessRoutes.denied("EXTERNAL_SCOPE_INVALID");
+        var recoveryDecision = external == null ? recovery.assess(now, sessions) : external;
         var rule = registry.require(request.protocolId());
         var recentForEvidence = sessions.stream()
                 .filter(session -> session.performedAt().isAfter(now.minus(java.time.Duration.ofDays(28)))).toList();

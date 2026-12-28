@@ -68,6 +68,11 @@ public class TrainingPlanResponse implements Serializable {
     private com.aneto.registo_horas_service.planos.dto.Prescription.Result deterministicPrescription;
     private Boolean reviewRequiredForEdits;
 
+    // Written by PrescriptionGeneration, never accepted as an eligibility credential.
+    public record ExternalReview(String specialist, String subject, java.time.Instant recordedAt,
+                                 String policyVersion, String route) implements Serializable {}
+    private ExternalReview externalReview;
+
     public record ClinicalReview(String reviewer, java.time.Instant reviewedAt, String policyVersion) {}
 
     @JsonProperty("validationStatus")

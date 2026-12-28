@@ -79,6 +79,10 @@ public class TrainingRights {
         profile.setStudentUsername(owner);
         profile.setStudentName(null);
         profile.setAlunoTempId(null);
+        var intake = profile.getPrescriptionIntake();
+        boolean external = intake!=null && intake.initialAssessment()!=null && intake.initialAssessment().external()!=null;
+        if (external && (target!=null || !plans.initialAssessmentAvailable(owner,actor.getName())))
+            throw FitnessRoutes.denied("INITIAL_ASSESSMENT_NOT_APPLICABLE");
         if (target==null) {
             if (!plans.canPrescribeFor(owner,actor.getName())) throw authorization.inaccessiblePlan();
             var proposal=records.upsert(owner,profile,"planos/"+owner+"/plan/"+UUID.randomUUID()+".json",
@@ -97,7 +101,8 @@ public class TrainingRights {
         // A reserva e a nova versão são confirmadas juntas. Qualquer falha reverte também a reserva.
         if (rights.balances(client).stream().noneMatch(r->id.equals(r.getPlanId()) && r.getRemaining()>0)
                 || rights.debit(client,id)!=1) throw conflict("Sem gerações disponíveis para este plano.");
-        var generated=simulation==null ? training.getOrGeneratePlan(profile,owner,id.toString())
+        var generated=external ? ExternalObservationPolicy.generate(owner,actor.getName(),id.toString(),
+                () -> training.getOrGeneratePlan(profile,owner,id.toString())) : simulation==null ? training.getOrGeneratePlan(profile,owner,id.toString())
                 : simulation.commercial(command,()->training.getOrGeneratePlan(profile,owner,id.toString()));
         if (generated==null || ((generated.getPlan()==null || generated.getPlan().isEmpty())
                 && (generated.getClinicalPlan()==null || generated.getClinicalPlan().isEmpty())))
