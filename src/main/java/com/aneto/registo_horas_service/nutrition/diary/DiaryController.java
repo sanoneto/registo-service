@@ -34,7 +34,7 @@ class DiaryController {
                         @Value("${nutrition.diary.pilot-expanded:false}") boolean approved) {
         if(admin.isBlank() && !approved) { adults.clear(); return; }
         UUID id=UUID.fromString(admin);
-        if(!adults.contains(id.toString()) || adults.size()>20)
+        if(!adults.contains(id.toString()) || adults.size()>(commercial==null?20:21))
             throw new IllegalArgumentException("Invalid Nutrition pilot scope");
         for(String member:adults)
             if(!UUID.fromString(member).toString().equals(member))
@@ -57,6 +57,26 @@ class DiaryController {
                 !"ROLE_USER".equals(role) || (pilotAdmin!=null && !expanded))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         return id;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private NutritionPhotoGate commercial;
+
+    record Candidate(int foodId,int grams,String confidence,boolean confirmed) {}
+
+    @PostMapping(value="/plus/analyses", consumes="image/jpeg")
+    ResponseEntity<Candidate> commercialPhoto(Authentication actor,@RequestHeader("Idempotency-Key") UUID key,
+            @RequestHeader("X-Nutrition-Consent") String consent,java.io.InputStream body) {
+        UUID id=owner(actor);
+        if(commercial==null || !expanded || pilotAdmin==null || id.equals(pilotAdmin))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        try {
+            var s=commercial.analyze(id,key,consent,body);
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(new Candidate(s.foodId(),s.grams(),s.confidence(),false));
+        } catch(java.io.IOException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
+        }
     }
 
     @GetMapping("/foods")

@@ -48,7 +48,14 @@ final class NutritionBillingBridge {
         return exchange(actor,path,post,false);
     }
 
+    @Value("${nutrition.commercial.service-key:}")
+    private String serviceKey;
+
     private JsonNode exchange(UUID actor,String path,boolean post,boolean paid) {
+        return exchange(actor,path,post,paid,null);
+    }
+
+    private JsonNode exchange(UUID actor,String path,boolean post,boolean paid,String payload) {
         if((paid ? sandbox || owner.equals(actor) : !owner.equals(actor)) || !(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes ctx))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         String bearer=ctx.getRequest().getHeader("Authorization");
@@ -56,7 +63,13 @@ final class NutritionBillingBridge {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         var request=HttpRequest.newBuilder(root.resolve(path)).header("Authorization",bearer)
                 .timeout(Duration.ofSeconds(paid?15:2)).header("Accept","application/json");
-        if(post) request.POST(HttpRequest.BodyPublishers.noBody());
+        if(paid) {
+            if(serviceKey==null || !serviceKey.matches("[a-zA-Z0-9_-]{43,128}"))
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+            request.header("X-Nutrition-Service",serviceKey);
+        }
+        if(payload!=null) request.header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(payload));
+        else if(post) request.POST(HttpRequest.BodyPublishers.noBody());
         try {
             var response=http.send(request.build(),HttpResponse.BodyHandlers.ofString());
             if(response.statusCode()==403 || response.statusCode()==401)
@@ -116,6 +129,13 @@ final class NutritionBillingBridge {
 
     void reservePlus(UUID actor,UUID request) {
         requireReservation(exchange(actor,"nutrition/plus/reservations/"+request,true,true));
+    }
+
+    void settlePlus(UUID actor,UUID request,int input,int output,long cost) {
+        String payload=json.createObjectNode().put("inputTokens",input).put("outputTokens",output)
+                .put("microEur",cost).toString();
+        if(!exchange(actor,"nutrition/plus/settlements/"+request,true,true,payload).asBoolean())
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     }
 
     static void requireReservation(JsonNode reply) {

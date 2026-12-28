@@ -51,4 +51,36 @@ class NutritionPhotoGateTest {
         verify(bridge).reservePlus(owner,key);
         verify(model,never()).analyze(any(),anyInt());
     }
+
+    @Test void dispatchOnceAfterReservationAndMeterEvenInvalidFood() throws Exception {
+        var mapper=new com.fasterxml.jackson.databind.ObjectMapper();
+        var catalog=new DiaryCatalog(mapper);
+        int food=catalog.foods.keySet().iterator().next();
+        var bridge=mock(NutritionBillingBridge.class);
+        var owner=UUID.randomUUID();
+        var key=UUID.randomUUID();
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        var model=new NutritionGemini(catalog,payload->{
+            verify(bridge).reservePlus(owner,key);
+            var request=mapper.readTree(payload);
+            assertEquals(512,request.at("/generationConfig/maxOutputTokens").asInt());
+            assertFalse(request.toString().contains(owner.toString()));
+            var response=mapper.createObjectNode();
+            response.putObject("usageMetadata").put("promptTokenCount",1234).put("totalTokenCount",1267);
+            response.putArray("candidates").addObject().put("finishReason","STOP").putObject("content")
+                    .putArray("parts").addObject().put("text",calls.incrementAndGet()==1?
+                        "{\"foodId\":"+food+",\"grams\":73}":"{}");
+            return mapper.writeValueAsBytes(response);
+        });
+        var tariff=new NutritionPhotoGate.Tariff(new BigDecimal("0.4"),new BigDecimal("2"),now.plusSeconds(600));
+        var gate=new NutritionPhotoGate(bridge,model,tariff,"commercial");
+        var result=gate.analyze(owner,key,"commercial",new ByteArrayInputStream(jpeg()));
+        assertEquals(73,result.grams());
+        assertFalse(result.confirmed());
+        verify(bridge).settlePlus(owner,key,1234,33,560L);
+        var next=UUID.randomUUID();
+        assertThrows(ResponseStatusException.class,()->gate.analyze(owner,next,"commercial",new ByteArrayInputStream(jpeg())));
+        verify(bridge).settlePlus(owner,next,1234,33,560L);
+        assertEquals(2,calls.get());
+    }
 }

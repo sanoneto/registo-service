@@ -14,9 +14,10 @@ import org.springframework.web.server.ResponseStatusException;
 /** Commercial calls only. No raw image, JWT or user ID reaches the model adapter. */
 final class NutritionPhotoGate {
     record Tariff(BigDecimal inputPerMillionEur, BigDecimal outputPerMillionEur, Instant validUntil) {}
+    record Outcome(int input,int output,DiaryService.Suggestion suggestion) {}
     interface Provider {
         int localInputUpperBound(byte[] jpeg);
-        DiaryService.Suggestion analyze(byte[] jpeg,int maxOutputTokens);
+        Outcome analyze(byte[] jpeg,int maxOutputTokens) throws IOException;
     }
     private final NutritionBillingBridge billing;
     private final Provider provider;
@@ -51,7 +52,16 @@ final class NutritionPhotoGate {
             checkCost(tariff,tokens,Instant.now());
             billing.reservePlus(owner,key);
             checkCost(tariff,tokens,Instant.now());
-            var result=provider.analyze(clean,512);
+            Outcome usage=provider.analyze(clean,512);
+            if(usage==null || usage.input()<=0 || usage.output()<0)
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
+            long cost=tariff.inputPerMillionEur().multiply(BigDecimal.valueOf(usage.input()))
+                    .add(tariff.outputPerMillionEur().multiply(BigDecimal.valueOf(usage.output())))
+                    .setScale(0,java.math.RoundingMode.CEILING).longValueExact();
+            billing.settlePlus(owner,key,usage.input(),usage.output(),cost);
+            if(cost>5000 || usage.input()>tokens || usage.output()>512)
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+            var result=usage.suggestion();
             if(result==null || result.confirmed() || result.grams()<=0 || result.grams()>5000
                     || !"incerta".equals(result.confidence()))
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY);
