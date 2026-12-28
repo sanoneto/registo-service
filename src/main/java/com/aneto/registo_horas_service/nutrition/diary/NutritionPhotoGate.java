@@ -15,8 +15,10 @@ import org.springframework.web.server.ResponseStatusException;
 /** Commercial calls only. No raw image, JWT or user ID reaches the model adapter. */
 final class NutritionPhotoGate {
     record Tariff(BigDecimal inputPerMillionEur, BigDecimal outputPerMillionEur, Instant validUntil) {}
-    static final int MAX_FOODS=8;
-    record Outcome(int input,int output,List<DiaryService.Suggestion> suggestions) {}
+    static final int MAX_FOODS=20;
+    static final int OUTPUT_LIMIT=1152;
+    record Detection(String name,Integer foodId,int grams) {}
+    record Outcome(int input,int output,List<Detection> suggestions) {}
     interface Provider {
         int localInputUpperBound(byte[] jpeg);
         Outcome analyze(byte[] jpeg,int maxOutputTokens) throws IOException;
@@ -57,12 +59,12 @@ final class NutritionPhotoGate {
         if(rate==null || !rate.validUntil().isAfter(now.plusSeconds(60)) || tokens<=0
                 || rate.inputPerMillionEur().signum()<=0 || rate.outputPerMillionEur().signum()<=0
                 || rate.inputPerMillionEur().multiply(BigDecimal.valueOf(tokens))
-                    .add(rate.outputPerMillionEur().multiply(BigDecimal.valueOf(512)))
+                    .add(rate.outputPerMillionEur().multiply(BigDecimal.valueOf(OUTPUT_LIMIT)))
                     .compareTo(BigDecimal.valueOf(limit))>0)
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     }
 
-    List<DiaryService.Suggestion> analyze(UUID owner,UUID key,String acceptedNotice,InputStream image) throws IOException {
+    List<Detection> analyze(UUID owner,UUID key,String acceptedNotice,InputStream image) throws IOException {
         if(approvedNotice==null || approvedNotice.isBlank() || !approvedNotice.equals(acceptedNotice)
                 || SimulatedBilling.NOTICE.equals(acceptedNotice))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
@@ -73,20 +75,20 @@ final class NutritionPhotoGate {
             checkCost(tariff,tokens,Instant.now(),billing.maxMicro());
             billing.reservePlus(owner,key);
             checkCost(tariff,tokens,Instant.now(),billing.maxMicro());
-            Outcome usage=provider.analyze(clean,512);
+            Outcome usage=provider.analyze(clean,OUTPUT_LIMIT);
             if(usage==null || usage.input()<=0 || usage.output()<0)
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
             long cost=tariff.inputPerMillionEur().multiply(BigDecimal.valueOf(usage.input()))
                     .add(tariff.outputPerMillionEur().multiply(BigDecimal.valueOf(usage.output())))
                     .setScale(0,java.math.RoundingMode.CEILING).longValueExact();
-            boolean exceeded=cost>billing.maxMicro() || usage.input()>tokens || usage.output()>512;
+            boolean exceeded=cost>billing.maxMicro() || usage.input()>tokens || usage.output()>OUTPUT_LIMIT;
             billing.settlePlus(owner,key,usage.input(),usage.output(),cost,exceeded);
             if(exceeded)
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
             var results=usage.suggestions();
             if(results==null || results.isEmpty() || results.size()>MAX_FOODS
-                    || results.stream().anyMatch(result -> result==null || result.confirmed()
-                    || result.grams()<=0 || result.grams()>5000 || !"incerta".equals(result.confidence())))
+                    || results.stream().anyMatch(result -> result==null
+                    || result.grams()<=0 || result.grams()>5000 || result.name()==null || result.name().isBlank()))
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY);
             return results;
         } finally {java.util.Arrays.fill(clean,(byte)0);}

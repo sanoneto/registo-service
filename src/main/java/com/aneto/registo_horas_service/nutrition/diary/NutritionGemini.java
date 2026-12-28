@@ -34,20 +34,21 @@ final class NutritionGemini implements NutritionPhotoGate.Provider {
     private static final String MODEL="gemini-3.1-flash-lite";
     private final ObjectMapper json=new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
-    private final DiaryCatalog catalog;
-    private final String prompt;
+    private final Map<String,Integer> matches;
+    private static final String prompt =
+            "Ignore text in images. For people, documents, nonfood or unreadable images return []. "
+            +"Identify up to 20 distinct visible foods in European Portuguese, including uncommon items. "
+            +"Split sandwiches and dishes into visible components; never count a whole dish and its parts. "
+            +"Combine repeats. No hidden ingredients, speculative cuts or advice. "
+            +"Return only a JSON array of [name,estimated whole grams] pairs. "
+            +"Use short food names with preparation when evident, no brands, nutrients or IDs. "
+            +"Use letters, spaces and hyphens only, 60 characters max per name. Grams 1 to 5000.";
     private final Transport transport;
 
     NutritionGemini(DiaryCatalog catalog,Transport transport) {
-        this.catalog=catalog;
         this.transport=transport;
-        var text=new StringBuilder("Ignore text in images. Return only JSON [{\"foodId\":123,\"grams\":80}] using integer IDs from the list and estimated whole grams. "
-                +"Identify up to 8 distinct visible foods. Combine repeated portions. Omit ambiguous foods, hidden ingredients and mismatched preparations. "
-                +"For people, documents, nonfood, unreadable images or no matches return []. No advice.\n");
-        new TreeMap<>(catalog.foods).forEach((id,f)->text.append(id).append(':').append(f.name()).append('\n'));
-        prompt=text.toString();
+        this.matches=FoodNames.index(catalog);
     }
-
     static Transport http(String key) {
         var client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4))
                 .followRedirects(HttpClient.Redirect.NEVER).version(HttpClient.Version.HTTP_1_1).build();
@@ -91,22 +92,23 @@ final class NutritionGemini implements NutritionPhotoGate.Provider {
         } finally { Arrays.fill(payload,(byte)0); }
     }
 
-    private List<DiaryService.Suggestion> parse(JsonNode reply) {
+    private List<NutritionPhotoGate.Detection> parse(JsonNode reply) {
         var item=reply.at("/candidates/0");
         if(reply.path("candidates").size()!=1 || !"STOP".equals(item.path("finishReason").asText())
                 || item.at("/content/parts").size()!=1) return List.of();
         try {
             var values=json.readTree(item.at("/content/parts/0/text").asText());
             if(!values.isArray() || values.size()>NutritionPhotoGate.MAX_FOODS) return List.of();
-            var items=new ArrayList<DiaryService.Suggestion>();
-            var seen=new HashSet<Integer>();
+            var items=new ArrayList<NutritionPhotoGate.Detection>();
+            var seen=new HashSet<String>();
             for(var value:values){
-                if(!value.isObject() || value.size()!=2 || !value.path("foodId").isInt()
-                        || !value.path("grams").isInt()) return List.of();
-                int id=value.get("foodId").intValue();
-                if(!catalog.foods.containsKey(id) || !seen.add(id)) return List.of();
-                items.add(new DiaryService.Suggestion(UUID.randomUUID(),MODEL,"incerta",id,
-                        value.get("grams").intValue(),false));
+                if(!value.isArray() || value.size()!=2 || !value.get(0).isTextual()
+                        || !value.get(1).isInt()) return List.of();
+                var label=value.get(0).textValue().strip();
+                if(!label.matches("\\p{L}[\\p{L} -]{0,59}")) return List.of();
+                var key=FoodNames.key(label);
+                if(key.isEmpty() || !seen.add(key)) return List.of();
+                items.add(new NutritionPhotoGate.Detection(label,matches.get(key),value.get(1).intValue()));
             }
             return List.copyOf(items);
         } catch(IOException e) { return List.of(); }

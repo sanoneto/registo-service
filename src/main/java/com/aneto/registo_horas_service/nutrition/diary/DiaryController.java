@@ -106,10 +106,10 @@ class DiaryController implements TrialExpiryGuard.PilotDiary {
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private NutritionPhotoGate commercial;
 
-    record Candidate(int foodId,int grams,String confidence,boolean confirmed) {}
+    record Candidate(Integer foodId,int grams,String confidence,boolean confirmed,String name) {}
 
     // The first suggestion also remains readable by cached single-item clients.
-    record PhotoResult(int foodId,int grams,String confidence,boolean confirmed,java.util.List<Candidate> items) {}
+    record PhotoResult(Integer foodId,int grams,String confidence,boolean confirmed,java.util.List<Candidate> items) {}
     @PostMapping(value="/plus/analyses", consumes="image/jpeg")
     ResponseEntity<PhotoResult> commercialPhoto(Authentication actor,@RequestHeader("Idempotency-Key") UUID key,
             @RequestHeader("X-Nutrition-Consent") String consent,java.io.InputStream body) {
@@ -118,7 +118,7 @@ class DiaryController implements TrialExpiryGuard.PilotDiary {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         try {
             var items=commercial.analyze(id,key,consent,body).stream()
-                    .map(s -> new Candidate(s.foodId(),s.grams(),s.confidence(),false)).toList();
+                    .map(s -> new Candidate(s.foodId(),s.grams(),"incerta",false,s.name())).toList();
             var first=items.get(0);
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(new PhotoResult(first.foodId(),first.grams(),first.confidence(),false,items));

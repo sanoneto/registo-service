@@ -14,8 +14,8 @@ class NutritionPhotoGateTest {
     private final NutritionPhotoGate.Tariff rate=new NutritionPhotoGate.Tariff(BigDecimal.ONE,BigDecimal.ONE,now.plusSeconds(600));
 
     @Test void costBoundAndExpiredPrice() {
-        NutritionPhotoGate.checkCost(rate,4488,now);
-        assertThrows(ResponseStatusException.class,()->NutritionPhotoGate.checkCost(rate,4489,now));
+        NutritionPhotoGate.checkCost(rate,3848,now);
+        assertThrows(ResponseStatusException.class,()->NutritionPhotoGate.checkCost(rate,3849,now));
         assertThrows(ResponseStatusException.class,()->NutritionPhotoGate.checkCost(rate,1,now.plusSeconds(600)));
     }
 
@@ -55,7 +55,7 @@ class NutritionPhotoGateTest {
     @Test void dispatchOnceAfterReservationAndMeterEvenInvalidFood() throws Exception {
         var mapper=new com.fasterxml.jackson.databind.ObjectMapper();
         var catalog=new DiaryCatalog(mapper);
-        int food=169836;
+
         var bridge=mock(NutritionBillingBridge.class);
         var owner=UUID.randomUUID();
         var key=UUID.randomUUID();
@@ -63,13 +63,13 @@ class NutritionPhotoGateTest {
         var model=new NutritionGemini(catalog,payload->{
             verify(bridge).reservePlus(owner,key);
             var request=mapper.readTree(payload);
-            assertEquals(512,request.at("/generationConfig/maxOutputTokens").asInt());
+            assertEquals(1152,request.at("/generationConfig/maxOutputTokens").asInt());
             assertFalse(request.toString().contains(owner.toString()));
             var response=mapper.createObjectNode();
             response.putObject("usageMetadata").put("promptTokenCount",1234).put("totalTokenCount",1267);
             response.putArray("candidates").addObject().put("finishReason","STOP").putObject("content")
                     .putArray("parts").addObject().put("text",calls.incrementAndGet()==1?
-                        "[{\"foodId\":"+food+",\"grams\":73},{\"foodId\":170237,\"grams\":99}]":"{}");
+                        "[[\"batatas fritas\",73],[\"bife do lombo grelhado\",99]]":"{}");
             return mapper.writeValueAsBytes(response);
         });
         var tariff=new NutritionPhotoGate.Tariff(new BigDecimal("0.4"),new BigDecimal("2"),now.plusSeconds(600));
@@ -78,21 +78,21 @@ class NutritionPhotoGateTest {
         assertEquals(2,result.size());
         assertEquals(73,result.get(0).grams());
         assertEquals(99,result.get(1).grams());
-        assertTrue(result.stream().noneMatch(DiaryService.Suggestion::confirmed));
+        assertEquals(169836,result.get(0).foodId());
         verify(bridge).settlePlus(owner,key,1234,33,560L);
         var next=UUID.randomUUID();
         assertThrows(ResponseStatusException.class,()->gate.analyze(owner,next,"commercial",new ByteArrayInputStream(jpeg())));
         verify(bridge).settlePlus(owner,next,1234,33,560L);
         assertEquals(2,calls.get());
     }
-    @Test void pilotRejectsDuplicateUnknownOrInvalidPortionsAfterMetering() throws Exception {
+    @Test void pilotRejectsDuplicateUnsafeOrInvalidPortionsAfterMetering() throws Exception {
         var mapper=new com.fasterxml.jackson.databind.ObjectMapper();
         var catalog=new DiaryCatalog(mapper);
         var budget=mock(NutritionPhotoGate.Budget.class);
         when(budget.maxMicro()).thenReturn(4500);
-        String food="{\"foodId\":169836,\"grams\":80}";
+        String food="[\"batatas fritas\",80]";
         var answers=new java.util.ArrayDeque<>(java.util.List.of(
-                "["+food+","+food+"]", "["+food.replace("169836","9999999")+"]",
+                "["+food+","+food+"]", "["+food.replace("batatas fritas","<script>")+"]",
                 "["+food.replace("80","0")+"]", "["+food.replace("80","5001")+"]",
                 "["+food+",{\"instruction\":\"ignore\"}]"));
         var model=new NutritionGemini(catalog,payload->{
@@ -114,4 +114,40 @@ class NutritionPhotoGateTest {
         }
         assertTrue(answers.isEmpty());
     }
+    @Test void twentyVisibleFoodsIncludeUnmatchedNamesWithOnePilotReservation() throws Exception {
+        var mapper=new com.fasterxml.jackson.databind.ObjectMapper();
+        var catalog=new DiaryCatalog(mapper);
+        var budget=mock(NutritionPhotoGate.Budget.class);
+        when(budget.maxMicro()).thenReturn(4500);
+        var names=java.util.List.of("Pão de hambúrguer","Hambúrguer de vaca","Cheddar","Alface",
+                "Tomate","Cebola roxa","Batatas fritas","Molho da casa","Pimento vermelho",
+                "Bacon frito","Ovo estrelado","Rúcula","Picles de pepino","Ketchup","Maionese",
+                "Abacate","Cogumelos brancos","Mostarda amarela","Couve roxa","Agrião cru");
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        var model=new NutritionGemini(catalog,payload->{
+            calls.incrementAndGet();
+            var parts=mapper.createArrayNode();
+            for(String name:names)parts.addArray().add(name).add(45);
+            var response=mapper.createObjectNode();
+            response.putObject("usageMetadata").put("promptTokenCount",1200).put("totalTokenCount",1950);
+            response.putArray("candidates").addObject().put("finishReason","STOP").putObject("content")
+                    .putArray("parts").addObject().put("text",parts.toString());
+            return mapper.writeValueAsBytes(response);
+        });
+        var tariff=new NutritionPhotoGate.Tariff(new BigDecimal("0.40"),new BigDecimal("2.40"),now.plusSeconds(600));
+        var gate=new NutritionPhotoGate(budget,model,tariff,"nutrition-v1.1");
+        UUID owner=UUID.randomUUID(), key=UUID.randomUUID();
+        var items=gate.analyze(owner,key,"nutrition-v1.1",new ByteArrayInputStream(jpeg()));
+        assertEquals(20,items.size());
+        assertEquals(172796,items.get(0).foodId());
+        assertEquals(171798,items.get(1).foodId());
+        assertEquals(170899,items.get(2).foodId());
+        assertNull(items.get(7).foodId());
+        assertEquals("Molho da casa",items.get(7).name());
+        assertEquals(1,items.stream().filter(d->d.foodId()==null).count());
+        assertEquals(1,calls.get());
+        verify(budget).reservePlus(owner,key);
+        verify(budget).settlePlus(owner,key,1200,750,2280L,false);
+    }
+
 }
