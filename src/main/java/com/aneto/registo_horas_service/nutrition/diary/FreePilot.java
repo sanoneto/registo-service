@@ -51,7 +51,8 @@ class FreePilot implements NutritionPhotoGate.Budget {
         require(id!=null && !admin.equals(id),HttpStatus.BAD_REQUEST);
         lock();
         if(!command.enabled()){
-            db.sql("update registos.nutrition_invite set revoked_at=now(),accepted_at=null,notice=null where owner_id=? and revoked_at is null")
+            archive(id);
+            db.sql("update registos.nutrition_invite set revoked_at=clock_timestamp(),accepted_at=null,notice=null where owner_id=? and revoked_at is null")
                     .param(id).update();
             return;
         }
@@ -65,6 +66,14 @@ class FreePilot implements NutritionPhotoGate.Budget {
             """).param(id).update();
     }
 
+    private void archive(UUID id){
+        db.sql("""
+            insert into registos.nutrition_consent_proof(owner_id,accepted_at,notice,withdrawn_at)
+            select owner_id,accepted_at,notice,clock_timestamp() from registos.nutrition_invite
+            where owner_id=? and revoked_at is null and accepted_at is not null
+            """).param(id).update();
+    }
+
     boolean invited(UUID id){
         return db.sql("select exists(select 1 from registos.nutrition_invite where owner_id=? and revoked_at is null)")
                 .param(id).query(Boolean.class).single();
@@ -74,7 +83,8 @@ class FreePilot implements NutritionPhotoGate.Budget {
     public void consent(UUID id,String notice,boolean accepted){
         require(NOTICE.equals(notice),HttpStatus.BAD_REQUEST);
         lock();
-        require(db.sql("update registos.nutrition_invite set notice=?,accepted_at=case when ? then now() else null end where owner_id=? and revoked_at is null")
+        if(!accepted) archive(id);
+        require(db.sql("update registos.nutrition_invite set notice=?,accepted_at=case when ? then coalesce(accepted_at,clock_timestamp()) else null end where owner_id=? and revoked_at is null")
                 .params(accepted?NOTICE:null,accepted,id).update()==1,HttpStatus.FORBIDDEN);
     }
 
@@ -82,9 +92,11 @@ class FreePilot implements NutritionPhotoGate.Budget {
         boolean accepted=db.sql("select coalesce(notice=? and accepted_at is not null,false) from registos.nutrition_invite where owner_id=? and revoked_at is null")
                 .params(NOTICE,id).query(Boolean.class).optional().orElseThrow(()->new ResponseStatusException(HttpStatus.FORBIDDEN));
         int used=db.sql("""
-            select count(*) from registos.nutrition_pilot_usage where owner_id=? and
-            reserved_at >= date_trunc('month',clock_timestamp(),'Europe/Lisbon')
-            """).param(id).query(Integer.class).single();
+            select count(*) + coalesce((select used from registos.nutrition_month_count
+              where owner_id=? and month_start=date_trunc('month',statement_timestamp(),'Europe/Lisbon')),0)
+            from registos.nutrition_pilot_usage where owner_id=? and
+            reserved_at >= date_trunc('month',statement_timestamp(),'Europe/Lisbon')
+            """).params(id,id).query(Integer.class).single();
         return new Quota(accepted?"active":"invited",Math.max(0,150-used),NOTICE);
     }
 
@@ -99,7 +111,11 @@ class FreePilot implements NutritionPhotoGate.Budget {
         require(quota.remaining()>0,HttpStatus.TOO_MANY_REQUESTS);
         // Rolling 32 days cover month boundaries, time zones and delayed provider reporting.
         boolean safe=db.sql("""
-            select coalesce(sum(reserved_micro),0)+5000<=15000000 and not coalesce(bool_or(breach),false)
+            select coalesce(sum(reserved_micro),0)+5000+
+                (select coalesce(sum(held),0) from registos.nutrition_budget_tail
+                 where bucket_end>statement_timestamp()-interval '768 hours')<=15000000
+                and not exists(select 1 from registos.nutrition_budget_stop)
+                and not coalesce(bool_or(breach),false)
             from registos.nutrition_pilot_usage where reserved_at >= clock_timestamp()-interval '768 hours' or breach
             """).query(Boolean.class).single();
         require(safe,HttpStatus.TOO_MANY_REQUESTS);

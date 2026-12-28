@@ -1,0 +1,1 @@
+* * * * * root /bin/bash -c 'source /opt/proactive-backup/nutrition-backup.sh && nutrition_expire /var/backups/proact/nutrition-30d'

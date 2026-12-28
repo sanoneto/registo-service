@@ -11,3 +11,22 @@ CREATE TABLE registos.nutrition_pilot_usage (
  PRIMARY KEY (owner_id,request_id)
 );
 CREATE INDEX nutrition_pilot_window ON registos.nutrition_pilot_usage(reserved_at);
+
+-- Active proof stays on the invitation. Each withdrawal closes a distinct period.
+CREATE TABLE registos.nutrition_consent_proof (
+ proof_id uuid PRIMARY KEY DEFAULT gen_random_uuid(), owner_id uuid NOT NULL,
+ accepted_at timestamptz NOT NULL, notice text NOT NULL, withdrawn_at timestamptz NOT NULL
+);
+CREATE INDEX nutrition_proof_expiry ON registos.nutrition_consent_proof(withdrawn_at);
+
+-- No request identifiers in counters retained across the 30-day boundary.
+CREATE TABLE registos.nutrition_month_count (
+ owner_id uuid PRIMARY KEY, month_start timestamptz NOT NULL,
+ used integer NOT NULL CHECK (used > 0)
+);
+CREATE TABLE registos.nutrition_budget_tail (
+ bucket_end timestamptz PRIMARY KEY, held bigint NOT NULL CHECK (held > 0)
+);
+CREATE TABLE registos.nutrition_budget_stop (
+ stopped boolean PRIMARY KEY CHECK (stopped)
+);
