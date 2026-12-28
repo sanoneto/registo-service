@@ -26,11 +26,11 @@ class SimulatedBilling {
     void connect(NutritionBillingBridge bridge){this.bridge=bridge;}
 
     SimulatedBilling(PlusAccounts accounts,UsageLedger ledger,DiaryRequests requests,
-            @Value("${nutrition.diary.mock-budget-eur:45}") BigDecimal ceiling){
+            @Value("${nutrition.diary.mock-budget-eur:15}") BigDecimal ceiling){
         this.accounts=accounts;
         this.ledger=ledger;
         this.requests=requests;
-        this.ceiling=ceiling.min(new BigDecimal("45"));
+        this.ceiling=ceiling.min(new BigDecimal("15"));
     }
 
     record Status(String plan,BigDecimal price,LocalDate until,boolean active,Instant consentAt,

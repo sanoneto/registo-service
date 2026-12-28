@@ -35,13 +35,13 @@ class SimulatedBillingTest {
 
     @Test void lastPermittedReservation(){
         when(ledger.countBySubjectKeyAndUsageDayGreaterThanEqual(anyString(),eq(day.withDayOfMonth(1)))).thenReturn(149L);
-        when(ledger.reserved(day.withDayOfMonth(1))).thenReturn(new BigDecimal("44.997075"));
+        when(ledger.reserved(day.withDayOfMonth(1))).thenReturn(new BigDecimal("14.997075"));
         billing.reserve(owner,UUID.randomUUID(),day);
         verify(ledger).save(argThat(r->r.reservedEur.equals(new BigDecimal("0.002925"))));
     }
 
     @Test void microEuroAboveCeilingIsDenied(){
-        when(ledger.reserved(day.withDayOfMonth(1))).thenReturn(new BigDecimal("44.997076"));
+        when(ledger.reserved(day.withDayOfMonth(1))).thenReturn(new BigDecimal("14.997076"));
         rejected();
     }
 
