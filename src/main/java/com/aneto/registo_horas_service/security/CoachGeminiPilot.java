@@ -58,7 +58,14 @@ final class CoachGeminiPilot {
         byte[] body=encode(fixture);
         if(remaining.getAndUpdate(n -> n>=HOLD ? n-HOLD : n)<HOLD)
             throw new IllegalStateException("Simulation budget exhausted");
-        byte[] bytes=simulator.generate(body);
+        var result=decode(fixture,simulator.generate(body));
+        remaining.addAndGet(HOLD-result.cost());
+        return result.selection();
+    }
+
+    record Receipt(CoachSimulation.Selection selection,int cost) {}
+
+    static Receipt decode(Fixture fixture,byte[] bytes) throws IOException {
         if(bytes==null || bytes.length>65536) throw new IOException("Invalid response size");
         var root=JSON.readTree(bytes);
         var candidate=root.at("/candidates/0");
@@ -75,7 +82,7 @@ final class CoachGeminiPilot {
         if(!JSON.valueToTree(indices).equals(JSON.readTree(text.textValue())))
             throw new IOException("Unexpected selection");
         int output=total.intValue()-input.intValue();
-        remaining.addAndGet(HOLD-2*CoachPremium.cost(input.intValue(),output));
-        return new CoachSimulation.Selection(CoachSimulation.Intent.SUMMARY,indices,output);
+        return new Receipt(new CoachSimulation.Selection(CoachSimulation.Intent.SUMMARY,indices,output),
+            2*CoachPremium.cost(input.intValue(),output));
     }
 }

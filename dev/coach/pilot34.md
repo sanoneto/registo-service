@@ -1,5 +1,8 @@
 # Coach 3.4 · contrato offline
 
+Estado histórico da fase 3.4. Para os controlos persistentes e o transporte
+bloqueado consultar [3.4.1](pilot341.md).
+
 Orçamento real autorizado de 0 €. O limite proposto de 1 € seria cumulativo
 para todo o piloto, sujeito a autorização posterior. Não existe chave, transporte
 HTTP, endpoint do piloto, flag de ativação ou ligação aos dados do Coach.
