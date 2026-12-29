@@ -1,0 +1,81 @@
+package com.aneto.registo_horas_service.security;
+
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.net.URI;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/** Offline DEV contract only. No Spring bean, credentials, HTTP sender or user input. */
+final class CoachGeminiPilot {
+    static final URI ENDPOINT=URI.create(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent");
+    static final int AUTHORIZED_MICRO_EUR=0;
+    static final int PROPOSED_MICRO_EUR=1_000_000;
+    // Conservative scenario only: two simulated micro-EUR per micro-USD.
+    static final int HOLD=2*CoachPremium.MAX_COST;
+    private static final ObjectMapper JSON=new ObjectMapper()
+        .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+        .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
+    enum Fixture {
+        SINGLE(1), SHORT(3), FULL(10);
+        final int count;
+        Fixture(int count){this.count=count;}
+    }
+
+    interface Simulator {
+        byte[] generate(byte[] request) throws IOException;
+    }
+    private final Simulator simulator;
+    private final AtomicInteger remaining;
+
+    CoachGeminiPilot(Simulator simulator, int simulatedMicroEur) {
+        if(simulatedMicroEur<0 || simulatedMicroEur>PROPOSED_MICRO_EUR)
+            throw new IllegalArgumentException("Invalid simulation budget");
+        this.simulator=java.util.Objects.requireNonNull(simulator);
+        remaining=new AtomicInteger(simulatedMicroEur);
+    }
+
+    int remainingSimulation(){return remaining.get();}
+
+    static byte[] encode(Fixture fixture) throws IOException {
+        var root=JSON.createObjectNode();
+        root.putArray("contents").addObject().put("role","user").putArray("parts").addObject()
+            .put("text","Synthetic exercise list. Return only the zero-based indices in original order "
+                +"as a JSON array. Count: "+fixture.count);
+        var config=root.putObject("generationConfig").put("candidateCount",1)
+            .put("maxOutputTokens",CoachPremium.MAX_OUTPUT).put("responseMimeType","application/json");
+        config.putObject("responseSchema").put("type","ARRAY").putObject("items").put("type","INTEGER");
+        byte[] payload=JSON.writeValueAsBytes(root);
+        if(payload.length>CoachPremium.MAX_INPUT) throw new IOException("Oversized fixture");
+        return payload;
+    }
+
+    // One reservation, no retries. An uncertain or invalid result consumes the whole simulated hold.
+    CoachSimulation.Selection simulate(Fixture fixture) throws IOException {
+        byte[] body=encode(fixture);
+        if(remaining.getAndUpdate(n -> n>=HOLD ? n-HOLD : n)<HOLD)
+            throw new IllegalStateException("Simulation budget exhausted");
+        byte[] bytes=simulator.generate(body);
+        if(bytes==null || bytes.length>65536) throw new IOException("Invalid response size");
+        var root=JSON.readTree(bytes);
+        var candidate=root.at("/candidates/0");
+        var parts=candidate.at("/content/parts");
+        var text=parts.at("/0/text");
+        var input=root.at("/usageMetadata/promptTokenCount");
+        var total=root.at("/usageMetadata/totalTokenCount");
+        if(root.path("candidates").size()!=1 || !"STOP".equals(candidate.path("finishReason").asText())
+                || !parts.isArray() || parts.size()!=1 || !text.isTextual() || parts.get(0).size()!=1
+                || !input.isInt() || !total.isInt() || input.intValue()<1 || input.intValue()>CoachPremium.MAX_INPUT
+                || total.intValue()<=input.intValue() || total.intValue()>input.intValue()+CoachPremium.MAX_OUTPUT)
+            throw new IOException("Invalid candidate or usage");
+        var indices=CoachSimulation.indices(fixture.count);
+        if(!JSON.valueToTree(indices).equals(JSON.readTree(text.textValue())))
+            throw new IOException("Unexpected selection");
+        int output=total.intValue()-input.intValue();
+        remaining.addAndGet(HOLD-2*CoachPremium.cost(input.intValue(),output));
+        return new CoachSimulation.Selection(CoachSimulation.Intent.SUMMARY,indices,output);
+    }
+}
