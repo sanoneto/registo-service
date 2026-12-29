@@ -22,6 +22,10 @@ final class FoodNames {
         }
         var variants=new HashMap<String,Integer>();
         index.forEach((text,id)->variants.merge("#"+inflection(text),id,(left,right)->left.equals(right)?left:0));
+        index.forEach((text,id)->{
+            String signature=FoodConcepts.signature(inflection(text));
+            if(!signature.isBlank()) variants.merge("@"+signature,id,(a,b)->a.equals(b)?a:0);
+        });
         index.putAll(variants);
         return Map.copyOf(index);
     }
@@ -78,7 +82,10 @@ final class FoodNames {
         if(full!=null) return full;
         String core=normalized.replaceFirst("^(?:(?:finely |thinly )?(?:chopped|shredded|sliced|diced|julienned)|(?:slices?|strips?|cubes?|pieces?) of|(?:fatias?|rodelas?|tiras?|folhas?|cubos?|pedacos?) de) ","")
                 .replaceFirst(" (?:finamente )?(?:picad[oa]s?|cortad[oa]s?|fatiad[oa]s?|ralad[oa]s?|ripad[oa]s?|(?:cortad[oa]s? )?(?:em|aos|as) (?:tiras|cubos|rodelas|fatias|juliana|pedacos|palitos))(?: finas?| finos?| finamente)?$","");
-        return lookup(index,core);
+        Integer cut=lookup(index,core);
+        if(cut!=null) return cut;
+        Integer semantic=index.get("@"+FoodConcepts.signature(inflection(core)));
+        return semantic==null || semantic==0 ? null : semantic;
     }
 
 
@@ -103,6 +110,8 @@ final class FoodNames {
             169836 french fry|batata frita em palito
             2186301 crispy fried onion flakes|cebola estaladiça|cebola frita crocante em flocos
             2664378 pão de hambúrguer com sementes de gergelim|pão para hambúrguer com sésamo|pão com gergelim|sesame topped burger bun|sesame seeded bun
+            170899 queijo cheddar fundido|melted cheddar cheese|cheddar derretido
+            170697 cebola frita panada|cebola frita e panada|cebola panada e frita|breaded fried onion rings|breaded and fried onion rings
             170899 queijo cheddar em fatias|sliced cheddar cheese
             168556 tomato catsup|ketchup de tomate
             174523 barbecue dip|molho de barbecue
