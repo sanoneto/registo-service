@@ -116,7 +116,7 @@ final class FoodNames {
             168558 picles|pepino de conserva|pepino em conserva fatiado|dill cucumber pickle
             170000 cebola roxa em rodelas|cebola roxa picada|cebola branca crua
             170457 tomate fresco|fresh tomato
-            169836 french fry|batata frita em palito
+            169836 batata frita palito|french fry|batata frita em palito
             2186301 crispy fried onion flakes|cebola estaladiça|cebola frita crocante em flocos
             2664378 pão de hambúrguer com sementes de gergelim|pão para hambúrguer com sésamo|pão com gergelim|sesame topped burger bun|sesame seeded bun
             170899 queijo cheddar fundido|melted cheddar cheese|cheddar derretido

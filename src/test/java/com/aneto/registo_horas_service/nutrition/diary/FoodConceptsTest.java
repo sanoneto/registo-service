@@ -19,13 +19,24 @@ class FoodConceptsTest {
     }
 
     @Test void allReferencesHaveUnambiguousCanonicalNamesAndPresentationVariants(){
-        assertEquals(328,catalog.foods.size());
+        assertEquals(334,catalog.foods.size());
         catalog.foods.forEach((id,food)->{
             String upper=food.name().toUpperCase(Locale.ROOT).replace(" "," - ");
             assertEquals(id,match(upper),upper);
             assertEquals(id,match("fatias de "+upper),upper);
             assertEquals(id,match("sliced "+upper),upper);
         });
+    }
+
+    @Test void sideDishesKeepUnknownPreparationsForReview(){
+        Map.of("batata frita palito",169836,"carne de porco cozida",2705862,"chouriço fatiado",2706179,
+               "cenoura cozida",2710793,"couve galega cortada",2709579,"tomate pelado",2709722,"salsa fresca",2709796)
+            .forEach((label,id)->{
+                assertEquals(id,match(label),label);
+                assertEquals("approximate",FoodNames.grade(catalog,id,label));
+            });
+        for(String label:List.of("salamo","molho incerto","calulu","carne de porco estufada","espinafres estufados","puré de abóbora"))
+            assertNull(match(label),label);
     }
 
     @Test void pizzaAndCataloguePresentation() {

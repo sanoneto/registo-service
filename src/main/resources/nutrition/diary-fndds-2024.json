@@ -71,5 +71,11 @@
 {"food":{"id":2707463,"name":"Sopa de lentilhas com carne","fats":2.3,"protein":5.94,"kcal":78,"carbs":8.76},"aliases":["Soup, lentil, with meat"]},
 {"food":{"id":2706206,"name":"Fiambre de porco de charcutaria","kcal":101,"protein":16.7,"carbs":0.27,"fats":3.73},"aliases":["Ham, prepackaged or deli, luncheon meat","fiambre","fiambre de porco","ham","deli ham","fiambre cozido"]},
 {"food":{"id":2710792,"name":"Brócolos cozinhados como ingrediente","kcal":41,"protein":2.68,"carbs":6.53,"fats":0.35},"aliases":["Broccoli, cooked, as ingredient","brócolos","brócolo","brócolis","broccoli","floretes de brócolos","broccoli florets"]},
-{"food":{"id":2707178,"name":"Ovo de codorniz em conserva","kcal":158,"protein":13.01,"carbs":0.41,"fats":11.06},"aliases":["Quail egg, canned","ovo de codorniz","ovo de codorna","quail egg","ovo de codorniz cozido","ovo de codorna cozido","boiled quail egg"]}
+{"food":{"id":2707178,"name":"Ovo de codorniz em conserva","kcal":158,"protein":13.01,"carbs":0.41,"fats":11.06},"aliases":["Quail egg, canned","ovo de codorniz","ovo de codorna","quail egg","ovo de codorniz cozido","ovo de codorna cozido","boiled quail egg"]},
+{"food":{"id":2705862,"name":"Porco, corte e preparação não especificados","kcal":192,"protein":27.14,"carbs":0,"fats":8.67},"aliases":["Pork, NFS","carne de porco cozida","porco cozido","boiled pork"]},
+{"food":{"id":2706179,"name":"Chouriço tipo chorizo","kcal":341,"protein":19.3,"carbs":2.63,"fats":28.1},"aliases":["Chorizo","chouriço"]},
+{"food":{"id":2710793,"name":"Cenoura cozinhada como ingrediente","kcal":50,"protein":0.98,"carbs":10.7,"fats":0.36},"aliases":["Carrots, cooked, as ingredient","cenoura cozida","cooked carrot"]},
+{"food":{"id":2709579,"name":"Couve-galega cozinhada","kcal":58,"protein":3.15,"carbs":5.65,"fats":3.37},"aliases":["Collards, NS as to form, cooked","couve galega","couve galega cozida"]},
+{"food":{"id":2709722,"name":"Tomate em conserva cozinhado","kcal":43,"protein":0.82,"carbs":3.23,"fats":3.04},"aliases":["Tomatoes, canned, cooked","tomate pelado","tomate pelado em conserva"]},
+{"food":{"id":2709796,"name":"Salsa crua","kcal":36,"protein":2.97,"carbs":6.33,"fats":0.79},"aliases":["Parsley, raw","salsa fresca","fresh parsley"]}
 ]
