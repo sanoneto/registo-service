@@ -16,6 +16,7 @@ final class CoachPilotHttps {
 
     static HttpRequest request(Fixture fixture,byte[] secret) throws IOException {
         try {
+            if(secret.length>257) throw new IOException("Invalid secret");
             String key=new String(secret,StandardCharsets.US_ASCII).strip();
             if(!key.matches("[A-Za-z0-9_-]{20,256}")) throw new IOException("Invalid secret");
             return HttpRequest.newBuilder(ENDPOINT)
@@ -39,14 +40,34 @@ final class CoachPilotHttps {
         throw new IOException("Real transport disabled");
     }
 
+    static HttpClient.Builder clientBuilder() {
+        return HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
+            .proxy(ProxySelector.of(null)).followRedirects(HttpClient.Redirect.NEVER);
+    }
+
     static byte[] dispatch(CoachPilotRun.Permit permit) throws IOException {
         if(AUTHORIZED_MICRO_EUR<HOLD) throw new IOException("Real transport disabled");
         if(!Files.isRegularFile(SECRET,LinkOption.NOFOLLOW_LINKS)) throw new IOException("Secret unavailable");
         try(var file=Files.newInputStream(SECRET,LinkOption.NOFOLLOW_LINKS);
-            var client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
-                .proxy(ProxySelector.of(null)).followRedirects(HttpClient.Redirect.NEVER).build()) {
+            var client=clientBuilder().build()) {
             var req=request(permit.fixture(),file.readNBytes(258));
             permit.consume();
+            return exchange(client,req);
+        } catch(IOException | RuntimeException e) {
+            throw new IOException("Transport unavailable");
+        }
+    }
+
+    // Test seam: a caller without a permit may only reach a loopback TLS fixture.
+    static byte[] localExchange(HttpClient client,HttpRequest req) throws IOException {
+        if(!"https".equals(req.uri().getScheme()) || !"127.0.0.1".equals(req.uri().getHost())
+                || client.followRedirects()!=HttpClient.Redirect.NEVER)
+            throw new IOException("Local TLS required");
+        return exchange(client,req);
+    }
+
+    private static byte[] exchange(HttpClient client,HttpRequest req) throws IOException {
+        try {
             var response=client.send(req,HttpResponse.BodyHandlers.ofInputStream());
             try(var stream=response.body()) {
                 if(response.statusCode()!=200 || !response.headers().firstValue("Content-Type")

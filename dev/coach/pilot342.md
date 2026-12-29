@@ -1,5 +1,7 @@
 # Coach 3.4.2 · transporte e reserva
 
+Para as dez consultas e o ensaio de certificados consultar [3.4.3](pilot343.md).
+
 O ponto de entrada CoachPilotRun.gemini recusa o pedido com a autorização
 real de 0 €, mesmo que exista saldo simulado. Não há endpoint público, chave
 configurada, autorização por variável de ambiente ou chamada externa.

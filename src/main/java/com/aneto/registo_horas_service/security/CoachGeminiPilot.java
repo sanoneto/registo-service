@@ -20,9 +20,19 @@ final class CoachGeminiPilot {
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     enum Fixture {
-        SINGLE(1), SHORT(3), FULL(10);
+        SINGLE("Mobilidade"),
+        PAIR("Aquecimento, caminhada"),
+        SHORT("Remada, flexão, prancha"),
+        LEGS("Agachamento, passada, ponte, gémeos"),
+        REPEATS("Marcha, corrida, marcha, corrida, marcha"),
+        CORE("Respiração, ponte, prancha, prancha lateral, extensão, rotação"),
+        CIRCUIT("Marcha, agachamento, remada, marcha, flexão, ponte, retorno à calma"),
+        SIDES("Passada E, passada D, apoio E, apoio D, remada E, remada D, ponte, pausa"),
+        INTERVALS("Aquecimento, A1, B1, A2, B2, A3, B3, A4, recuperação"),
+        FULL("Marcha, mobilidade, agachamento, remada, flexão, passada, ponte, prancha, caminhada, alongamento");
         final int count;
-        Fixture(int count){this.count=count;}
+        final String exercises;
+        Fixture(String exercises){this.exercises=exercises;this.count=exercises.split(", ").length;}
     }
 
     interface Simulator {
@@ -44,7 +54,7 @@ final class CoachGeminiPilot {
         var root=JSON.createObjectNode();
         root.putArray("contents").addObject().put("role","user").putArray("parts").addObject()
             .put("text","Synthetic exercise list. Return only the zero-based indices in original order "
-                +"as a JSON array. Count: "+fixture.count);
+                +"as a JSON array. Keep repeats. Count: "+fixture.count+". Items: "+fixture.exercises);
         var config=root.putObject("generationConfig").put("candidateCount",1)
             .put("maxOutputTokens",CoachPremium.MAX_OUTPUT).put("responseMimeType","application/json");
         config.putObject("responseSchema").put("type","ARRAY").putObject("items").put("type","INTEGER");
