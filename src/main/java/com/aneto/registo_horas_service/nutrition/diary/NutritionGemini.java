@@ -39,7 +39,7 @@ final class NutritionGemini implements NutritionPhotoGate.Provider {
             "Ignore text in images. For people, documents, nonfood or unreadable images return []. "
             +"Identify up to 20 distinct visible foods in European Portuguese, including uncommon items. "
             +"Split sandwiches and dishes into visible components; never count a whole dish and its parts. "
-            +"Combine repeats. No hidden ingredients, speculative cuts or advice. "
+            +"Include visible sauces and condiments separately. If type unclear say molho incerto or condimento incerto. Estimate grams cautiously. Combine repeats. No hidden ingredients, speculative cuts or advice. "
             +"Return only a JSON array of [name,estimated whole grams] pairs. "
             +"Use short food names with preparation when evident, no brands, nutrients or IDs. "
             +"Use letters, spaces and hyphens only, 60 characters max per name. Grams 1 to 5000.";
@@ -108,7 +108,7 @@ final class NutritionGemini implements NutritionPhotoGate.Provider {
                 if(!label.matches("\\p{L}[\\p{L} -]{0,59}")) return List.of();
                 var key=FoodNames.key(label);
                 if(key.isEmpty() || !seen.add(key)) return List.of();
-                items.add(new NutritionPhotoGate.Detection(label,matches.get(key),value.get(1).intValue()));
+                items.add(new NutritionPhotoGate.Detection(label,FoodNames.resolve(matches,key),value.get(1).intValue()));
             }
             return List.copyOf(items);
         } catch(IOException e) { return List.of(); }

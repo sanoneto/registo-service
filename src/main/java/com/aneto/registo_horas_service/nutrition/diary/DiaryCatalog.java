@@ -37,7 +37,12 @@ class DiaryCatalog {
             default -> throw new IllegalArgumentException();
         };
         if(grams.compareTo(BigDecimal.valueOf(5000)) > 0) throw new IllegalArgumentException();
-        return new Item(foods.get(portion.foodId()), SOURCE, quantity, portion.unit(), grams);
+        String source=switch(portion.foodId()){
+            case 2186301 -> "USDA FoodData Central · Branded 2021-12-01 · FDC 2186301 · 100 g";
+            case 2664378 -> "USDA FoodData Central · Branded 2023-11-16 · FDC 2664378 · 100 g";
+            default -> SOURCE;
+        };
+        return new Item(foods.get(portion.foodId()), source, quantity, portion.unit(), grams);
     }
 
     static Total total(List<Item> items){

@@ -1998,5 +1998,21 @@
     "protein": 15.58,
     "carbs": 3.08,
     "fats": 1.38
+  },
+  {
+    "id": 2186301,
+    "name": "Cebola frita crocante (referência de produto)",
+    "kcal": 643,
+    "protein": 0,
+    "carbs": 42.9,
+    "fats": 50
+  },
+  {
+    "id": 2664378,
+    "name": "Pão de hambúrguer com sésamo (referência de produto)",
+    "kcal": 288,
+    "protein": 9.09,
+    "carbs": 51.5,
+    "fats": 4.55
   }
 ]

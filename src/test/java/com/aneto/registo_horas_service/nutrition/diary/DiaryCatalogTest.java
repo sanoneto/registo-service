@@ -10,7 +10,7 @@ import static com.aneto.registo_horas_service.nutrition.diary.DiaryCatalog.*;
 class DiaryCatalogTest {
     @Test void catalogAndUnits() throws Exception {
         var c=new DiaryCatalog(new ObjectMapper());
-        assertEquals(250,c.foods.size());
+        assertEquals(252,c.foods.size());
         var item=c.snapshot(new Portion(173944,new BigDecimal("0.12"),"kg"));
         assertEquals(new BigDecimal("106.80"), total(List.of(item)).kcal());
         assertTrue(item.source().contains("2018-04"));
@@ -29,5 +29,22 @@ class DiaryCatalogTest {
         assertNull(result.protein());
         assertEquals(new BigDecimal("0.00"),result.carbs());
         assertEquals(new BigDecimal("0.01"),result.kcal());
+    }
+    @Test void bilingualReferencesPreservePreparationAndUncertainty() throws Exception {
+        var c=new DiaryCatalog(new com.fasterxml.jackson.databind.ObjectMapper());
+        var index=FoodNames.index(c);
+        c.foods.forEach((id,food)->assertEquals(id,FoodNames.resolve(index,FoodNames.key(food.name()))));
+        java.util.Map.of("PÃO de hambúrguer com sésamo",2664378,"sesame seed bun",2664378,
+                "crispy fried onions",2186301,"Cebola crocante",2186301,"pickles",168558,
+                "shredded lettuce",169249,"alface picada",169249,"alface iceberg picada",169248,
+                "sliced cucumber",168409,"molho de soja",174277)
+            .forEach((label,id)->assertEquals(id,FoodNames.resolve(index,FoodNames.key(label)),label));
+        for(String label:List.of("molho incerto","white sauce","condimento incerto","cebola caramelizada",
+                "molho de alho","mixed pickles","bread with cheese","fried lettuce"))
+            assertNull(FoodNames.resolve(index,FoodNames.key(label)),label);
+        for(int id:List.of(2664378,2186301)){
+            var item=c.snapshot(new Portion(id,BigDecimal.TEN,"g"));
+            assertTrue(item.source().contains("Branded") && item.source().contains(""+id));
+        }
     }
 }
