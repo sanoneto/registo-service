@@ -31,13 +31,44 @@ final class CoachPilotRun {
 
     CoachSimulation.Selection simulate(UUID command,Fixture fixture,Simulator simulator) throws IOException {
         var payload=encode(fixture);
+        return execute(command,fixture,PROPOSED_MICRO_EUR,()->simulator.generate(payload));
+    }
+
+    CoachSimulation.Selection gemini(UUID command,Fixture fixture) throws IOException {
+        if(AUTHORIZED_MICRO_EUR<HOLD) throw new IOException("Real transport disabled");
+        return execute(command,fixture,AUTHORIZED_MICRO_EUR,
+            ()->CoachPilotHttps.dispatch(new Permit(command,fixture)));
+    }
+
+    // One-use capability. Only this runner can issue it, inside a reserved task.
+    final class Permit {
+        private final UUID command;
+        private final Fixture fixture;
+        private final AtomicBoolean consumed=new AtomicBoolean();
+        private Permit(UUID command,Fixture fixture){this.command=command;this.fixture=fixture;}
+        Fixture fixture(){return fixture;}
+        void consume() throws IOException {
+            if(!consumed.compareAndSet(false,true) || stopped.get() || Thread.currentThread().isInterrupted()
+                    || !ledger.held(pilot,command,fixture)) throw new IOException("Invalid reservation");
+        }
+    }
+
+    CoachSimulation.Selection simulateHttps(UUID command,Fixture fixture,CoachPilotHttps.MockExchange mock)
+            throws IOException {
+        java.util.Objects.requireNonNull(mock);
+        return execute(command,fixture,PROPOSED_MICRO_EUR,
+            ()->CoachPilotHttps.simulate(new Permit(command,fixture),mock));
+    }
+
+    private CoachSimulation.Selection execute(UUID command,Fixture fixture,int ceiling,Callable<byte[]> transport)
+            throws IOException {
         var task=new FutureTask<>(()->{
             check();
-            return decode(fixture,simulator.generate(payload));
+            return decode(fixture,transport.call());
         });
         if(stopped.get() || !current.compareAndSet(null,task)) throw new IOException("Pilot unavailable");
         try {
-            if(!ledger.reserve(pilot,command,fixture)) throw new IOException("Reservation refused");
+            if(!ledger.reserve(pilot,command,fixture,ceiling)) throw new IOException("Reservation refused");
             Receipt receipt=null;
             try {
                 Thread.startVirtualThread(task);

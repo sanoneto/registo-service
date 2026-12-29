@@ -9,7 +9,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import static com.aneto.registo_horas_service.security.CoachGeminiPilot.*;
 
-/** Unwired by design. No Spring configuration or runtime switch can authorize spend. */
+/** No Spring configuration or runtime switch can authorize spend. */
 final class CoachPilotHttps {
     private static final Path SECRET=Path.of("/run/secrets/coach_pilot_gemini");
     private CoachPilotHttps() {}
@@ -26,13 +26,28 @@ final class CoachPilotHttps {
         } finally {Arrays.fill(secret,(byte)0);}
     }
 
+    interface MockExchange { byte[] reply(HttpRequest request) throws IOException; }
+
+    static byte[] simulate(CoachPilotRun.Permit permit,MockExchange mock) throws IOException {
+        var req=request(permit.fixture(),"synthetic_dev_key_not_valid".getBytes(StandardCharsets.US_ASCII));
+        permit.consume();
+        return mock.reply(req);
+    }
+
+    // A caller without a persistent reservation must never reach the network.
     static byte[] send(Fixture fixture) throws IOException {
-        if(AUTHORIZED_MICRO_EUR==0) throw new IOException("Real transport disabled");
+        throw new IOException("Real transport disabled");
+    }
+
+    static byte[] dispatch(CoachPilotRun.Permit permit) throws IOException {
+        if(AUTHORIZED_MICRO_EUR<HOLD) throw new IOException("Real transport disabled");
         if(!Files.isRegularFile(SECRET,LinkOption.NOFOLLOW_LINKS)) throw new IOException("Secret unavailable");
         try(var file=Files.newInputStream(SECRET,LinkOption.NOFOLLOW_LINKS);
             var client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
                 .proxy(ProxySelector.of(null)).followRedirects(HttpClient.Redirect.NEVER).build()) {
-            var response=client.send(request(fixture,file.readNBytes(258)),HttpResponse.BodyHandlers.ofInputStream());
+            var req=request(permit.fixture(),file.readNBytes(258));
+            permit.consume();
+            var response=client.send(req,HttpResponse.BodyHandlers.ofInputStream());
             try(var stream=response.body()) {
                 if(response.statusCode()!=200 || !response.headers().firstValue("Content-Type")
                     .orElse("").split(";")[0].trim().equalsIgnoreCase("application/json"))

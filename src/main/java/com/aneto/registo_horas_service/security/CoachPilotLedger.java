@@ -23,6 +23,11 @@ final class CoachPilotLedger {
     }
 
     boolean reserve(UUID pilot,UUID command,Fixture fixture) {
+        return reserve(pilot,command,fixture,PROPOSED_MICRO_EUR);
+    }
+
+    boolean reserve(UUID pilot,UUID command,Fixture fixture,int authorized) {
+        if(authorized<HOLD || authorized>PROPOSED_MICRO_EUR) return false;
         return Boolean.TRUE.equals(tx.execute(status -> {
             // Separate statements: read the committed ledger after acquiring the pilot lock.
             var rows=db.queryForList("""
@@ -36,8 +41,16 @@ final class CoachPilotLedger {
                 HAVING coalesce(sum(amount),0)+?<=?
                    AND count(*) FILTER(WHERE state<>'DONE')=0
                 ON CONFLICT DO NOTHING
-                """,pilot,command,fixture.name(),HOLD,pilot,HOLD,rows.getFirst())==1;
+                """,pilot,command,fixture.name(),HOLD,pilot,HOLD,Math.min(authorized,rows.getFirst()))==1;
         }));
+    }
+
+    boolean held(UUID pilot,UUID command,Fixture fixture) {
+        return Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS(SELECT FROM coach_pilot.budget b JOIN coach_pilot.reservation r USING(pilot)
+              WHERE b.pilot=? AND NOT b.stopped AND b.expires_at>clock_timestamp()
+                AND r.command=? AND r.fixture=? AND r.state='HELD' AND r.amount=?)
+            """,Boolean.class,pilot,command,fixture.name(),HOLD));
     }
 
     boolean open(UUID pilot) {

@@ -1,5 +1,7 @@
 # Coach 3.4.1 · apenas DEV sintético
 
+Atualização posterior em [3.4.2](pilot342.md).
+
 Autorização real de 0 €. Não provisionar chaves. A classe CoachPilotHttps
 recusa o envio antes de ler o segredo ou criar o cliente. Sem endpoint público,
 bean de produção ou flag de ativação. O Coach dos utilizadores continua local
