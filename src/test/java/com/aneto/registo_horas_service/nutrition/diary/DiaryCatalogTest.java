@@ -47,4 +47,23 @@ class DiaryCatalogTest {
             assertTrue(item.source().contains("Branded") && item.source().contains(""+id));
         }
     }
+    @Test void matchGradeAndSafePluralCuts() throws Exception {
+        var c=new DiaryCatalog(new com.fasterxml.jackson.databind.ObjectMapper());
+        var index=FoodNames.index(c);
+        for(String label:List.of("BÁCON grelhado","fatias de bacon grelhado","grilled bacon strips","bacon grelhado em tiras")){
+            Integer id=FoodNames.resolve(index,FoodNames.key(label));
+            assertEquals(168322,id);
+            assertEquals("approximate",FoodNames.grade(c,id,label));
+        }
+        java.util.Map.of("pães de hambúrguer com sésamo",2664378,"cebolas fritas crocantes",2186301,
+                "alfaces picadas",169249,"tomatoes",170457,"peitos de frango grelhados",171477,
+                "grilled chicken breasts",171477,"fatias de maçã",171688,"pickles",168558)
+            .forEach((label,id)->assertEquals(id,FoodNames.resolve(index,FoodNames.key(label)),label));
+        for(String unknown:List.of("turkey bacon","molho de bacon","molho incerto","chicken wing grilled",
+                "bacon cru","bacon vegan grelhado","costeleta grelhada","unknown sauce","pickles de cenoura"))
+            assertNull(FoodNames.resolve(index,FoodNames.key(unknown)),unknown);
+        assertEquals("exact",FoodNames.grade(c,168556,"KETCHUP"));
+        assertEquals("unmatched",FoodNames.grade(c,null,"molho"));
+        assertEquals("approximate",FoodNames.grade(c,2186301,c.foods.get(2186301).name()));
+    }
 }

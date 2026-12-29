@@ -20,6 +20,9 @@ final class FoodNames {
             if(!catalog.foods.containsKey(id)) throw new IllegalStateException("Unknown FDC "+id);
             for(String alias:pair[1].split("\\|")) add(index,id,alias);
         }
+        var variants=new HashMap<String,Integer>();
+        index.forEach((text,id)->variants.merge("#"+inflection(text),id,(left,right)->left.equals(right)?left:0));
+        index.putAll(variants);
         return Map.copyOf(index);
     }
 
@@ -28,16 +31,151 @@ final class FoodNames {
         if(previous!=null && previous!=id) throw new IllegalStateException("Ambiguous food "+name);
     }
 
-    static Integer resolve(Map<String,Integer> index,String normalized) {
-        Integer exact=index.get(normalized);
+    // Build a second, collision-aware index. Never remove a preparation or meat cut.
+    private static String inflection(String phrase) {
+        StringJoiner result=new StringJoiner(" ");
+        for(String word:phrase.split(" ")) {
+            String singular=switch(word) {
+                case "paes" -> "pao";
+                case "ovos" -> "ovo";
+                case "graos" -> "grao";
+                case "limoes" -> "limao";
+                case "meloes" -> "melao";
+                case "pimentoes" -> "pimentao";
+                case "feijoes" -> "feijao";
+                case "salmoes" -> "salmao";
+                case "camaroes" -> "camarao";
+                case "nozes" -> "noz";
+                case "azeitonas" -> "azeitona";
+                case "aneis" -> "anel";
+                case "integrais" -> "integral";
+                case "naturais" -> "natural";
+                case "tomatoes","potatoes","mangoes" -> word.substring(0,word.length()-2);
+                case "leaves" -> "leaf";
+                case "fishes" -> "fish";
+                case "sandwiches","peaches","radishes" -> word.substring(0,word.length()-2);
+                case "couscous","asparagus","hummus","cuscuz","brocolos","fries","ananas","as","os","com","das","dos","sem","mais","multicereais","apos","ingles","frances","portugues","japones","chines" -> word;
+                default -> {
+                    if(word.endsWith("ies") && word.length()>4) yield word.substring(0,word.length()-3)+"y";
+                    if(word.length()>3 && word.endsWith("s") && !word.endsWith("ss")) yield word.substring(0,word.length()-1);
+                    yield word;
+                }
+            };
+            result.add(singular);
+        }
+        return result.toString();
+    }
+
+    private static Integer lookup(Map<String,Integer> index,String phrase) {
+        Integer exact=index.get(phrase);
         if(exact!=null) return exact;
-        // Only presentation changes are neutral. Keep cooking, sauces and varieties.
-        String core=normalized.replaceFirst("^(?:(?:finely |thinly )?(?:chopped|shredded|sliced|diced)|slices of|fatias de|rodelas de|tiras de|folhas de) ","")
-                .replaceFirst(" (?:picad[oa]s?|cortad[oa]s?|fatiad[oa]s?|ralad[oa]s?|em (?:tiras|cubos|rodelas|fatias|juliana))(?: finas?| finos?| finamente)?$","");
-        return index.get(core);
+        Integer variant=index.get("#"+inflection(phrase));
+        return variant==null || variant==0 ? null : variant;
+    }
+
+    static Integer resolve(Map<String,Integer> index,String normalized) {
+        Integer full=lookup(index,normalized);
+        if(full!=null) return full;
+        String core=normalized.replaceFirst("^(?:(?:finely |thinly )?(?:chopped|shredded|sliced|diced|julienned)|(?:slices?|strips?|cubes?|pieces?) of|(?:fatias?|rodelas?|tiras?|folhas?|cubos?|pedacos?) de) ","")
+                .replaceFirst(" (?:finamente )?(?:picad[oa]s?|cortad[oa]s?|fatiad[oa]s?|ralad[oa]s?|ripad[oa]s?|(?:cortad[oa]s? )?(?:em|aos|as) (?:tiras|cubos|rodelas|fatias|juliana|pedacos|palitos))(?: finas?| finos?| finamente)?$","");
+        return lookup(index,core);
+    }
+
+
+    static String grade(DiaryCatalog catalog,Integer id,String label){
+        if(id==null || !catalog.foods.containsKey(id)) return "unmatched";
+        // Exact refers to the catalogue wording only. Branded substitutes are always estimates.
+        return id!=2186301 && id!=2664378 && key(catalog.foods.get(id).name()).equals(key(label))
+                ? "exact" : "approximate";
     }
 
     private static final String ALIASES="""
+            168322 bacon grelhado|bacon de porco grelhado|bacon às tiras grelhado|bacon em tiras grelhado|bacon em fatias grelhado|bacon grelhado crocante|bacon crocante grelhado|bacon grelhado em fatias|grilled bacon|grilled pork bacon|grilled bacon strips|grilled bacon rasher|grilled bacon slice|crispy grilled bacon|pan fried bacon|fried pork bacon|toucinho fumado grelhado
+            171477 peito de frango grelhado|peito de frango grelhado sem pele|peito de frango assado|grilled chicken breast|skinless grilled chicken breast|grilled skinless chicken breast|roast skinless chicken breast
+            171496 peito de peru grelhado sem pele|grilled skinless turkey breast
+            171798 hambúrguer de carne de vaca grelhado|hambúrguer de bovino grelhado|grilled beef patty|grilled beef burger patty
+            170237 bife de lombo grelhado|grilled beef sirloin steak
+            169249 alface de folha verde|folhas de alface picadas|green lettuce
+            169248 alface iceberg ripada|iceberg lettuce shredded
+            168558 picles|pepino de conserva|pepino em conserva fatiado|dill cucumber pickle
+            170000 cebola roxa em rodelas|cebola roxa picada|cebola branca crua
+            170457 tomate fresco|fresh tomato
+            169836 french fry|batata frita em palito
+            2186301 crispy fried onion flakes|cebola estaladiça|cebola frita crocante em flocos
+            2664378 pão de hambúrguer com sementes de gergelim|pão para hambúrguer com sésamo|pão com gergelim|sesame topped burger bun|sesame seeded bun
+            170899 queijo cheddar em fatias|sliced cheddar cheese
+            168556 tomato catsup|ketchup de tomate
+            174523 barbecue dip|molho de barbecue
+            171009 mayonnaise sauce
+            167776 pera bartlett
+            168462 espinafre cru
+            169097 laranja crua
+            169967 brócolo cozido
+            170438 batata cozida só polpa
+            170894 iogurte grego natural magro
+            172475 tofu firme natural
+            172688 pão de trigo integral
+            173424 ovo de galinha cozido
+            173904 aveia em flocos
+            175168 salmão grelhado|grilled salmon|salmão assado|baked salmon
+            167703 queijo cottage magro
+            167755 framboesa
+            167765 fatia de melancia
+            168153 kiwi verde
+            168250 lombinho de porco assado
+            168409 pepino cru
+            168593 semente de girassol torrada com sal
+            168917 quinoa
+            169092 meloa
+            169141 feijão verde cozido
+            169910 manga madura
+            169949 ameixa
+            170162 castanha de caju
+            170285 cevada cozida
+            170554 chia
+            170686 trigo sarraceno cozido
+            170886 iogurte natural magro
+            171711 mirtilo
+            172430 amendoim cru
+            172467 tempeh cozinhado
+            168556 molho de ketchup
+            170697 aro de cebola panado
+            172675 pão francês
+            172796 pão de cachorro simples
+            172816 pão pita branco
+            174090 pão de hambúrguer integral
+            174916 pita integral
+            174925 torrada de pão branco
+            170851 queijo ricotta
+            172185 omeleta
+            173418 queijo de barrar cremoso
+            174277 molho shoyu|shoyu
+            167668 arroz frito sem carne
+            169026 salada coleslaw
+            169838 camarão panado e frito
+            173625 coxa de frango assada com pele
+            173694 robalo grelhado
+            174190 bacalhau salgado seco
+            174217 mexilhão cozido ao vapor|steamed mussels
+            175120 cavala grelhada
+            175177 tilápia grelhada
+            168013 pão de cereais
+            169096 azeitona verde
+            173227 chá preto simples
+            174289 humus de grão|húmus de grão
+            168389 espargo cru
+            168421 kale cru
+            168426 alho francês cozido
+            168449 abóbora cozida
+            169229 beringela cozida
+            169238 couve frisada cozida
+            169252 cogumelo branco cozido
+            169977 repolho roxo
+            169997 coentro fresco
+            170931 pimenta do reino
+            171329 pimentão doce
+            171982 lula frita
+            173946 amora
             2664378 pão com sésamo|pão de sésamo|pão com sementes de sésamo|pão de hambúrguer com sésamo|pão de hambúrguer com sementes de sésamo|pão de hamburger com sésamo|pão de hambúrguer de sésamo|pão de hambúrguer com gergelim|sesame bun|sesame burger bun|sesame hamburger bun|sesame seed bun|sesame seed burger bun|sesame seed hamburger bun
             2186301 cebola crocante|cebola frita crocante|cebola crocante frita|cebola crispy|cebola frita estaladiça|cebola frita em flocos|cebolas fritas crocantes|crispy onions|crispy onion|crispy fried onions|crispy fried onion|fried onion crisps
             169249 alface ripada|alface em tiras finas|alface cortada em tiras|alface frisada verde
