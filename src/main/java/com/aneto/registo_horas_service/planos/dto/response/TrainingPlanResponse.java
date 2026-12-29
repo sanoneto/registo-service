@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -31,6 +31,13 @@ public class TrainingPlanResponse implements Serializable {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private Boolean executionEligible;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Boolean personalSessionEligible;
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private java.util.Map<String,SessionGuide> sessionGuides;
 
     private Boolean isExistingPlan;
 
@@ -63,6 +70,11 @@ public class TrainingPlanResponse implements Serializable {
     private HybridReview hybridReview;
     private com.aneto.registo_horas_service.planos.dto.Prescription.Result deterministicPrescription;
     private Boolean reviewRequiredForEdits;
+
+    // Written by PrescriptionGeneration, never accepted as an eligibility credential.
+    public record ExternalReview(String specialist, String subject, java.time.Instant recordedAt,
+                                 String policyVersion, String route) implements Serializable {}
+    private ExternalReview externalReview;
 
     public record ClinicalReview(String reviewer, java.time.Instant reviewedAt, String policyVersion) {}
 

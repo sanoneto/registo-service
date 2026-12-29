@@ -26,6 +26,7 @@ class CoachSimulationIT {
         assertTrue(url.matches("jdbc:postgresql://127[.]0[.]0[.]1:[0-9]+/coach_test"));
         db.setUrl(url);
         db.setUsername("dev");
+        if (System.getenv("COACH_TEST_PASSWORD") != null) db.setPassword(System.getenv("COACH_TEST_PASSWORD"));
         try (var c=db.getConnection(); var p=c.createStatement()) {
             try (var r=p.executeQuery("SELECT to_regnamespace('coach_sim') IS NULL")) {
                 assertTrue(r.next() && r.getBoolean(1),"Use a fresh disposable database");

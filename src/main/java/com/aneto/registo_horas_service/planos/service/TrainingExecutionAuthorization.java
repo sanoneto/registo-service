@@ -92,7 +92,7 @@ public class TrainingExecutionAuthorization {
         if (!isOwner(plan, actor)) throw inaccessiblePlan();
     }
 
-    private boolean isOwner(PlanoResponseDTO plan, Authentication actor) {
+    public boolean isOwner(PlanoResponseDTO plan, Authentication actor) {
         return plan.isDisponivel() && actor.getName().equals(String.valueOf(plan.getClienteId()));
     }
 

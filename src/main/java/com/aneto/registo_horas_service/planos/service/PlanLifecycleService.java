@@ -84,6 +84,16 @@ public class PlanLifecycleService {
         } else if ("FINALIZADO".equals(p.getEstadoPedido()) && p.getAprovadoEm()==null) {
             next=assigned?"Aprovar plano":"Aguardar aprovação";
             reason="A aguardar aprovação do especialista";
+            if (assigned) {
+                try {
+                    review=check.getAsBoolean()?"Revisto":"Sem revisão registada";
+                } catch (AccessDeniedException | ResponseStatusException denied) {
+                    next="Rever plano";
+                    reason="Confirme o conteúdo e a revisão profissional antes de aprovar.";
+                    review="Verificação necessária";
+                    run=false;
+                }
+            }
         } else if (!manage && !run) {
             next="Aguardar publicação"; reason="A publicação compete ao responsável.";
         } else {

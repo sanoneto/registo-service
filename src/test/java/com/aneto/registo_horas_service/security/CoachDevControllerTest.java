@@ -10,6 +10,9 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.web.server.ResponseStatusException;
 
 import javax.sql.DataSource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import com.aneto.registo_horas_service.planos.service.NutritionService;
 import java.time.Instant;
 import java.util.*;
@@ -30,9 +33,12 @@ class CoachDevControllerTest {
     final String account=UUID.randomUUID().toString();
     final UsernamePasswordAuthenticationToken actor=new UsernamePasswordAuthenticationToken(account,null,
         List.of(new SimpleGrantedAuthority("ROLE_USER")));
-    final CoachDevController api=new CoachDevController(identity,auth,sessions,nutrition,db,Instant.EPOCH.toString(),0);
+    final PlatformTransactionManager transactions=mock(PlatformTransactionManager.class);
+    final CoachDevController api=new CoachDevController(identity,auth,sessions,nutrition,db,transactions,Instant.EPOCH.toString(),0);
 
     @BeforeEach void setup() {
+        when(transactions.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
+        when(plan.getNomeAluno()).thenReturn(account);
         when(identity.authenticate("dev")).thenReturn(actor);
         when(auth.requireIdentity(actor)).thenReturn(account);
         when(auth.requirePlanRead(planId.toString(),actor)).thenReturn(plan);
@@ -48,6 +54,16 @@ class CoachDevControllerTest {
     }
     CoachSimulation.Result ask(String intent) {
         return api.query("dev",UUID.randomUUID(),body(intent).getBytes(UTF_8)).getBody();
+    }
+    @Test void opensSeparateTransactionsForBothAuthorisationChecks() {
+        ask("TODAY");
+        verify(transactions,times(2)).getTransaction(argThat(tx -> tx.getPropagationBehavior()==TransactionDefinition.PROPAGATION_REQUIRES_NEW));
+        verify(transactions,times(2)).commit(any());
+    }
+    @Test void rejectsLegacyReadOnlyPlan() {
+        when(plan.getNomeAluno()).thenReturn("historic");
+        assertEquals(403,assertThrows(ResponseStatusException.class,()->ask("MEALS")).getStatusCode().value());
+        verifyNoInteractions(nutrition,db,sessions);
     }
     @Test void refusesUnapprovedAndSelfApproved() {
         when(plan.getAprovadoPor()).thenReturn(null,UUID.fromString(account));

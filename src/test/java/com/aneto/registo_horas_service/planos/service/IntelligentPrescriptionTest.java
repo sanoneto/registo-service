@@ -648,6 +648,44 @@ class IntelligentPrescriptionTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints={40,41,42,43,44,45,46,47,48,49,50})
+    void twoDayCore(int minutes) throws Exception {
+        var base=context("nasm_hipertrofia",Goal.HYPERTROPHY,Level.HIGH,45,2,EnumSet.allOf(Equipment.class),Set.of());
+        var ctx=new Context(base.protocolId(),new Readiness(Screening.CLEARED,Goal.HYPERTROPHY,EnumSet.allOf(Preparation.class),Capacity.INDEPENDENT,List.of(),true),base.experience(),base.recovery(),base.equipment(),
+                Set.of(),List.of(new Availability(DayOfWeek.MONDAY,minutes),new Availability(DayOfWeek.THURSDAY,minutes)),
+                Set.copyOf(TrainingQuality.coveragePatterns()),Set.of(),Map.of(),Set.of());
+        var rows=new ArrayList<ExerciseCatalogMetadata>();
+        for(var spec:new ObjectMapper().readValue(getClass().getResourceAsStream("/catalog-evidence-v1.json"),CommercialReviewController.Evidence[].class)){
+            var r=new ExerciseCatalogMetadata(spec.id());
+            r.setRevision(spec.revision());
+            r.setState(State.VERIFIED);
+            r.setMetadata(spec.metadata());
+            rows.add(r);
+        }
+        var items=new TreeMap<Long,Exercises>();
+        for(var item:new ObjectMapper().readTree(getClass().getResourceAsStream("/catalog-technical-v1.json"))){
+            long id=item.get("id").asLong();
+            items.put(id,Exercises.builder().id(id).name(item.get("name").asText()).category(item.get("category").asText())
+                    .subcategory(item.get("subcategory").asText(null)).clinicalIndications(item.get("tags").asText(null)).build());
+            if(rows.stream().noneMatch(r->r.getExerciseId()==id)) rows.add(new ExerciseCatalogMetadata(id));
+        }
+        for(var row:rows) items.putIfAbsent(row.getExerciseId(),Exercises.builder().id(row.getExerciseId()).name("verified").build());
+        when(exercises.findAll()).thenReturn(List.copyOf(items.values()));
+        when(catalogue.findAll()).thenReturn(rows);
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            eligibility.technical=new TechnicalCatalogue(mock(com.aneto.registo_horas_service.planos.repository.ExerciseClassificationProposalRepository.class),
+                    exercises,factory.getValidator());
+            eligibility.technical.loadEvidence();
+            var result=engine.generate(ctx);
+            assertNotNull(result.plan(),result.issues().toString());
+            var pool=engine.currentCandidates(ctx);
+            assertEquals(2, result.plan().sessions().size());
+            assertTrue(result.sessionSeconds().values().stream().allMatch(seconds -> seconds <= minutes * 60));
+            assertEquals(List.of(),TrainingQuality.assess(result,pool).gaps(),()->minutes+" "+pool.size()+" "+result.sessionSeconds());
+        }
+    }
+
     private void fixtures(List<ExerciseCatalogMetadata> rows) {
         when(catalogue.findAllByStateOrderByExerciseId(State.VERIFIED)).thenReturn(rows);
         when(catalogue.findAllById(any())).thenReturn(rows);
@@ -928,5 +966,120 @@ class IntelligentPrescriptionTest {
                 EnumSet.allOf(OptPhase.class), EnumSet.allOf(Goal.class), EnumSet.allOf(Level.class),
                 capacities, restrictions, Set.of(ProtocolRegistry.NASM_MODEL)));
         return row;
+    }
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="fitness.snapshot",matches=".+")
+    void fitnessCoexistence() throws Exception {
+        var mapper = new ObjectMapper();
+        var rows = new ArrayList<ExerciseCatalogMetadata>();
+        var entities = new ArrayList<Exercises>();
+        for(var x: mapper.readTree(java.nio.file.Path.of(System.getProperty("fitness.snapshot")).toFile())){
+            var row=new ExerciseCatalogMetadata();
+            row.setExerciseId(x.path("id").asLong());
+            row.setRevision(x.path("revision").asLong());
+            row.setState(State.valueOf(x.path("state").asText()));
+            row.setMetadata(mapper.treeToValue(x.get("metadata"),ExerciseMetadata.class));
+            rows.add(row);
+            var e=mock(Exercises.class);
+            when(e.getId()).thenReturn(row.getExerciseId());
+            when(e.getName()).thenReturn(x.path("name").asText());
+            entities.add(e);
+        }
+        var repo=mock(ExerciseCatalogMetadataRepository.class);
+        var exercises=mock(ExerciseRepository.class);
+        when(repo.findAll()).thenReturn(rows);
+        when(exercises.findAll()).thenReturn(entities);
+        when(repo.findAllByStateOrderByExerciseId(State.VERIFIED)).thenReturn(rows);
+        when(exercises.findAllById(any())).thenReturn(entities);
+        var eligibility=new ExerciseEligibilityFilter(repo,exercises);
+        eligibility.technical=mock(TechnicalCatalogue.class);
+        var registry=new ProtocolRegistry();
+        var opt=new OptPhasePolicy(registry,null);
+        var limits=new PrescriptionPolicy("proact-prescription-v1","25,20,20,15,10,5,5",8,12,10,"3,7,2","85,95,80");
+        var duration=new SessionDurationCalculator();
+        var volume=new MuscleVolumeCalculator();
+        var validator=new PrescriptionValidator(opt,limits,duration,volume);
+        var planner=new WeeklyPrescriptionPlanner(new ExerciseRanker(limits),duration,volume,validator,limits);
+        var engine=new PrescriptionOrchestrator(registry,opt,eligibility,planner,validator,duration,volume);
+        var routes=new FitnessRoutes("P7,P8",exercises,null);
+        var rule=registry.require("nasm_hipertrofia");
+        var v1=context(rule.id(),Goal.HYPERTROPHY,Level.HIGH,75,3,EnumSet.allOf(Equipment.class),Set.of());
+        var before=engine.generate(v1);
+        assertNotNull(before.plan());
+        for(String id:List.of("P7","P8")){
+            var profile=com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder().fitnessRoute(id).build();
+            try(var scope=new FitnessScope(routes,profile)){
+                var ctx=context(rule.id(),Goal.HYPERTROPHY,id.equals("P7")?Level.MODERATE:Level.HIGH,75,3,EnumSet.allOf(Equipment.class),Set.of());
+                var a=routes.require(id);
+                assertEquals(a.ids(),engine.currentCandidates(ctx).keySet());
+                var base=engine.validateManual(ctx,a.plan());
+                var policy=FitnessScope.policy(null);
+                var state=RecoveryPolicy.State.READY;
+                var assessment=new RecoveryPolicy.Assessment("DEV",state,List.of(),0,Map.of(),null,null,null);
+                var preview=new TrainingProgressionService.Preview(assessment,null,base,List.of(),false);
+                var weeks=policy.weeks(policy.cycle(ctx,rule,state,3),preview,false,false,ctx,rule,base,plan->engine.validateManual(ctx,plan));
+                var review=mock(TrainingPlanResponse.HybridReview.class);
+                when(review.weeks()).thenReturn(weeks);
+                a.verify(base,review);
+            }
+        }
+        assertEquals(before,engine.generate(v1));
+        verify(repo,atLeast(2)).findAll();
+    }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(Level.class)
+    void guidedSessionReusesValidatedTimeAndDose(Level level) throws Exception {
+        fixtures(generalFixtures());
+        var context = context("nasm_estabilizacao", Goal.GENERAL_FITNESS, level,45,2,Set.of(),Set.of());
+        var result = engine.generate(context);
+        var days = result.plan().sessions().stream().map(session ->
+                new com.aneto.registo_horas_service.planos.dto.TrainingDay(session.day().name(),
+                    session.blocks().stream().flatMap(b -> b.items().stream()).map(item ->
+                        TrainingExercise.builder().exerciseId(item.dose().exerciseId()).build()).toList())).toList();
+        var guides = GuidedSessionPlanner.build(context,result,days,"NASM",engine.currentCandidates(context));
+        for (var day : days) {
+            var g=guides.get(day.getDay());
+            assertEquals(level.name(),g.level());
+            assertEquals(result.sessionSeconds().get(java.time.DayOfWeek.valueOf(day.getDay())),g.totalSeconds());
+            assertEquals(g.totalSeconds(),g.phases().stream().mapToInt(p->p.seconds()).sum());
+            assertEquals(java.util.stream.IntStream.range(0,day.getExercises().size()).boxed().toList(),
+                    g.phases().stream().flatMap(p->p.indices().stream()).sorted().toList());
+        }
+        var mapper = new ObjectMapper();
+        var plan=TrainingPlanResponse.builder().sessionGuides(guides).build();
+        assertEquals(guides,mapper.readValue(mapper.writeValueAsBytes(plan),TrainingPlanResponse.class).getSessionGuides());
+        assertNull(mapper.readValue("{}",TrainingPlanResponse.class).getSessionGuides());
+    }
+
+    @Test
+    void guidedCompletionCannotInventSetsOrPhases() {
+        var day = new com.aneto.registo_horas_service.planos.dto.TrainingDay("A",
+                List.of(TrainingExercise.builder().name("A").sets("1").reps("8").build()));
+        var guide = new com.aneto.registo_horas_service.planos.dto.response.SessionGuide(1,"LOW","NASM",400,List.of(
+                new com.aneto.registo_horas_service.planos.dto.response.SessionGuide.Phase("WARM_UP",300,"",List.of()),
+                new com.aneto.registo_horas_service.planos.dto.response.SessionGuide.Phase("WORK",100,"",List.of(0))));
+        String old = "{\"completed\":[]}";
+        String payload = """
+            {"completed":[],"active":{"donePhases":["WARM_UP"],"entries":[{"name":"A","number":1,"targetReps":"8"}]}}
+            """;
+        assertNull(PrescriptionSessionContract.check(day,old,payload,guide));
+        for(String invalid:List.of("WORK","UNKNOWN","WARM_UP\",\"WARM_UP"))
+            assertThrows(IllegalArgumentException.class,()->PrescriptionSessionContract.check(day,old,payload.replace("WARM_UP",invalid),guide));
+        assertThrows(IllegalArgumentException.class,()->PrescriptionSessionContract.check(day,old,payload));
+    }
+
+    @Test
+    void guidedRollbackRetainsOnlyCurrentProgress() throws Exception {
+        String old = """
+            {"completed":[],"active":{"donePhases":["WARM_UP"],"entries":[]}}
+            """.trim();
+        var legacy = old.replace("\"donePhases\":[\"WARM_UP\"],", "");
+        var mapper = new ObjectMapper();
+        assertEquals(mapper.readTree(old), mapper.readTree(PrescriptionSessionContract.retainProgress(old,legacy)));
+        String closed = "{\"completed\":[{\"entries\":[]}]}";
+        assertTrue(PrescriptionSessionContract.retainProgress(old,closed).contains("WARM_UP"));
+        assertEquals(legacy, PrescriptionSessionContract.retainProgress(closed,legacy));
+        assertThrows(IllegalArgumentException.class, () ->
+                PrescriptionSessionContract.retainProgress(old,old.replace("WARM_UP","WORK")));
     }
 }

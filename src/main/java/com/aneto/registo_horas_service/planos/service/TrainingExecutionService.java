@@ -45,8 +45,10 @@ public class TrainingExecutionService {
         if (plan.getDeterministicPrescription() != null) {
             var old = sessions.findSnapshot(principal, planId, day);
             if (old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::revision).orElse(0) != revision) return false;
-            completed = PrescriptionSessionContract.check(prescribed.orElseThrow(),
-                    old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::history).orElse("{\"completed\":[]}"), payload);
+            var previous = old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::history).orElse("{\"completed\":[]}");
+            var guide = LegacySessionGuide.forExecution(plan, day);
+            if (guide != null) payload = PrescriptionSessionContract.retainProgress(previous, payload);
+            completed = PrescriptionSessionContract.check(prescribed.orElseThrow(), previous, payload, guide);
         }
         if (!sessions.save(principal, planId, day, revision, payload)) return false;
         if (completed != null) {
@@ -176,7 +178,7 @@ public class TrainingExecutionService {
     @Transactional
     public void delete(UUID id, Authentication actor) {
         authorization.requirePublisher(authorization.loadPlan(id, true), actor);
-        plans.deletePlano(id);
+        plans.deletePlano(id, actor.getName());
     }
 
     private Stream<TrainingDay> days(TrainingPlanResponse plan) {

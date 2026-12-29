@@ -8,6 +8,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.*;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -27,6 +30,7 @@ public class CoachDevController {
     private final TrainingExecutionAuthorization access;
     private final WorkoutSessionRepository sessions;
     private final CoachSimulation engine;
+    private final TransactionTemplate snapshot;
     private final NutritionService nutrition;
     private final ObjectMapper json = new ObjectMapper()
         .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
@@ -34,13 +38,16 @@ public class CoachDevController {
     private final Clock clock = Clock.systemUTC();
 
     public CoachDevController(TrainingBearerIdentity identity, TrainingExecutionAuthorization access,
-            WorkoutSessionRepository sessions, NutritionService nutrition, DataSource db,
+            WorkoutSessionRepository sessions, NutritionService nutrition, DataSource db, PlatformTransactionManager transactions,
             @Value("${coach.sim.until:1970-01-01T00:00:00Z}") String until,
             @Value("${coach.sim.monthly-micros:0}") long budget) {
         this.identity=identity;
         this.access=access;
         this.sessions=sessions;
         this.nutrition=nutrition;
+        // loadForExecution locks the document. Release it before simulating and re-authorise in a fresh transaction.
+        snapshot = new TransactionTemplate(transactions);
+        snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         engine=new CoachSimulation(db,clock,new Limits(Math.min(5000000L,budget),200000,10,
             Instant.parse(until),2000),SIMULATED);
     }
@@ -50,7 +57,7 @@ public class CoachDevController {
             @RequestHeader("Idempotency-Key") UUID key, @RequestBody byte[] body) {
         Request request=parse(body);
         try {
-            var result=engine.query(key,request,()->read(bearer,request));
+            var result=engine.query(key,request,()->snapshot.execute(status -> read(bearer,request)));
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
         } catch (Conflict e) { throw new ResponseStatusException(CONFLICT); }
         catch (AccessDeniedException | NoSuchElementException e) { throw new ResponseStatusException(FORBIDDEN); }
@@ -78,7 +85,7 @@ public class CoachDevController {
             !Set.of("ROLE_USER","ROLE_ESTAGIARIO").contains(a.getAuthority())))
             throw new ResponseStatusException(FORBIDDEN);
         var plan=access.requirePlanRead(req.planId().toString(),actor);
-        if (plan.getAprovadoEm()==null || plan.getAprovadoPor()==null
+        if (!owner.equals(plan.getNomeAluno()) || plan.getAprovadoEm()==null || plan.getAprovadoPor()==null
             || owner.equals(plan.getAprovadoPor().toString())
             || plan.getAcesso()!=null && !"ACTIVE".equals(plan.getAcesso()))
             throw new ResponseStatusException(FORBIDDEN);

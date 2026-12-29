@@ -56,6 +56,14 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     private final TrainingGenerationAsyncService trainingGenerationAsyncService;
 
     @org.springframework.beans.factory.annotation.Autowired
+    private com.aneto.registo_horas_service.planos.service.LegacySessionGuide legacyGuide;
+
+    private TrainingPlanResponse guidedView(TrainingPlanResponse data, String id) {
+        var actor = currentActor();
+        return legacyGuide.view(data, id, actor != null && actor.isAuthenticated() ? actor.getName() : null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     private Optional<com.aneto.registo_horas_service.planos.service.PrescriptionGeneration> prescriptionGeneration = Optional.empty();
 
     @Value("${training.prescription.v1-only:false}")
@@ -87,7 +95,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             if (loaded.isEmpty()) {
                 log.warn("[getOrGeneratePlan] Plano não encontrado (S3 nem BD) para a chave '{}'.", key);
             }
-            return loaded.orElse(null);
+            return loaded.map(data -> guidedView(data, planId)).orElse(null);
         }
 
         if ((commercial || v1Only || request != null && (request.getPrescriptionIntake() != null || request.getRoutine()!=null)) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
@@ -153,7 +161,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             var actor = currentActor();
             var reservation = prescriptionGeneration.get().reserve(request, username, key, planId, actor);
             trainingGenerationAsyncService.gerarPrescricao(request, username, reservation.getId(),
-                    reservation.getLink(), actor);
+                    reservation.getLink(), actor, isBlank(planId));
             return reservation;
         }
         ContextoGeracao ctx = prepararContextoGeracao(request, username);
@@ -182,32 +190,36 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         // loadFromS3 já sincroniza os blocos com a estrutura legada.
         if ((planoDisponivelParaLeitura(plano.getEstadoPedido()) || EstadoPedido.FECHADO.name().equals(plano.getEstadoPedido())) && isLinkValido(plano.getLink())) {
             loadFromS3(plano.getLink()).ifPresent(data -> {
-                // Enrich the response only. Never regenerate or save a historical prescription.
-                if (data.getDeterministicPrescription() == null && data.getPlan() != null) {
-                    var catalogue = exerciseCatalog.getExerciseCatalog();
-                    for (var day : data.getPlan()) {
-                        if (day == null || day.getExercises() == null) continue;
-                        for (var ex : day.getExercises()) {
-                            if (ex == null || ex.getExerciseId() != null || ex.getName() == null
-                                    || ex.getVideoUrl() == null) continue;
-                            String ref = ExerciseVideoMapper.key(ex.getVideoUrl());
-                            if(ref.isEmpty()) continue;
-                            var matches = catalogue.stream()
-                                    .filter(c -> ex.getName().trim().equalsIgnoreCase(c.name()))
-                                    .filter(c -> ref.equals(ExerciseVideoMapper.key(c.videoUrl())))
-                                    .toList();
-                            if (matches.size() == 1 && matches.get(0).videoState() ==
-                                    com.aneto.registo_horas_service.planos.modelos.ExerciseVideoReview.State.CONTENT_VERIFIED) {
-                                ex.setExerciseId(matches.get(0).id());
-                            }
-                        }
-                    }
-                }
-                builder.plano(data);
+                enrichHistoricalIds(data);
+                builder.plano(guidedView(data, planId));
             });
         }
 
         return builder.build();
+    }
+
+    private void enrichHistoricalIds(TrainingPlanResponse data) {
+        // Enrich the response only. Never regenerate or save a historical prescription.
+        if (data.getDeterministicPrescription() == null && data.getPlan() != null) {
+            var catalogue = exerciseCatalog.getExerciseCatalog();
+            for (var day : data.getPlan()) {
+                if (day == null || day.getExercises() == null) continue;
+                for (var ex : day.getExercises()) {
+                    if (ex == null || ex.getExerciseId() != null || ex.getName() == null
+                            || ex.getVideoUrl() == null) continue;
+                    String ref = ExerciseVideoMapper.key(ex.getVideoUrl());
+                    if(ref.isEmpty()) continue;
+                    var matches = catalogue.stream()
+                            .filter(c -> ex.getName().trim().equalsIgnoreCase(c.name()))
+                            .filter(c -> ref.equals(ExerciseVideoMapper.key(c.videoUrl())))
+                            .toList();
+                    if (matches.size() == 1 && matches.get(0).videoState() ==
+                            com.aneto.registo_horas_service.planos.modelos.ExerciseVideoReview.State.CONTENT_VERIFIED) {
+                        ex.setExerciseId(matches.get(0).id());
+                    }
+                }
+            }
+        }
     }
 
     private ContextoGeracao prepararContextoGeracao(UserProfileRequest request, String username) {
@@ -286,6 +298,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         profile.setAlunoTempId(isBlank(student) ? UUID.randomUUID().toString() : null);
         String username = isBlank(student) ? reviewer : student;
         if (plan.getDietPlan() != null) throw new IllegalArgumentException("Utilize o editor nutricional.");
+        plan.setSessionGuides(null);
         validateEditedPrescription(plan, profile, true, false, true);
         plan.setPrimaryDiagnosis(null);
         recordReview(plan, profile, reviewer);
@@ -331,6 +344,26 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             return;
         }
 
+        boolean historical = reviewer != null && stored.getValidationStatus() == null
+                && stored.getClinicalReview() == null && existing.getAprovadoEm() == null
+                && ("FINALIZADO".equals(existing.getEstadoPedido()) || "PENDENTE".equals(existing.getEstadoPedido()));
+        if (historical) {
+            sincronizarBlocosComPlanoClassico(stored);
+            enrichHistoricalIds(stored);
+            if (java.util.Objects.equals(stored.getPlan(), plan.getPlan())) {
+                // Validate the request copy: the validator enriches exercises from today's catalogue.
+                trainingValidator.validateHistoricalReview(plan.getPlan(), profile, existing.isDeload(), exerciseCatalog.getExerciseDictionary());
+                planoStorage.recordHistoricalReview(existing.getLink(), new TrainingPlanResponse.ClinicalReview(
+                        reviewer, java.time.Instant.now(),
+                        com.aneto.registo_horas_service.planos.service.ClinicalEligibilityService.POLICY_VERSION));
+                return;
+            }
+            if ("FINALIZADO".equals(existing.getEstadoPedido())) {
+                throw new IllegalArgumentException("A prescrição mudou. Reabra o plano antes da revisão.");
+            }
+        }
+
+        plan.setSessionGuides(null);
         plan.setDietPlan(stored.getDietPlan());
         validateEditedPrescription(plan, profile, clinical, existing.isDeload(), reviewer != null);
         plan.setPrimaryDiagnosis(stored.getPrimaryDiagnosis());

@@ -14,5 +14,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
+ARG GUIDED_NEW_PLANS=false
+ENV TRAINING_GUIDED_NEWPLANS=${GUIDED_NEW_PLANS}
 EXPOSE 8083
 ENTRYPOINT ["java", "--enable-preview", "-jar", "app.jar"]

@@ -20,7 +20,8 @@ public class ExerciseCatalogCacheService {
 
     private final ExerciseRepository repository;
 
-    @Cacheable(value = CACHE_NAME)
+    @Cacheable(value = CACHE_NAME, condition = "@cacheResilienceConfig.catalogAvailable()",
+            unless = "!@cacheResilienceConfig.catalogAvailable()")
     public Map<String, CachedExercise> loadExerciseMap() {
         log.info("Carregando dicionário de exercícios da BD (cache miss)...");
         return repository.findAll().stream().filter(e -> !e.isArchived())

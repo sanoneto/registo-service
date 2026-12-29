@@ -1,6 +1,15 @@
 package com.aneto.registo_horas_service.planos.controller;
 
 import com.aneto.registo_horas_service.exception.GlobalExceptionHandler;
+import com.aneto.registo_horas_service.planos.service.Impl.PlanoStorage;
+import com.aneto.registo_horas_service.planos.service.Impl.TrainingPlanServiceImpl;
+import com.aneto.registo_horas_service.planos.service.ExerciseVideoService;
+import com.aneto.registo_horas_service.planos.modelos.TrainingValidator;
+import com.aneto.registo_horas_service.planos.modelos.Plano;
+import com.aneto.registo_horas_service.planos.modelos.PlanoDados;
+import com.aneto.registo_horas_service.planos.repository.PlanoDadosRepository;
+import com.aneto.registo_horas_service.planos.dto.ExerciseCatalogItemDTO;
+import static org.junit.jupiter.api.Assertions.*;
 import com.aneto.registo_horas_service.planos.dto.ClinicalScreening;
 import com.aneto.registo_horas_service.planos.dto.Snapshot;
 import com.aneto.registo_horas_service.planos.dto.TrainingDay;
@@ -121,7 +130,7 @@ class TrainingExecutionHttpIntegrationTest {
                 execution, authorization, rights);
         var principalFilter = new org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter();
         principalFilter.afterPropertiesSet();
-        mvc = standaloneSetup(controller, new TrainingRightsController(rights,authorization), new PlanRequestController(directory, authorization, execution), new PlanoController(mock(com.aneto.registo_horas_service.planos.service.PlanLifecycleService.class), plans, execution, authorization))
+        mvc = standaloneSetup(controller, new PlanoApprovalController(directory, authorization, training), new TrainingRightsController(rights,authorization), new PlanRequestController(directory, authorization, execution), new PlanoController(mock(com.aneto.registo_horas_service.planos.service.PlanLifecycleService.class), plans, execution, authorization))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addFilters(new GatewayAuthFilter(TrainingBearerTestSupport.identity(secret)), principalFilter).build();
     }
@@ -283,6 +292,74 @@ class TrainingExecutionHttpIntegrationTest {
         when(plans.getByPlanoById(PLAN)).thenThrow(new java.util.NoSuchElementException("fixture"));
         mvc.perform(get(url).header("Authorization", bearer(OTHER, "USER")))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Acesso negado: Não tem permissões para esta ação."));
+    }
+
+    @org.junit.jupiter.api.Test
+    void personalSessionIsSeparateFromSpecialistObservation() throws Exception {
+        var data = prescription(false,false);
+        stored("FINALIZADO",data);
+        when(training.getStatusDoPlano(PLAN.toString())).thenReturn(
+            com.aneto.registo_horas_service.planos.dto.response.PlanoStatusResponse.builder().plano(data).build());
+        var url="/api/v1/training/plan/"+PLAN+"/status";
+        var observer=bearer(REVIEWER,"ESPECIALISTA");
+        mvc.perform(get(url).header("Authorization",observer)).andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.plano.personalSessionEligible").value(false));
+        mvc.perform(get(WORKOUT).param("day","A").header("Authorization",observer)).andExpect(status().isForbidden());
+        mvc.perform(get(url).header("Authorization",bearer(OWNER,"USER"))).andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.plano.personalSessionEligible").value(true));
+    }
+
+    @Test
+    void historicalApproval() throws Exception {
+        json.findAndRegisterModules();
+        var legacy=json.readValue("""
+                {"plan":[{"day":"A","exercises":[{"rpe":"5","name":"Synthetic squat 479888753","reps":"12","rest":"60s","sets":"1","tempo":"4-2-1","exerciseId":479888753}]}],
+                "userProfile":{"age":40,"heightCm":173,"protocol":"nasm_estabilizacao","weightKg":70,"objective":"Saúde","exerciseHistory":"beginner_0_6m","frequencyPerWeek":1,
+                "clinicalScreening":{"knownCondition":false,"activeRegularly":true,"concerningSymptoms":false,"functionalCapacity":"INDEPENDENT"},"durationPerSession":"20 min"},"reviewRequiredForEdits":true}
+                """, TrainingPlanResponse.class);
+        stored("FINALIZADO",legacy);
+        when(directory.clientName(UUID.fromString(OWNER))).thenReturn(Optional.of("Synthetic"));
+        mvc.perform(post("/api/v1/training/plan/{id}/aprovar",PLAN).param("clienteId",OWNER)
+                        .header("Authorization",bearer(REVIEWER,"ESPECIALISTA")))
+                .andExpect(status().isForbidden());
+        var repo=mock(PlanoDadosRepository.class);
+
+        var data=(com.fasterxml.jackson.databind.node.ObjectNode)json.valueToTree(legacy);
+        data.put("legacyExtra", "unchanged");
+        var row=new PlanoDados(LINK,data,null,OWNER);
+        when(repo.findForExecution(LINK)).thenReturn(Optional.of(row));
+        var db=new PlanoDbStorage(repo,json);
+        var source=mock(PlanoStorage.class);
+        when(source.load(LINK)).thenReturn(Optional.of(legacy));
+        doAnswer(call -> {
+            db.recordHistoricalReview(LINK,call.getArgument(1));
+            return null;
+        }).when(source).recordHistoricalReview(eq(LINK),any());
+        var catalog=mock(ExerciseVideoService.class);
+        when(catalog.getCatalogItem(479888753L)).thenReturn(Optional.of(new ExerciseCatalogItemDTO(
+                "Synthetic squat 479888753","Legs",null,null,null,479888753L)));
+        var service=new TrainingPlanServiceImpl(plans,null,null,null,null,new ClinicalEligibilityService(),
+                new TrainingValidator(catalog),catalog,source,null,null);
+        var request=json.treeToValue(json.valueToTree(legacy),TrainingPlanResponse.class);
+        service.publishReviewedPlan(request,REVIEWER,PLAN.toString());
+        assertEquals(data.get("plan"),row.getDados().get("plan"));
+        assertEquals("unchanged",row.getDados().get("legacyExtra").asText());
+        assertEquals(OWNER,row.getUsername());
+        verify(plans,never()).markReviewedRevisionPending(PLAN);
+        when(sessions.save(eq(OWNER), eq(PLAN), eq("A"), eq(0), anyString())).thenReturn(true);
+        var reviewed=db.loadForExecution(LINK).orElseThrow();
+        stored("FINALIZADO",reviewed);
+        var entity=new Plano();
+        when(directory.findForUpdate(PLAN)).thenReturn(Optional.of(entity));
+        mvc.perform(post("/api/v1/training/plan/{id}/aprovar",PLAN).param("clienteId",OWNER)
+                        .header("Authorization",bearer(REVIEWER,"ESPECIALISTA")))
+                .andExpect(status().isNoContent());
+        assertEquals(UUID.fromString(REVIEWER),entity.getAprovadoPor());
+        assertNotNull(entity.getAprovadoEm());
+        SecurityContextHolder.clearContext();
+        mvc.perform(put(WORKOUT).param("day","A").contentType(MediaType.APPLICATION_JSON).content(SESSION).header("Authorization",bearer(OWNER,"USER"))).andExpect(status().isOk());
+        plans.getByPlanoById(PLAN).setDataFim("2000-01-01");
+        mvc.perform(put(WORKOUT).param("day","A").contentType(MediaType.APPLICATION_JSON).content(SESSION).header("Authorization",bearer(OWNER,"USER"))).andExpect(status().isForbidden());
     }
 
     private void stored(String status, TrainingPlanResponse prescription) {

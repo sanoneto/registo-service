@@ -28,10 +28,10 @@ public class TrainingGenerationAsyncService {
 
     @Async("trainingTaskExecutor")
     public void gerarPrescricao(UserProfileRequest request, String owner, String planId, String key,
-                               org.springframework.security.core.Authentication actor) {
+                               org.springframework.security.core.Authentication actor, boolean newPlan) {
         var generation = prescriptionGeneration.orElseThrow();
         try {
-            generation.generate(request, owner, key, planId, actor, true);
+            generation.generate(request, owner, key, planId, actor, true, newPlan);
         } catch (RuntimeException error) {
             var reason = error instanceof org.springframework.web.server.ResponseStatusException refusal
                     && refusal.getStatusCode().value() == 422 ? refusal.getReason() : "Falha na geração da prescrição.";

@@ -21,7 +21,11 @@ import java.util.UUID;
 @AllArgsConstructor
 @NoArgsConstructor
 @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
+@org.hibernate.annotations.SQLRestriction("retirado_em is null")
 public class Plano {
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "retirado_em")
+    private java.time.Instant retiradoEm;
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

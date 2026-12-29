@@ -22,6 +22,7 @@ public class WeeklyPrescriptionPlanner {
     private final MuscleVolumeCalculator volume;
     private final PrescriptionValidator validator;
     private final PrescriptionPolicy policy;
+    private static final int CORE_SEARCH_RESERVE_MINUTES = 5;
     private int targetPercent=95;
     @org.springframework.beans.factory.annotation.Value("${training.prescription.target-percent:95}")
     void setTargetPercent(int percent){targetPercent=Math.clamp(percent,1,100);}
@@ -383,6 +384,14 @@ public class WeeklyPrescriptionPlanner {
                 && context.requiredPatterns().containsAll(TrainingQuality.coveragePatterns())) {
             var baseline = dayChoices.stream().filter(daysOption -> daysOption.size() <= 4).toList();
             var optimized = compareWeeks(baseline, available, context, rule, catalogue, limits);
+            // Leave room for trunk work before filling the week with optional lifts.
+            // Only the work search is shortened. Final validation uses the original time limits.
+            if (optimized == null && requestedDays == 2 && catalogue.values().stream()
+                    .anyMatch(c -> TrainingQuality.core(c.id(), c.metadata()))) {
+                var workBudget = new EnumMap<DayOfWeek, Integer>(DayOfWeek.class);
+                available.forEach((day, minutes) -> workBudget.put(day, Math.max(1, minutes - CORE_SEARCH_RESERVE_MINUTES)));
+                optimized = compareWeeks(baseline, workBudget, context, rule, catalogue, limits);
+            }
             if (optimized != null && requestedDays<=4) return optimized;
             if (requestedDays>4) {
                 var split = optimized == null ? null : redistribute(optimized,dayChoices,context,rule,catalogue,available,limits);
@@ -863,7 +872,7 @@ public class WeeklyPrescriptionPlanner {
         var coreOrder = new ArrayList<>(sessions);
         if (timeAware) coreOrder.sort(Comparator.comparingDouble(s ->
                 (double) duration.calculate(s,catalogue).totalSeconds()/available.get(s.day())));
-        TrainingQuality.addCore(context, rule, catalogue, coreOrder, selections, available, limits, duration, validator);
+        TrainingQuality.addCore(context, rule, catalogue, coreOrder, selections, PrescriptionValidator.availability(context), limits, duration, validator);
         if (rule.phase() == OptPhase.MUSCULAR_DEVELOPMENT && context.readiness().goal() == Goal.HYPERTROPHY
                 && context.recovery() == Recovery.NORMAL && sessions.size() >= 3)
             distributeWork(sessions, selections, available, catalogue, limits);

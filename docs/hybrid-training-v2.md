@@ -77,3 +77,20 @@ Comparação isolada com as mesmas 120 condições por conjunto de 30, 50, 75 e 
 ### Revisão consolidada DEV
 
 A matriz isolada de 3 dias de 75 min com recuperação normal preservou 8/120 resultados completos. Ver hybrid/cobertura-otimizada.csv (kit 3, ginásio completo, + separa parceiros). A seleção minimiza as propostas para cobrir os domínios obrigatórios das oito condições viáveis entre 252 entradas estruturadas, incluindo 26 de base. Não extrapolar para as restantes fichas sem metadados compatíveis. O conjunto simulado não confere autorização de uso. Cycling 200 requer revisão adicional e tolerância observada. Os 12 casos OPT 5 não têm observações de potência.
+
+## Adenda 2.3 — Hipertrofia P7 e P8
+
+A seleção exige histórico compatível, recuperação READY, três sessões e avaliação elegível. P7 corresponde ao nível intermédio e P8 ao avançado. Sem recuperação demonstrada, aguarde ou reavalie. Não substitua o histórico por declarações arbitrárias. A aprovação do modelo não aprova o plano individual.
+
+| Percurso | Seg, qua e sex (min:s) | Repetições dinâmicas nas semanas 1 a 4 |
+|---|---|---|
+| P7 | 48:43, 47:22, 46:16 | 510, 456, 510, 456 |
+| P8 | 57:12, 53:52, 55:44 | 536, 480, 536, 480 |
+
+A preparação padrão já está contabilizada. Não importar a preparação de outro plano. Uma prescrição diferente requer revisão individual fora do percurso controlado. A associação continua sujeita à validação do destinatário. Confirmar a revisão, validade e acesso Fitness antes da ativação.
+
+### Operação e reversão
+
+V2 desligado por omissão. O V1 mantém training.catalog.dynamic=true, training.prescription.v1-only=true e persistence=true, sem catalog-ids global. Para V2, fitness-controlled=true e fitness-routes=P7,P8 sob training.prescription. Manter hybrid-dev e fornecedores externos desligados. Perfil de ensaio test,fitness-lab com commercial=false. Produção requer autorização, perfil prod e commercial=true. Sem fitnessRoute no pedido aplica-se o V1. O especialista indica P7 ou P8 em fitnessRoute para selecionar o subconjunto aprovado. Uma opção inválida ou incompatível é recusada. Os 19 registos têm de estar VERIFIED nas revisões aprovadas. A revisão do vídeo é independente. Reversão imediata da seleção via fitness-controlled=false, preservando o V1, os dados e os IDs.
+
+Produção exige autorização específica, imagem validada segundo deployment.md, cópia de segurança, revisão dos pins e registo da imagem e configuração anteriores. Nunca ativar hybrid-dev em produção. Para reverter, restaurar em conjunto a configuração anterior completa e a imagem anterior autorizada, sem apagar prescrições nem reverter dados. Verificar saúde, acesso e histórico. Sem migrações.

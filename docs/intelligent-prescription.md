@@ -108,3 +108,9 @@ Todos os IDs abaixo pertencem exclusivamente às fixtures. As duas semanas têm 
 | Sexta | 1002 · empurrar horizontal | 6643 | Repete um padrão com margem de volume. Objectivo 2500, OPT 2000, Equilíbrio 143, Capacidade 1500, Histórico 0, Tempo 500, Preferência 0. |
 | Segunda | 1005 · afundo unilateral | 6500 | Repete um padrão com margem de volume. Objectivo 2500, OPT 2000, Equilíbrio 250, Capacidade 1500, Histórico 0, Tempo 250, Preferência 0. |
 | Sexta | 1004 · dobradiça da anca unilateral | 6393 | Repete um padrão com margem de volume. Objectivo 2500, OPT 2000, Equilíbrio 143, Capacidade 1500, Histórico 0, Tempo 250, Preferência 0. |
+
+## Hipertrofia V1 em dois dias
+
+Se a primeira pesquisa não encontrar uma semana completa com recuperação normal, o motor reserva cinco minutos por sessão ao selecionar os exercícios principais e volta a procurar uma combinação. O cálculo final inclui o trabalho de estabilidade do tronco e respeita a duração disponível. Continuam obrigatórias a elegibilidade individual, a cobertura e a revisão profissional.
+
+A revisão do manual não requer novas capturas nem alterações ao PDF. O formulário, os passos de utilização e as permissões mantêm-se.
