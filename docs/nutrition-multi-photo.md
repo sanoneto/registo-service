@@ -20,3 +20,9 @@ diary-fndds-2024.json conserva o FDC ID e o primeiro alias de food.csv. Dados po
 
 Antes de publicar, reconfirmar versões ativas, backup recuperável, digest, ID no anfitrião e autorização do pin segundo docs/deployment.md. Publicar Registo antes do diário. Verificar saúde, catálogo, quota e erros durante 30 minutos. Não alterar Stripe, rede ou histórico.
 Reverter primeiro o frontend para a versão efetivamente anterior (base 3f387d66), depois Registo para a imagem anterior verificada (base 0128699). Preservar os snapshots. A versão anterior não aceita regravar IDs FNDDS novos. Se já houver refeições novas, manter o catálogo compatível ou corrigir em frente antes de voltar a permitir a edição desses itens. Não restaurar dados por cima de novos registos.
+
+## Pizza e formas de apresentação · 328 referências
+SR Legacy 2018: FDC 170054 (molho de tomate em conserva) e 172191 (ovo de codorniz cru). FNDDS 2021–23: 2706206, 2710792 e 2707178. Ovo em conserva, brócolos cozinhados e bacon frito são aproximações para nomes sem método. Confirmar sempre a preparação. Não inferir queijo ou molho ocultos.
+A chave local 2000000001 não é um FDC ID. Fonte do rótulo EAN 5601002114662, base pré-cozida antes de preparar, por 100 g: https://www.auchan.pt/pt/congelados/padaria-e-pastelaria/massas-e-bases/bases-pre-cozidas-auchan-pizza-3un-375g/2118924.html
+O diário guarda apenas as quantidades consumidas após confirmação. Não há migração. Guia privado atualizado. Sem alteração de PDF públicos ou administrativos.
+Reversão coordenada para as versões efetivamente ativas antes do corte (bases Training 05f17a2d e Registo ea835d9). Guardar o digest de reversão e confirmar os pins. Não usar as bases antigas indicadas acima. Retirar primeiro a interface de frações. Se houver registos novos preservar a compatibilidade das referências adicionais para edição.

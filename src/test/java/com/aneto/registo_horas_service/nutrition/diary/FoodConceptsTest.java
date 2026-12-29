@@ -19,13 +19,28 @@ class FoodConceptsTest {
     }
 
     @Test void allReferencesHaveUnambiguousCanonicalNamesAndPresentationVariants(){
-        assertEquals(322,catalog.foods.size());
+        assertEquals(328,catalog.foods.size());
         catalog.foods.forEach((id,food)->{
             String upper=food.name().toUpperCase(Locale.ROOT).replace(" "," - ");
             assertEquals(id,match(upper),upper);
             assertEquals(id,match("fatias de "+upper),upper);
             assertEquals(id,match("sliced "+upper),upper);
         });
+    }
+
+    @Test void pizzaAndCataloguePresentation() {
+        catalog.foods.forEach((id,food)->assertEquals(id,match("porção de "+food.name()),food.name()));
+        Map.of(2000000001,List.of("massa de pizza","pizza crust"),170054,List.of("molho de tomate"),
+               170845,List.of("mussarela","queijo muçarela","mozzarella"),2710792,List.of("brócolos","brocolis"),
+               2707178,List.of("ovos de codorniz","boiled quail eggs"),2706206,List.of("fiambre","cubinhos de fiambre"),
+               168322,List.of("bacon picado","diced bacon")).forEach((id,names)->names.forEach(name->{
+            assertEquals(id,match(name),name);
+            assertEquals("approximate",FoodNames.grade(catalog,id,name),name);
+        }));
+        for(String name:List.of("bacon vegetal","massa de pizza crua","fiambre de peru","molho incerto","pizza de brócolos"))
+            assertNull(match(name),name);
+        assertEquals(172191,match("ovo de codorniz cru"));
+        assertTrue(catalog.snapshot(new DiaryCatalog.Portion(2000000001,java.math.BigDecimal.TEN,"g")).source().contains("5601002114662"));
     }
 
     @Test void semanticVariantsKeepUncertainty(){

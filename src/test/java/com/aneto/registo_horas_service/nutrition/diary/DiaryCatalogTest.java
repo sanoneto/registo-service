@@ -23,7 +23,7 @@ class DiaryCatalogTest {
 
     @Test void catalogAndUnits() throws Exception {
         var c=new DiaryCatalog(new ObjectMapper());
-        assertEquals(322,c.foods.size());
+        assertEquals(328,c.foods.size());
         var item=c.snapshot(new Portion(173944,new BigDecimal("0.12"),"kg"));
         assertEquals(new BigDecimal("106.80"), total(List.of(item)).kcal());
         assertTrue(item.source().contains("2018-04"));

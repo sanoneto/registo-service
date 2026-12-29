@@ -68,5 +68,8 @@
 {"food":{"id":2707453,"name":"Sopa de feijão","kcal":67,"protein":3.76,"carbs":11.62,"fats":0.76},"aliases":["Soup, bean","bean soup"]},
 {"food":{"id":2707457,"name":"Sopa de feijão com carne","carbs":10,"kcal":84,"fats":2.35,"protein":5.88},"aliases":["Soup, bean, with meat"]},
 {"food":{"id":2707462,"name":"Sopa de lentilhas","protein":3.82,"carbs":10.2,"fats":0.69,"kcal":60},"aliases":["Soup, lentil","lentil soup"]},
-{"food":{"id":2707463,"name":"Sopa de lentilhas com carne","fats":2.3,"protein":5.94,"kcal":78,"carbs":8.76},"aliases":["Soup, lentil, with meat"]}
+{"food":{"id":2707463,"name":"Sopa de lentilhas com carne","fats":2.3,"protein":5.94,"kcal":78,"carbs":8.76},"aliases":["Soup, lentil, with meat"]},
+{"food":{"id":2706206,"name":"Fiambre de porco de charcutaria","kcal":101,"protein":16.7,"carbs":0.27,"fats":3.73},"aliases":["Ham, prepackaged or deli, luncheon meat","fiambre","fiambre de porco","ham","deli ham","fiambre cozido"]},
+{"food":{"id":2710792,"name":"Brócolos cozinhados como ingrediente","kcal":41,"protein":2.68,"carbs":6.53,"fats":0.35},"aliases":["Broccoli, cooked, as ingredient","brócolos","brócolo","brócolis","broccoli","floretes de brócolos","broccoli florets"]},
+{"food":{"id":2707178,"name":"Ovo de codorniz em conserva","kcal":158,"protein":13.01,"carbs":0.41,"fats":11.06},"aliases":["Quail egg, canned","ovo de codorniz","ovo de codorna","quail egg","ovo de codorniz cozido","ovo de codorna cozido","boiled quail egg"]}
 ]

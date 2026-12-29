@@ -81,8 +81,11 @@ final class FoodNames {
     static Integer resolve(Map<String,Integer> index,String normalized) {
         Integer full=lookup(index,normalized);
         if(full!=null) return full;
-        String core=normalized.replaceFirst("^(?:(?:finely |thinly )?(?:chopped|shredded|sliced|diced|julienned)|(?:slices?|strips?|cubes?|pieces?) of|(?:fatias?|rodelas?|tiras?|folhas?|cubos?|pedacos?) de) ","")
-                .replaceFirst(" (?:finamente )?(?:picad[oa]s?|cortad[oa]s?|fatiad[oa]s?|ralad[oa]s?|ripad[oa]s?|(?:cortad[oa]s? )?(?:em|aos|as) (?:tiras|cubos|rodelas|fatias|juliana|pedacos|palitos))(?: finas?| finos?| finamente)?$","");
+        String portion=normalized.replaceFirst("^(?:porcao|dose|pedacinhos|pedaquinhos|cubinhos) de ","");
+        Integer named=lookup(index,portion);
+        if(named!=null) return named;
+        String core=portion.replaceFirst("^(?:(?:finely |thinly )?(?:chopped|shredded|sliced|diced|julienned)|(?:slices?|strips?|cubes?|pieces?) of|(?:fatias?|rodelas?|tiras?|folhas?|cubos?|pedacos?) de) ","")
+                .replaceFirst(" (?:finamente )?(?:em cubinhos|aos bocados|em pedacos pequenos|picad[oa]s?|cortad[oa]s?|fatiad[oa]s?|ralad[oa]s?|ripad[oa]s?|(?:cortad[oa]s? )?(?:em|aos|as) (?:tiras|cubos|rodelas|fatias|juliana|pedacos|palitos))(?: finas?| finos?| finamente)?$","");
         Integer cut=lookup(index,core);
         if(cut!=null) return cut;
         Integer semantic=index.get("@"+FoodConcepts.signature(inflection(core)));
@@ -93,11 +96,16 @@ final class FoodNames {
     static String grade(DiaryCatalog catalog,Integer id,String label){
         if(id==null || !catalog.foods.containsKey(id)) return "unmatched";
         // Exact refers to the catalogue wording only. Branded substitutes are always estimates.
-        return !catalog.survey.containsKey(id) && id!=2186301 && id!=2664378 && key(catalog.foods.get(id).name()).equals(key(label))
+        return id!=2000000001 && !catalog.survey.containsKey(id) && id!=2186301 && id!=2664378 && key(catalog.foods.get(id).name()).equals(key(label))
                 ? "exact" : "approximate";
     }
 
     private static final String ALIASES="""
+            2000000001 base de pizza|base da pizza|massa da pizza|massa de pizza|massa para pizza|massa de pizza assada|massa de pizza cozida|pizza crust|pizza base|baked pizza dough|pizza dough
+            170054 molho de tomate|molho de tomate para pizza|tomato sauce|pizza tomato sauce
+            172191 raw quail egg
+            170845 mussarela|muçarela|mozarela|mozzarela|queijo mussarela|queijo muçarela|mozzarella derretida|queijo mozzarella derretido|melted mozzarella|melted mozzarella cheese
+            168322 bacon|bacon picado|bacon em cubinhos|bacon de porco|chopped bacon|diced bacon
             168322 bacon grelhado|bacon de porco grelhado|bacon às tiras grelhado|bacon em tiras grelhado|bacon em fatias grelhado|bacon grelhado crocante|bacon crocante grelhado|bacon grelhado em fatias|grilled bacon|grilled pork bacon|grilled bacon strips|grilled bacon rasher|grilled bacon slice|crispy grilled bacon|pan fried bacon|fried pork bacon|toucinho fumado grelhado
             171477 peito de frango grelhado|peito de frango grelhado sem pele|peito de frango assado|grilled chicken breast|skinless grilled chicken breast|grilled skinless chicken breast|roast skinless chicken breast
             171496 peito de peru grelhado sem pele|grilled skinless turkey breast

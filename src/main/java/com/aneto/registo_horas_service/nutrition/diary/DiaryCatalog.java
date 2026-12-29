@@ -32,6 +32,10 @@ class DiaryCatalog {
                             return List.copyOf(row.aliases());
                         }));
             }
+            // Local identifier outside the FDC namespace. Values from the pre-baked base label.
+            if(combined.putIfAbsent(2000000001,new Food(2000000001,"Base de pizza pré-cozida (Auchan)",
+                    new BigDecimal("275"),new BigDecimal("6.50"),new BigDecimal("50.50"),new BigDecimal("4.70")))!=null)
+                throw new IllegalStateException("Duplicate pizza base reference");
             foods = Map.copyOf(combined);
         }
     }
@@ -49,6 +53,7 @@ class DiaryCatalog {
         };
         if(grams.compareTo(BigDecimal.valueOf(5000)) > 0) throw new IllegalArgumentException();
         String source=switch(portion.foodId()){
+            case 2000000001 -> "Auchan · EAN 5601002114662 · base pré-cozida · 100 g";
             case 2186301 -> "USDA FoodData Central · Branded 2021-12-01 · FDC 2186301 · 100 g";
             case 2664378 -> "USDA FoodData Central · Branded 2023-11-16 · FDC 2664378 · 100 g";
             default -> survey.containsKey(portion.foodId())

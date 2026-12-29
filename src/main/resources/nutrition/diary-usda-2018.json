@@ -2014,5 +2014,7 @@
     "protein": 9.09,
     "carbs": 51.5,
     "fats": 4.55
-  }
+  },
+  {"id":170054,"name":"Molho de tomate em conserva","kcal":24,"protein":1.2,"carbs":5.31,"fats":0.3},
+  {"id":172191,"name":"Ovo de codorniz cru","kcal":158,"protein":13.05,"carbs":0.41,"fats":11.09}
 ]
