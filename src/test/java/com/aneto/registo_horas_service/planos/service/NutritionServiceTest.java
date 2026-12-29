@@ -96,9 +96,15 @@ class NutritionServiceTest {
         assertEquals(3,rows.size());
         assertEquals(actorId,rows.getFirst().getAuthor());
         when(auth.isAssignedSpecialist(plan,actor)).thenReturn(false);
-        when(actor.getName()).thenReturn("client");
+        when(auth.isOwner(plan,actor)).thenCallRealMethod();
+        when(plan.isDisponivel()).thenReturn(true);
+        when(plan.getClienteId()).thenReturn(actorId);
         assertEquals(1,sut.view(planId,actor).revisions().size());
-        when(actor.getName()).thenReturn("other");
+        when(plan.isDisponivel()).thenReturn(false);
+        assertTrue(sut.view(planId,actor).revisions().isEmpty());
+        when(plan.isDisponivel()).thenReturn(true);
+        when(plan.getClienteId()).thenReturn(UUID.randomUUID());
+        when(actor.getName()).thenReturn("client");
         assertTrue(sut.view(planId,actor).revisions().isEmpty());
     }
 }

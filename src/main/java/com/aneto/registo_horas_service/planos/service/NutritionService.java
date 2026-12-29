@@ -57,7 +57,7 @@ public class NutritionService {
         boolean edit=editor(plan,actor);
         var revisions=repository.findByPlanIdOrderByVersionDesc(id).stream()
                 .filter(r->edit || (r.getStatus().equals("PUBLISHED") && plan.isContaAssociada()
-                        && Objects.equals(r.getSubject(),plan.getNomeAluno()) && actor.getName().equals(plan.getNomeAluno())))
+                        && r.getSubject()!=null && Objects.equals(r.getSubject(),plan.getNomeAluno()) && authorization.isOwner(plan,actor)))
                 .map(r->new Revision(r.getVersion(),r.getStatus(),r.getRecordedAt(),decode(r))).toList();
         return new View(edit,edit && plan.isContaAssociada() && repository.accredited(UUID.fromString(actor.getName())),
                 foods,revisions,Map.copyOf(NutritionEngine.GROUPS));
