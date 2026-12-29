@@ -8,6 +8,7 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Supplier;
+import java.util.function.Function;
 
 final class CoachSimulation {
     enum Intent { TODAY, EXERCISES, MEALS, PENDING, SUMMARY }
@@ -30,13 +31,16 @@ final class CoachSimulation {
     private final Limits limits;
     private final Provider provider;
     private final CoachPremium premium;
+    private final Function<String,String> check;
     private final int hold;
 
     CoachSimulation(DataSource db, Clock clock, Limits limits, Provider provider) {
-        this(db,clock,limits,provider,null);
+        this(db,clock,limits,provider,null,key -> "legacy");
     }
 
-    CoachSimulation(DataSource db, Clock clock, Limits limits, Provider provider, CoachPremium premium) {
+    CoachSimulation(DataSource db, Clock clock, Limits limits, Provider provider, CoachPremium premium,
+                    Function<String,String> check) {
+        this.check=Objects.requireNonNull(check);
         this.premium=premium;
         this.hold=premium==null ? 2000 : CoachPremium.MAX_COST;
         this.db=db;
@@ -52,6 +56,11 @@ final class CoachSimulation {
         } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 
+    private static String permit(Function<String,String> check, String account) {
+        try { return check.apply(account); }
+        catch (org.springframework.dao.DataAccessException e) { return null; }
+    }
+
     Result query(UUID command, Request request, Supplier<View> read) {
         View view = read.get();
         int size = view.facts().size();
@@ -60,12 +69,14 @@ final class CoachSimulation {
         String fingerprint = digest(request+"|"+view.version()+"|"+view.facts().stream()
             .map(CoachSimulation::digest).toList());
         String mode = "LOCAL";
-        int input=premium==null ? 0 : premium.input(request.intent(),account,view.facts());
-        if (input>=0 && size > 0 && limits.expiry()!=null && clock.instant().isBefore(limits.expiry())) {
+        int input=premium==null ? (request.intent()==Intent.SUMMARY ? -1 : 0) : premium.input(request.intent(),account,view.facts());
+        String revision = input>=0 ? permit(check,account) : null;
+        Supplier<Boolean> allowed = () -> revision!=null && revision.equals(permit(check,account));
+        if (revision!=null && size > 0 && limits.expiry()!=null && clock.instant().isBefore(limits.expiry())) {
             try {
                 String status = reserve(account,command,fingerprint);
                 if (status.equals("DONE")) mode="SIMULATED";
-                if (status.equals("NEW")) mode=invoke(account,command,request.intent(),size,input);
+                if (status.equals("NEW")) mode=invoke(account,command,request.intent(),size,input,allowed);
             } catch (SQLException ignored) {
                 // No provider on reservation failure. A failed settlement leaves the hold intact.
                 mode="LOCAL";
@@ -73,19 +84,23 @@ final class CoachSimulation {
         }
         View current = read.get(); // Never trust a cached answer after a change or revocation.
         if (!view.equals(current)) throw new Conflict();
+        if ("SIMULATED".equals(mode) && !allowed.get()) mode="LOCAL";
         if (request.intent()==Intent.SUMMARY && mode.equals("SIMULATED"))
             return new Result(mode,CoachPremium.summary(current.facts()));
         return new Result(mode,current.facts());
     }
 
-    private String invoke(String account, UUID command, Intent intent, int size, int input) throws SQLException {
-        var task = new FutureTask<>(() -> provider.select(intent,size));
+    private String invoke(String account, UUID command, Intent intent, int size, int input, Supplier<Boolean> allowed) throws SQLException {
+        var task = new FutureTask<>(() -> allowed.get() ? provider.select(intent,size) : null);
         Thread.startVirtualThread(task);
         int amount = hold;
         String state="UNKNOWN";
         try {
             Selection out=task.get(limits.timeoutMs(),TimeUnit.MILLISECONDS);
-            if (out!=null && out.outputTokens()>=0 && out.outputTokens()<=(premium==null ? 250 : CoachPremium.MAX_OUTPUT)) {
+            if (out==null && !allowed.get()) {
+                state="INVALID";
+                amount=0;
+            } else if (out!=null && out.outputTokens()>=0 && out.outputTokens()<=(premium==null ? 250 : CoachPremium.MAX_OUTPUT)) {
                 amount=premium==null ? 20+4*size+4*out.outputTokens() : CoachPremium.cost(input,out.outputTokens());
                 state=out.code()==intent && indices(size).equals(out.indices()) ? "DONE" : "INVALID";
             }

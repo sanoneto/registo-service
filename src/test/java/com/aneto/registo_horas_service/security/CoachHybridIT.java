@@ -21,7 +21,7 @@ class CoachHybridIT {
     @BeforeAll static void start() throws Exception { CoachSimulationIT.setup(); }
     @BeforeEach void clear() throws Exception { fixture.reset(); }
     CoachSimulation service(Limits cap,Provider sim) {
-        return new CoachSimulation(db,Clock.fixed(NOW,ZoneOffset.UTC),cap,sim,premium);
+        return new CoachSimulation(db,Clock.fixed(NOW,ZoneOffset.UTC),cap,sim,premium,key -> "test-consent");
     }
     String ask(CoachSimulation service,View view) {
         return service.query(UUID.randomUUID(),summary,()->view).mode();
@@ -90,7 +90,7 @@ class CoachHybridIT {
             p.setObject(3,NOW.atOffset(ZoneOffset.UTC));
             assertEquals(85,p.executeUpdate());
         }
-        var tomorrow=new CoachSimulation(db,Clock.fixed(NOW.plusSeconds(86400),ZoneOffset.UTC),limits,counted,premium);
+        var tomorrow=new CoachSimulation(db,Clock.fixed(NOW.plusSeconds(86400),ZoneOffset.UTC),limits,counted,premium,key -> "test-consent");
         assertEquals("LOCAL",ask(tomorrow,A));
         assertEquals("SIMULATED",ask(tomorrow,B));
         assertEquals(6,calls.get());

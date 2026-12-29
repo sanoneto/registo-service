@@ -30,6 +30,7 @@ public class CoachDevController {
     private final TrainingExecutionAuthorization access;
     private final WorkoutSessionRepository sessions;
     private final CoachSimulation engine;
+    private final CoachPrivacy privacy;
     private final TransactionTemplate snapshot;
     private final NutritionService nutrition;
     private final ObjectMapper json = new ObjectMapper()
@@ -42,7 +43,8 @@ public class CoachDevController {
             WorkoutSessionRepository sessions, NutritionService nutrition, DataSource db, PlatformTransactionManager transactions,
             @Value("${coach.sim.until:1970-01-01T00:00:00Z}") String until,
             @Value("${coach.sim.monthly-micros:0}") long budget,
-            @Value("${coach.sim.premium-accounts:}") String accounts) {
+            @Value("${coach.sim.premium-accounts:}") String accounts,
+            @Value("${coach.sim.retention-days:35}") int retentionDays) {
         this.identity=identity;
         this.access=access;
         this.sessions=sessions;
@@ -50,14 +52,49 @@ public class CoachDevController {
         // loadForExecution locks the document. Release it before simulating and re-authorise in a fresh transaction.
         snapshot = new TransactionTemplate(transactions);
         snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        CoachPremium premium=new CoachPremium(accounts);
+        privacy=new CoachPrivacy(db,clock,premium,retentionDays);
         engine=new CoachSimulation(db,clock,new Limits(Math.min(5000000L,budget),112500,5,
-            Instant.parse(until),2000),SIMULATED,new CoachPremium(accounts));
+            Instant.parse(until),2000),SIMULATED,premium,privacy::permit);
     }
 
     CoachDevController(TrainingBearerIdentity identity, TrainingExecutionAuthorization access,
             WorkoutSessionRepository sessions, NutritionService nutrition, DataSource db,
             PlatformTransactionManager transactions, String until, long budget) {
-        this(identity,access,sessions,nutrition,db,transactions,until,budget,"");
+        this(identity,access,sessions,nutrition,db,transactions,until,budget,"",35);
+    }
+
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelayString="PT1H")
+    public void purgeExpired() { privacy.purge(); }
+
+    @PostMapping(value="/api/v1/training/coach/privacy", consumes="application/json")
+    public ResponseEntity<CoachPrivacy.Status> privacy(@RequestHeader("Authorization") String bearer,
+            @RequestBody byte[] body) {
+        try {
+            var actor=identity.authenticate(bearer);
+            if (actor==null) throw new ResponseStatusException(UNAUTHORIZED);
+            String key=digest("COACH_SIM/"+access.requireIdentity(actor));
+            if (body.length>256) throw new ResponseStatusException(BAD_REQUEST);
+            var node=json.readTree(body);
+            if (!node.isObject() || !node.path("action").isTextual())
+                throw new ResponseStatusException(BAD_REQUEST);
+            var action=node.get("action").textValue();
+            CoachPrivacy.Status state;
+            if ("STATUS".equals(action) && node.size()==1) state=privacy.status(key);
+            else if ("REVOKE".equals(action) && node.size()==1)
+                state=privacy.decide(key,false,null,null);
+            else if ("GRANT".equals(action) && node.size()==3 && node.path("notice").isTextual()
+                    && node.path("revision").isTextual() && actor.getAuthorities().stream().allMatch(a ->
+                        Set.of("ROLE_USER","ROLE_ESTAGIARIO").contains(a.getAuthority())))
+                state=privacy.decide(key,true,node.get("notice").textValue(),node.get("revision").textValue());
+            else throw new ResponseStatusException(BAD_REQUEST);
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(state);
+        } catch (java.io.IOException e) { throw new ResponseStatusException(BAD_REQUEST); }
+        catch (Conflict e) { throw new ResponseStatusException(CONFLICT); }
+        catch (AccessDeniedException e) { throw new ResponseStatusException(FORBIDDEN); }
+        catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException e) {
+            throw new ResponseStatusException(SERVICE_UNAVAILABLE);
+        }
     }
 
     @PostMapping(value="/api/v1/training/coach/query", consumes="application/json")

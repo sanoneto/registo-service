@@ -15,6 +15,8 @@ final class CoachPremium {
             .filter(value -> value.matches("[0-9a-f]{64}")).collect(Collectors.toUnmodifiableSet());
     }
 
+    boolean includes(String key) { return accounts.contains(key); }
+
     // Conservative synthetic token unit: one UTF-8 byte plus a fixed prompt allowance.
     int input(CoachSimulation.Intent intent, String account, List<String> facts) {
         if (intent!=CoachSimulation.Intent.SUMMARY || !accounts.contains(account)) return -1;
