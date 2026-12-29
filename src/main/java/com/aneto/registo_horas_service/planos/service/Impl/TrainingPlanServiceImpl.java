@@ -56,6 +56,14 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     private final TrainingGenerationAsyncService trainingGenerationAsyncService;
 
     @org.springframework.beans.factory.annotation.Autowired
+    private com.aneto.registo_horas_service.planos.service.LegacySessionGuide legacyGuide;
+
+    private TrainingPlanResponse guidedView(TrainingPlanResponse data, String id) {
+        var actor = currentActor();
+        return legacyGuide.view(data, id, actor != null && actor.isAuthenticated() ? actor.getName() : null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     private Optional<com.aneto.registo_horas_service.planos.service.PrescriptionGeneration> prescriptionGeneration = Optional.empty();
 
     @Value("${training.prescription.v1-only:false}")
@@ -87,7 +95,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             if (loaded.isEmpty()) {
                 log.warn("[getOrGeneratePlan] Plano não encontrado (S3 nem BD) para a chave '{}'.", key);
             }
-            return loaded.orElse(null);
+            return loaded.map(data -> guidedView(data, planId)).orElse(null);
         }
 
         if ((commercial || v1Only || request != null && (request.getPrescriptionIntake() != null || request.getRoutine()!=null)) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
@@ -183,7 +191,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
         if ((planoDisponivelParaLeitura(plano.getEstadoPedido()) || EstadoPedido.FECHADO.name().equals(plano.getEstadoPedido())) && isLinkValido(plano.getLink())) {
             loadFromS3(plano.getLink()).ifPresent(data -> {
                 enrichHistoricalIds(data);
-                builder.plano(data);
+                builder.plano(guidedView(data, planId));
             });
         }
 

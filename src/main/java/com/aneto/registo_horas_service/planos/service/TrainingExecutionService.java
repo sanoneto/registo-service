@@ -46,7 +46,7 @@ public class TrainingExecutionService {
             var old = sessions.findSnapshot(principal, planId, day);
             if (old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::revision).orElse(0) != revision) return false;
             var previous = old.map(com.aneto.registo_horas_service.planos.dto.Snapshot::history).orElse("{\"completed\":[]}");
-            var guide = plan.getSessionGuides()==null ? null : plan.getSessionGuides().get(day);
+            var guide = LegacySessionGuide.forExecution(plan, day);
             if (guide != null) payload = PrescriptionSessionContract.retainProgress(previous, payload);
             completed = PrescriptionSessionContract.check(prescribed.orElseThrow(), previous, payload, guide);
         }

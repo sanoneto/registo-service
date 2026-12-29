@@ -1,8 +1,11 @@
-# Treino guiado v1 — preparação DEV
+# Treino guiado em planos anteriores
 
-Só novas prescrições determinísticas compatíveis recebem sessionGuides. Cada fase referencia posições na lista aprovada. Não gerar séries a partir das instruções. O guia não acrescenta exercícios quando apenas há tempo previsto. A retoma usa donePhases na sessão existente, sem persistir o relógio. O acesso continua sujeito à revisão e à validade do plano. Sem migrações.
+Na área Treino, abra o dia e inicie o guia quando disponível. As seis fases são aquecimento, mobilidade, preparação específica, treino principal, complementares e retorno à calma. Só aparecem fases com tempo prescrito. Consulte os vídeos e registe apenas as séries apresentadas. A retoma conserva as fases concluídas e os registos, sem guardar a contagem do temporizador.
 
-## Publicação pendente
-1. Confirmar revisões e artefactos ativos, backup recuperável e imagens de reversão segundo deployment.md. Conservar pins. Resolver o digest OCI para o ID Docker no destino e obter autorização para o pin, Registo e frontend integrado. As bases locais bbbc505 e f36d9e40 não identificam necessariamente a produção.
-2. Promover o Registo primeiro. Validar rede, saúde e leitura de uma prescrição anterior. Só depois promover o frontend na Vercel. Confirmar num plano sintético a soma das fases, a retoma e o histórico. Monitorizar erros e conflitos de revisão.
-3. Perante regressão, retirar a interface guiada. Para sessões já iniciadas, usar uma versão compatível que mantenha donePhases ao gravar e fechar. Antes de reverter o Registo ensaiar a leitura de sessionGuides e a retoma com o artefacto anterior em cópia isolada. Se incompatível, manter o leitor atual e desativar apenas a geração em correção autorizada. Nunca apagar campos ou restaurar dados sobre sessões vivas. Revalidar saúde, acessos e histórico.
+O guia apenas organiza os dados aprovados. Se o dia não permitir identificar a sequência, a dose e os tempos, mantenha a execução habitual. Alterações à prescrição requerem revisão profissional. A aprovação, a associação, a validade e a autorização de execução continuam obrigatórias.
+
+## Operação do Registo
+
+- O guia gravado em planos novos tem precedência. Nos anteriores, projetar apenas respostas de leitura com prescrição determinística, experiência reconhecida, correspondência de dias e doses, e tempos reconciliáveis. Não consultar versões atuais do catálogo para recalcular doses. Blocos explícitos de aquecimento ou mobilidade sem lateralidade histórica ficam no modo habitual. Não alterar planos, PDF, histórico, Nutrition ou manuais de administração. Não há migração.
+- Executar o teste LegacySessionGuideTest em DEV. Antes da produção, seguir deployment.md, reconfirmar a base Training/Nutrition, backup recuperável, imagem anterior e pins. Exigir autorização do ID Docker no destino e da publicação. Usar TRAINING_GUIDED_LEGACY=true apenas na versão autorizada. Manter TRAINING_GUIDED_NEWPLANS e FREE_PILOT. O frontend atual já suporta o contrato v1.
+- Reversão funcional na mesma imagem com TRAINING_GUIDED_LEGACY=false. Os dias com sessão ativa do próprio praticante conservam o guia para retoma. A validação continua a reconhecer os marcadores enviados por clientes anteriores. Os planos com guia de origem não mudam. Confirmar saúde, retoma e conclusão. Não repor um binário que rejeite os marcadores de planos antigos nem restaurar dados sobre sessões vivas.
