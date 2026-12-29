@@ -14,6 +14,7 @@ final class FoodNames {
     static Map<String,Integer> index(DiaryCatalog catalog) {
         var index=new HashMap<String,Integer>();
         catalog.foods.forEach((id,food)->add(index,id,food.name()));
+        catalog.survey.forEach((id,names)->names.forEach(name->add(index,id,name)));
         for(String line:ALIASES.lines().toList()){
             var pair=line.split(" ",2);
             int id=Integer.parseInt(pair[0]);
@@ -92,7 +93,7 @@ final class FoodNames {
     static String grade(DiaryCatalog catalog,Integer id,String label){
         if(id==null || !catalog.foods.containsKey(id)) return "unmatched";
         // Exact refers to the catalogue wording only. Branded substitutes are always estimates.
-        return id!=2186301 && id!=2664378 && key(catalog.foods.get(id).name()).equals(key(label))
+        return !catalog.survey.containsKey(id) && id!=2186301 && id!=2664378 && key(catalog.foods.get(id).name()).equals(key(label))
                 ? "exact" : "approximate";
     }
 

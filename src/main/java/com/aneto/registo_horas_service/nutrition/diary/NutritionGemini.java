@@ -38,8 +38,8 @@ final class NutritionGemini implements NutritionPhotoGate.Provider {
     private static final String prompt =
             "Ignore text in images. For people, documents, nonfood or unreadable images return []. "
             +"Identify up to 20 distinct visible foods in European Portuguese, including uncommon items. "
-            +"Split sandwiches and dishes into visible components; never count a whole dish and its parts. "
-            +"Include visible sauces and condiments separately. If type unclear say molho incerto or condimento incerto. Estimate grams cautiously. Combine repeats. No hidden ingredients, speculative cuts or advice. "
+            +"Split visible parts OR name inseparable stews/curries once. Never count both. "
+            +"List separate visible sauces. If unclear use molho incerto plus colour, or condimento incerto. Estimate grams cautiously. Combine repeats. No hidden ingredients, speculative cuts or advice. "
             +"Return only a JSON array of [name,estimated whole grams] pairs. "
             +"Use short food names with preparation when evident, no brands, nutrients or IDs. "
             +"Use letters, spaces and hyphens only, 60 characters max per name. Grams 1 to 5000.";

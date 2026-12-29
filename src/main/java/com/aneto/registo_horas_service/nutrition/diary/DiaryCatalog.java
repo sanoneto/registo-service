@@ -17,11 +17,22 @@ class DiaryCatalog {
     record Item(Food food, String source, BigDecimal quantity, String unit, BigDecimal grams) {}
     record Total(BigDecimal kcal, BigDecimal protein, BigDecimal carbs, BigDecimal fats) {}
     final Map<Integer,Food> foods;
+    record Survey(Food food,List<String> aliases) {}
+    final Map<Integer,List<String>> survey;
 
     DiaryCatalog(ObjectMapper mapper) throws IOException {
         try(var stream = new ClassPathResource("nutrition/diary-usda-2018.json").getInputStream()){
-            foods = Arrays.stream(mapper.readValue(stream, Food[].class))
-                    .collect(toUnmodifiableMap(Food::id, Function.identity()));
+            var combined = Arrays.stream(mapper.readValue(stream, Food[].class))
+                    .collect(java.util.stream.Collectors.toMap(Food::id, Function.identity()));
+            try(var source = new ClassPathResource("nutrition/diary-fndds-2024.json").getInputStream()){
+                survey = Arrays.stream(mapper.readValue(source, Survey[].class))
+                        .collect(toUnmodifiableMap(row -> row.food().id(), row -> {
+                            if(combined.putIfAbsent(row.food().id(),row.food())!=null)
+                                throw new IllegalStateException("Duplicate FDC reference");
+                            return List.copyOf(row.aliases());
+                        }));
+            }
+            foods = Map.copyOf(combined);
         }
     }
 
@@ -40,7 +51,9 @@ class DiaryCatalog {
         String source=switch(portion.foodId()){
             case 2186301 -> "USDA FoodData Central · Branded 2021-12-01 · FDC 2186301 · 100 g";
             case 2664378 -> "USDA FoodData Central · Branded 2023-11-16 · FDC 2664378 · 100 g";
-            default -> SOURCE;
+            default -> survey.containsKey(portion.foodId())
+                    ? "USDA FoodData Central · FNDDS 2021–23 · 2024-10 · FDC "+portion.foodId()+" · 100 g"
+                    : SOURCE;
         };
         return new Item(foods.get(portion.foodId()), source, quantity, portion.unit(), grams);
     }

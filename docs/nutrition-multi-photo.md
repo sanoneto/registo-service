@@ -11,3 +11,12 @@ Os 250 registos SR Legacy mantêm-se. Duas aproximações adicionais USDA Brande
 O campo match distingue exact (nome normalizado igual ao do catálogo), approximate (sinónimo, variante, produto de referência ou preparação comparável) e unmatched (revisão obrigatória). Não mede a confiança visual. Bacon grelhado usa como aproximação a referência de bacon de porco frito FDC 168322. Não aplicar a bacon de peru ou a molhos.
 
 O índice semântico local combina conceitos PT-PT e ingleses depois de procurar o nome, a flexão e o corte. A pesquisa não descarta qualificadores desconhecidos, nem atribui nutrientes ao primeiro resultado parcial. Assinaturas ambíguas não resolvem. Queijo cheddar fundido e bacon grelhado usam aproximações. Cebola frita em rodelas sem indicação de panado fica para revisão. Não se alteram os três estados, o guia privado, os PDF, a interface, a chamada Gemini ou as permissões administrativas.
+
+## Receitas e molhos · candidata sem migrações
+
+70 referências suplementares USDA FoodData Central, FNDDS 2021–23 (CC0), de https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_csv_2024-10-31.zip
+SHA-256 5CCC25EC2777A8982FBB61378A42F415316173EB11E48C9A8BA4CB19F5A4F29C.
+diary-fndds-2024.json conserva o FDC ID e o primeiro alias de food.csv. Dados por 100 g de food_nutrient.csv pelos códigos 208 kcal, 203 proteína, 205 hidratos e 204 gordura (g). Traduções próprias. As médias de receitas não identificam composições locais. Nenhuma correspondência automática para receitas regionais sem suporte. Usar os componentes confirmados. O guia privado do piloto cobre a revisão. Os manuais públicos e administrativos não expõem o piloto.
+
+Antes de publicar, reconfirmar versões ativas, backup recuperável, digest, ID no anfitrião e autorização do pin segundo docs/deployment.md. Publicar Registo antes do diário. Verificar saúde, catálogo, quota e erros durante 30 minutos. Não alterar Stripe, rede ou histórico.
+Reverter primeiro o frontend para a versão efetivamente anterior (base 3f387d66), depois Registo para a imagem anterior verificada (base 0128699). Preservar os snapshots. A versão anterior não aceita regravar IDs FNDDS novos. Se já houver refeições novas, manter o catálogo compatível ou corrigir em frente antes de voltar a permitir a edição desses itens. Não restaurar dados por cima de novos registos.

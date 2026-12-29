@@ -19,7 +19,7 @@ class FoodConceptsTest {
     }
 
     @Test void allReferencesHaveUnambiguousCanonicalNamesAndPresentationVariants(){
-        assertEquals(252,catalog.foods.size());
+        assertEquals(322,catalog.foods.size());
         catalog.foods.forEach((id,food)->{
             String upper=food.name().toUpperCase(Locale.ROOT).replace(" "," - ");
             assertEquals(id,match(upper),upper);
