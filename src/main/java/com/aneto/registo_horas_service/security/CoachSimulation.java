@@ -10,7 +10,7 @@ import java.util.concurrent.*;
 import java.util.function.Supplier;
 
 final class CoachSimulation {
-    enum Intent { TODAY, EXERCISES, MEALS, PENDING }
+    enum Intent { TODAY, EXERCISES, MEALS, PENDING, SUMMARY }
     record Request(UUID planId, Intent intent, int dayIndex) {}
     record View(String account, String version, List<String> facts) {
         View { facts = List.copyOf(facts); }
@@ -29,9 +29,16 @@ final class CoachSimulation {
     private final Clock clock;
     private final Limits limits;
     private final Provider provider;
-    private static final int HOLD = 2000;
+    private final CoachPremium premium;
+    private final int hold;
 
     CoachSimulation(DataSource db, Clock clock, Limits limits, Provider provider) {
+        this(db,clock,limits,provider,null);
+    }
+
+    CoachSimulation(DataSource db, Clock clock, Limits limits, Provider provider, CoachPremium premium) {
+        this.premium=premium;
+        this.hold=premium==null ? 2000 : CoachPremium.MAX_COST;
         this.db=db;
         this.clock=clock;
         this.limits=limits;
@@ -53,11 +60,12 @@ final class CoachSimulation {
         String fingerprint = digest(request+"|"+view.version()+"|"+view.facts().stream()
             .map(CoachSimulation::digest).toList());
         String mode = "LOCAL";
-        if (size > 0 && limits.expiry()!=null && clock.instant().isBefore(limits.expiry())) {
+        int input=premium==null ? 0 : premium.input(request.intent(),account,view.facts());
+        if (input>=0 && size > 0 && limits.expiry()!=null && clock.instant().isBefore(limits.expiry())) {
             try {
                 String status = reserve(account,command,fingerprint);
                 if (status.equals("DONE")) mode="SIMULATED";
-                if (status.equals("NEW")) mode=invoke(account,command,request.intent(),size);
+                if (status.equals("NEW")) mode=invoke(account,command,request.intent(),size,input);
             } catch (SQLException ignored) {
                 // No provider on reservation failure. A failed settlement leaves the hold intact.
                 mode="LOCAL";
@@ -65,19 +73,20 @@ final class CoachSimulation {
         }
         View current = read.get(); // Never trust a cached answer after a change or revocation.
         if (!view.equals(current)) throw new Conflict();
+        if (request.intent()==Intent.SUMMARY && mode.equals("SIMULATED"))
+            return new Result(mode,CoachPremium.summary(current.facts()));
         return new Result(mode,current.facts());
     }
 
-    private String invoke(String account, UUID command, Intent intent, int size) throws SQLException {
+    private String invoke(String account, UUID command, Intent intent, int size, int input) throws SQLException {
         var task = new FutureTask<>(() -> provider.select(intent,size));
         Thread.startVirtualThread(task);
-        int amount = HOLD;
+        int amount = hold;
         String state="UNKNOWN";
         try {
             Selection out=task.get(limits.timeoutMs(),TimeUnit.MILLISECONDS);
-            if (out!=null && out.outputTokens()>=0 && out.outputTokens()<=250) {
-                // Fictional input accounting: 20 fixed units plus 4 per reference.
-                amount=20+4*size+4*out.outputTokens();
+            if (out!=null && out.outputTokens()>=0 && out.outputTokens()<=(premium==null ? 250 : CoachPremium.MAX_OUTPUT)) {
+                amount=premium==null ? 20+4*size+4*out.outputTokens() : CoachPremium.cost(input,out.outputTokens());
                 state=out.code()==intent && indices(size).equals(out.indices()) ? "DONE" : "INVALID";
             }
         } catch (InterruptedException e) {
@@ -127,7 +136,8 @@ final class CoachSimulation {
                     SELECT coalesce(sum(amount) FILTER (WHERE created_at>=?),0),
                       coalesce(sum(amount) FILTER (WHERE account_key=? AND created_at>=?),0),
                       count(*) FILTER (WHERE account_key=? AND created_at>=?),
-                      count(*) FILTER (WHERE account_key=? AND state='HELD')
+                      count(*) FILTER (WHERE account_key=? AND state='HELD'),
+                      count(*) FILTER (WHERE account_key=? AND created_at>=?)
                     FROM coach_sim.requests WHERE created_at>=? OR state='HELD'
                     """)) {
                     var month=day.withDayOfMonth(1);
@@ -137,10 +147,13 @@ final class CoachSimulation {
                     p.setString(4,account);
                     p.setObject(5,day);
                     p.setString(6,account);
-                    p.setObject(7,month);
+                    p.setString(7,account);
+                    p.setObject(8,month);
+                    p.setObject(9,month);
                     try (var r=p.executeQuery()) {
                         r.next();
-                        if (r.getLong(1)+HOLD>limits.global() || r.getLong(2)+HOLD>limits.monthly()
+                        if (r.getLong(1)+hold>limits.global() || r.getLong(2)+hold>limits.monthly()
+                            || (premium!=null && r.getLong(5)>=90)
                             || r.getLong(3)>=limits.daily() || r.getLong(4)>0) return "LOCAL";
                     }
                 }
@@ -152,7 +165,7 @@ final class CoachSimulation {
                     p.setObject(2,command);
                     p.setString(3,fingerprint);
                     p.setObject(4,now);
-                    p.setInt(5,HOLD);
+                    p.setInt(5,hold);
                     p.executeUpdate();
                 }
                 c.commit();

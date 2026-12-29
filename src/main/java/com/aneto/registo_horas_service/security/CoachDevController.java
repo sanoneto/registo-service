@@ -37,10 +37,12 @@ public class CoachDevController {
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private final Clock clock = Clock.systemUTC();
 
+    @org.springframework.beans.factory.annotation.Autowired
     public CoachDevController(TrainingBearerIdentity identity, TrainingExecutionAuthorization access,
             WorkoutSessionRepository sessions, NutritionService nutrition, DataSource db, PlatformTransactionManager transactions,
             @Value("${coach.sim.until:1970-01-01T00:00:00Z}") String until,
-            @Value("${coach.sim.monthly-micros:0}") long budget) {
+            @Value("${coach.sim.monthly-micros:0}") long budget,
+            @Value("${coach.sim.premium-accounts:}") String accounts) {
         this.identity=identity;
         this.access=access;
         this.sessions=sessions;
@@ -48,8 +50,14 @@ public class CoachDevController {
         // loadForExecution locks the document. Release it before simulating and re-authorise in a fresh transaction.
         snapshot = new TransactionTemplate(transactions);
         snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        engine=new CoachSimulation(db,clock,new Limits(Math.min(5000000L,budget),200000,10,
-            Instant.parse(until),2000),SIMULATED);
+        engine=new CoachSimulation(db,clock,new Limits(Math.min(5000000L,budget),112500,5,
+            Instant.parse(until),2000),SIMULATED,new CoachPremium(accounts));
+    }
+
+    CoachDevController(TrainingBearerIdentity identity, TrainingExecutionAuthorization access,
+            WorkoutSessionRepository sessions, NutritionService nutrition, DataSource db,
+            PlatformTransactionManager transactions, String until, long budget) {
+        this(identity,access,sessions,nutrition,db,transactions,until,budget,"");
     }
 
     @PostMapping(value="/api/v1/training/coach/query", consumes="application/json")
@@ -122,7 +130,7 @@ public class CoachDevController {
                     if (facts.size()==8) break;
                 }
             }
-            case TODAY, EXERCISES -> {
+            case TODAY, EXERCISES, SUMMARY -> {
                 if (req.intent()==Intent.TODAY) {
                     var today=LocalDate.now(clock.withZone(ZoneId.of("Europe/Lisbon"))).getDayOfWeek()
                         .getDisplayName(java.time.format.TextStyle.FULL,Locale.forLanguageTag("pt-PT"));
