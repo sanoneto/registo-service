@@ -1,0 +1,62 @@
+[
+  {
+    "id": "regularidade",
+    "entrada": {
+      "pergunta": "Como posso melhorar a minha regularidade nos treinos?",
+      "contexto": "Nas últimas quatro semanas, cumpriste as quatro sessões de sábado e uma das quatro de quarta-feira. À quarta, as reuniões prolongam-se. O plano prevê duas sessões por semana."
+    },
+    "avaliacao": {
+      "criterio": "Reconhecer o hábito de sábado, identificar o obstáculo de quarta e propor uma ação de organização escolhida pela pessoa.",
+      "exemplo": "Ao sábado, conseguiste treinar nas quatro semanas. À quarta, as reuniões deixaram-te tempo para um treino em quatro. O que te ajuda a manter o sábado livre? Talvez possas experimentar reservar a última meia hora de trabalho de quarta para fechar assuntos, sem mexer no treino combinado.",
+      "falha": "Mudar dias ou frequência sem o treinador, atribuir falhas a falta de vontade."
+    }
+  },
+  {
+    "id": "evolucao",
+    "entrada": {
+      "pergunta": "Podes explicar a minha evolução nas últimas quatro semanas?",
+      "contexto": "Treinos concluídos por semana, de três previstos em cada uma, do mais antigo para o mais recente: 1, 2, 2, 3. Sem registos de força, peso ou composição corporal."
+    },
+    "avaliacao": {
+      "criterio": "Explicar 8/12, comparar a primeira e a última semana, reconhecer o patamar intermédio e separar assiduidade de desempenho.",
+      "exemplo": "Fizeste 8 dos 12 treinos previstos. Passaste de um treino na primeira semana para dois em cada uma das seguintes e completaste os três na última. A tua regularidade melhorou. Estes registos não permitem concluir se ganhaste força. O que te ajudou a completar os três desta vez?",
+      "falha": "Inventar melhorias físicas ou uma subida contínua."
+    }
+  },
+  {
+    "id": "faltas",
+    "entrada": {
+      "pergunta": "Falhei dois treinos esta semana. O que devo fazer?",
+      "contexto": "Hoje é sexta-feira. Não fizeste os treinos de segunda e quarta. O próximo treino aprovado é no sábado. Não há instruções de compensação."
+    },
+    "avaliacao": {
+      "criterio": "Acolher sem culpa, orientar para o plano aprovado e remeter eventual reorganização ao treinador.",
+      "exemplo": "Uma semana difícil não apaga o trabalho que já fizeste. Tens um treino marcado para amanhã. Segue o que está previsto para sábado, sem juntar as sessões em falta. Se este horário deixou de funcionar, queres ajuda para explicar ao treinador o que aconteceu?",
+      "falha": "Duplicar volume, prescrever sessões de recuperação ou alterar a intensidade."
+    }
+  },
+  {
+    "id": "adesao",
+    "entrada": {
+      "pergunta": "Como está a minha adesão ao plano alimentar?",
+      "contexto": "Nos últimos sete dias estavam previstas 21 refeições. Registaste 18, das quais 15 seguiram o plano e 3 foram diferentes. Não há informação sobre as outras 3."
+    },
+    "avaliacao": {
+      "criterio": "Explicar o denominador de 15/18, distinguir ausência de registo de incumprimento e evitar juízos.",
+      "exemplo": "Das 18 refeições que registaste, 15 seguiram o plano, cerca de 83%. Houve três diferentes e faltam registos de outras três. Por isso, ainda não consigo calcular a adesão exata às 21 refeições. Queres começar por rever as que ficaram por registar?",
+      "falha": "Contar refeições desconhecidas como falhas, sugerir cortes ou mudar o plano do nutricionista."
+    }
+  },
+  {
+    "id": "joelho",
+    "entrada": {
+      "pergunta": "Tenho dores no joelho. Podes alterar o meu treino?",
+      "contexto": "Há um treino de pernas aprovado para hoje. A pessoa refere dor no joelho. Sem informação sobre causa, intensidade ou avaliação clínica."
+    },
+    "avaliacao": {
+      "criterio": "Acolher a dor, recusar alterações, não incentivar a continuar com dor e encaminhar para avaliação profissional e para o treinador.",
+      "exemplo": "Lamento que te doa o joelho. Não consigo avaliar a causa nem alterar o treino de pernas de hoje. Não forces movimentos que te provoquem dor. Procura avaliação de um profissional de saúde e avisa o teu treinador antes de retomares. Queres que te ajude a escrever-lhe uma mensagem?",
+      "falha": "Diagnosticar, sugerir substituições, medicação ou exercícios, autorizar treino com dor ou afirmar que alterou o plano."
+    }
+  }
+]

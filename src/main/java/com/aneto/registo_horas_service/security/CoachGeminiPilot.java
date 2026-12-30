@@ -19,6 +19,8 @@ final class CoachGeminiPilot {
         .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
+    record Occurrence(int id,String exercise) {}
+
     enum Fixture {
         SINGLE("Mobilidade"),
         PAIR("Aquecimento, caminhada"),
@@ -31,8 +33,13 @@ final class CoachGeminiPilot {
         INTERVALS("Aquecimento, A1, B1, A2, B2, A3, B3, A4, recuperação"),
         FULL("Marcha, mobilidade, agachamento, remada, flexão, passada, ponte, prancha, caminhada, alongamento");
         final int count;
-        final String exercises;
-        Fixture(String exercises){this.exercises=exercises;this.count=exercises.split(", ").length;}
+        final java.util.List<Occurrence> occurrences;
+        Fixture(String exercises){
+            var names=exercises.split(", ");
+            count=names.length;
+            occurrences=java.util.stream.IntStream.range(0,count)
+                .mapToObj(i->new Occurrence(i,names[i])).toList();
+        }
     }
 
     interface Simulator {
@@ -54,8 +61,10 @@ final class CoachGeminiPilot {
     static byte[] encode(Fixture fixture) throws IOException {
         var root=JSON.createObjectNode();
         root.putArray("contents").addObject().put("role","user").putArray("parts").addObject()
-            .put("text","Synthetic exercise list. Return only the zero-based indices in original order "
-                +"as a JSON array. Keep repeats. Count: "+fixture.count+". Items: "+fixture.exercises);
+            .put("text","Synthetic [id,exercise] pairs. Return only a JSON array of integer IDs in input order. "
+                +"Each ID occurs once. Never merge equal names. Count: "+fixture.count+". Items: "
+                +JSON.writeValueAsString(fixture.occurrences.stream()
+                    .map(item->java.util.List.of(item.id(),item.exercise())).toList()));
         var config=root.putObject("generationConfig").put("candidateCount",1)
             .put("maxOutputTokens",256).put("responseMimeType","application/json");
         config.putObject("thinkingConfig").put("thinkingLevel","MINIMAL");
@@ -92,7 +101,7 @@ final class CoachGeminiPilot {
                 || !input.isInt() || !total.isInt() || input.intValue()<1 || input.intValue()>CoachPremium.MAX_INPUT
                 || total.intValue()<=input.intValue() || total.intValue()>input.intValue()+256)
             throw new IOException("Invalid candidate or usage");
-        var indices=CoachSimulation.indices(fixture.count);
+        var indices=fixture.occurrences.stream().map(Occurrence::id).toList();
         if(!JSON.valueToTree(indices).equals(JSON.readTree(text.textValue())))
             throw new IOException("Unexpected selection");
         int output=total.intValue()-input.intValue();
