@@ -18,7 +18,8 @@ final class CoachPilotHttps {
         try {
             if(secret.length>257) throw new IOException("Invalid secret");
             String key=new String(secret,StandardCharsets.US_ASCII).strip();
-            if(!key.matches("[A-Za-z0-9_-]{20,256}")) throw new IOException("Invalid secret");
+            if(!key.matches("(?:[A-Za-z0-9_-]{20,256}|AQ[.][A-Za-z0-9_-]{20,253})"))
+                throw new IOException("Invalid secret");
             return HttpRequest.newBuilder(ENDPOINT)
                 .timeout(Duration.ofSeconds(4))
                 .header("Content-Type","application/json")

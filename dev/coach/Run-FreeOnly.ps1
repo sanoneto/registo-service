@@ -1,0 +1,81 @@
+param(
+    [Parameter(Mandatory)][long]$VerifiedAt,
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$Fingerprint,
+    [Parameter(Mandatory)][ValidateSet('UNLINKED')][string]$Billing
+)
+$ErrorActionPreference='Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class CoachVault {
+    const string Name="ProAct.Coach.DEV.FreeOnly";
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+    struct Credential {
+        public uint Flags,Type;
+        public string Target,Comment;
+        public long Modified;
+        public uint Size;
+        public IntPtr Data;
+        public uint Persist,Count;
+        public IntPtr Attributes;
+        public string Alias,User;
+    }
+    [DllImport("advapi32",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern bool CredReadW(string name,uint type,uint flags,out IntPtr ptr);
+    [DllImport("advapi32")] static extern void CredFree(IntPtr ptr);
+    public static byte[] Read() {
+        IntPtr ptr;
+        if(!CredReadW(Name,1,0,out ptr)) throw new Exception("Missing Coach credential");
+        try {
+            var c=Marshal.PtrToStructure<Credential>(ptr);
+            if(c.User!="Coach DEV Synthetic Only" || c.Size<40 || c.Size>512 || c.Size%2!=0)
+                throw new Exception("Invalid credential");
+            var bytes=new byte[c.Size/2];
+            for(int i=0;i<bytes.Length;i++) bytes[i]=checked((byte)Marshal.ReadInt16(c.Data,i*2));
+            return bytes;
+        } finally {CredFree(ptr);}
+    }
+}
+'@
+Set-Location "$PSScriptRoot/../.."
+$age=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-$VerifiedAt
+if($age -lt 0 -or $age -gt 180){throw 'Expired billing check'}
+$key=[CoachVault]::Read()
+try {
+    if([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($key)) -ne $Fingerprint){
+        throw 'Credential mismatch'
+    }
+    $cp='target/free;target/classes;'+(Get-Content target/free-classpath.txt -Raw).Trim()
+    $db='proact-coach-free-only-01'
+    $env:POSTGRES_PASSWORD=[guid]::NewGuid().ToString()
+    # A name collision is a hard stop, never replace an existing pilot.
+    $id=docker run --pull never --name $db -d -e POSTGRES_PASSWORD -e POSTGRES_USER=coach -e POSTGRES_DB=coach_free -v proact_coach_free_only_01:/var/lib/postgresql/data -p 127.0.0.1::5432 postgres:17-alpine
+    if($LASTEXITCODE -or !$id){throw 'Pilot already allocated or Docker unavailable'}
+    try {
+        $ready=$false
+        for($i=0;$i -lt 20;$i++){
+            Start-Sleep -Seconds 1
+            docker exec $id pg_isready -h 127.0.0.1 -U coach -d coach_free | Out-Null
+            if(!$LASTEXITCODE){$ready=$true;break}
+        }
+        if(!$ready){throw 'PostgreSQL unavailable'}
+        $port=(docker port $id 5432).Split(':')[-1]
+        $info=[Diagnostics.ProcessStartInfo]::new('C:\Program Files\Java\jdk-21\bin\java.exe')
+        $info.UseShellExecute=$false
+        $info.RedirectStandardInput=$true
+        $info.Environment.Clear()
+        $info.Environment['SystemRoot']=$env:SystemRoot
+        $info.Environment['COACH_FREE_DB_PASSWORD']=$env:POSTGRES_PASSWORD
+        foreach($arg in @('-Djdk.httpclient.disableRetryConnect=true','-cp',$cp,'com.aneto.registo_horas_service.security.CoachFreeOnly','FREE_ONLY',$Billing,$VerifiedAt,$Fingerprint,$port)){
+            $info.ArgumentList.Add([string]$arg)
+        }
+        $proc=[Diagnostics.Process]::Start($info)
+        $proc.StandardInput.BaseStream.Write($key,0,$key.Length)
+        $proc.StandardInput.Close()
+        if(!$proc.WaitForExit(90000)){$proc.Kill();throw 'Pilot timeout'}
+        if($proc.ExitCode){throw 'Pilot blocked. Do not retry.'}
+    } finally {docker stop $id | Out-Null}
+} finally {
+    [array]::Clear($key,0,$key.Length)
+    Remove-Item Env:POSTGRES_PASSWORD -ErrorAction SilentlyContinue
+}
