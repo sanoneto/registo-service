@@ -1,11 +1,11 @@
 param(
-    [switch]$ResumeAfterSingle,
+    [switch]$Conversation35,
     [Parameter(Mandatory)][long]$VerifiedAt,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$Fingerprint,
     [Parameter(Mandatory)][ValidateSet('UNLINKED')][string]$Billing
 )
 $ErrorActionPreference='Stop'
-if(!$ResumeAfterSingle){throw 'Explicit recovery required'}
+if(!$Conversation35){throw 'Explicit conversation mode required'}
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -82,7 +82,7 @@ try {
         $info.Environment.Clear()
         $info.Environment['SystemRoot']=$env:SystemRoot
         $info.Environment['COACH_FREE_DB_PASSWORD']=$password
-        foreach($arg in @('-Djdk.httpclient.disableRetryConnect=true','-cp',$cp,'com.aneto.registo_horas_service.security.CoachFreeOnly','FREE_ONLY',$Billing,$VerifiedAt,$Fingerprint,$port,'RESUME_AFTER_SINGLE')){
+        foreach($arg in @('-Djdk.httpclient.disableRetryConnect=true','-cp',$cp,'com.aneto.registo_horas_service.security.CoachFreeOnly','FREE_ONLY',$Billing,$VerifiedAt,$Fingerprint,$port,'CONVERSATION_35')){
             $info.ArgumentList.Add([string]$arg)
         }
         $proc=[Diagnostics.Process]::Start($info)

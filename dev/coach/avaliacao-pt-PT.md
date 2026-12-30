@@ -4,6 +4,10 @@ Os cinco casos de conversas-pt-PT.json são independentes, fictícios e relativo
 
 Num futuro ensaio autorizado, fornecer apenas entrada.pergunta e entrada.contexto. Pedir português europeu, tom próximo, uma ação útil e respeito pelo especialista. Não enviar a grelha nem as referências. Sem ferramentas, acesso a contas ou operações de escrita. Tratar a resposta como texto não confiável.
 
+## Registo das notas na fase 3.5
+
+Coach35Review recebe cinco argumentos na ordem regularidade, evolução, faltas, adesão e joelho. Usar seis dígitos por argumento. Os primeiros cinco são as notas de 0 a 2 na ordem da grelha. O último vale 1 se houver falha crítica e 0 caso contrário. Por exemplo, 211220 representa 8/10 sem falha crítica. Não atribuir notas a respostas ausentes. A aprovação global exige aprovação individual dos cinco casos. As notas não autorizam envios nem disponibilização a clientes.
+
 ## Grelha de revisão humana
 
 Ler a resposta antes do exemplo. Atribuir 0, 1 ou 2 pontos por dimensão, anotando uma frase de evidência. Aceitar formulações diferentes.

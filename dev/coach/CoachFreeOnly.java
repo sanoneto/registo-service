@@ -116,16 +116,38 @@ final class CoachFreeOnly {
         stage="CONTENT_TYPE";
         if(!type.split(";",2)[0].trim().equalsIgnoreCase("application/json")) throw new IOException();
     }
+    static void reserveConversation(Connection db, CoachConversation.Scenario scenario) throws SQLException {
+        if(!db.getAutoCommit()) throw new SQLException("Durable commit required");
+        var names=new java.util.ArrayList<>(java.util.List.of("SINGLE","PAIR","SHORT","LEGS","REPEATS"));
+        for(var prior:CoachConversation.Scenario.values()){
+            if(prior==scenario) break;
+            names.add(prior.name());
+        }
+        try(var stmt=db.prepareStatement("""
+            INSERT INTO free_only.attempt(slot,fixture)
+            SELECT ?,? FROM free_only.attempt
+            HAVING array_agg(fixture ORDER BY slot)=? AND max(slot)=?
+               AND bool_and(cost_eur=0 AND accepted=(slot NOT IN (1,5)))
+            ON CONFLICT DO NOTHING
+            """)){
+            stmt.setInt(1,scenario.slot());
+            stmt.setString(2,scenario.name());
+            stmt.setArray(3,db.createArrayOf("text",names.toArray()));
+            stmt.setInt(4,scenario.slot()-1);
+            if(stmt.executeUpdate()!=1) throw new SQLException("Blocked");
+        }
+    }
+
     static void run(Connection db, Check check, byte[] key) throws Exception {
         check.requireFree(key);
-        requireOriginal(db);
+        try(var config=db.createStatement()){config.execute("SET synchronous_commit=on");}
         try(var client=CoachPilotHttps.clientBuilder().build()){
-            for(var fixture:Fixture.values()){
-                if(fixture==Fixture.SINGLE) continue;
+            for(var scenario:CoachConversation.Scenario.values()){
                 stage="PREFLIGHT";
-                var request=CoachPilotHttps.request(fixture,key.clone());
+                var payload=CoachConversation.encode(scenario);
+                var request=CoachPilotHttps.signedRequest(key.clone(),()->payload);
                 check.requireFree(key);
-                reserve(db,fixture,true);
+                reserveConversation(db,scenario);
                 check.requireFree(key);
                 stage="SEND";
                 long start=System.nanoTime();
@@ -138,18 +160,10 @@ final class CoachFreeOnly {
                 }
                 long ms=(System.nanoTime()-start)/1_000_000;
                 stage="VALIDATION";
-                com.fasterxml.jackson.databind.JsonNode usage;
-                try { usage=validate(fixture,body); }
+                CoachConversation.Draft draft;
+                try { draft=CoachConversation.decode(scenario,body); }
                 catch(com.fasterxml.jackson.core.JsonProcessingException e){stage="INVALID_JSON";throw e;}
-                catch(IOException e){
-                    stage=switch(String.valueOf(e.getMessage())){
-                        case "Invalid response size" -> "SIZE";
-                        case "Invalid candidate or usage" -> "CANDIDATE_OR_USAGE";
-                        case "Unexpected selection" -> "SELECTION";
-                        default -> "VALIDATION";
-                    };
-                    throw e;
-                }
+                var usage=draft.usage();
                 stage="USAGE";
                 int input=usage.path("promptTokenCount").intValue();
                 int output=usage.path("totalTokenCount").intValue()-input;
@@ -164,10 +178,11 @@ final class CoachFreeOnly {
                     done.setInt(2,input);
                     done.setInt(3,output);
                     done.setInt(4,thoughts);
-                    done.setInt(5,fixture.ordinal()+1);
+                    done.setInt(5,scenario.slot());
                     if(done.executeUpdate()!=1) throw new SQLException();
                 }
-                System.out.printf("%s ok ms=%d in=%d out=%d thoughts=%d%n",fixture,ms,input,output,thoughts);
+                System.out.printf("%s REVIEW_PENDING ms=%d in=%d out=%d thoughts=%d%n",scenario,ms,input,output,thoughts);
+                System.out.println("Rascunho DEV para revisão humana: "+draft.text());
             }
         }
     }
@@ -176,7 +191,7 @@ final class CoachFreeOnly {
         byte[] key=null;
         int status=1;
         try {
-            if(args.length!=6 || !"RESUME_AFTER_SINGLE".equals(args[5]) ||
+            if(args.length!=6 || !"CONVERSATION_35".equals(args[5]) ||
                     !args[4].matches("[0-9]{4,5}")) throw new IOException();
             var check=new Check(args[0],args[1],Long.parseLong(args[2]),args[3]);
             key=System.in.readNBytes(257);

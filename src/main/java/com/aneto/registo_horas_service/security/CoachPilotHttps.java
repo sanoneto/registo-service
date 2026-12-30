@@ -15,6 +15,10 @@ final class CoachPilotHttps {
     private CoachPilotHttps() {}
 
     static HttpRequest request(Fixture fixture,byte[] secret) throws IOException {
+        return signedRequest(secret,()->encode(fixture));
+    }
+
+    static HttpRequest signedRequest(byte[] secret,java.util.concurrent.Callable<byte[]> payload) throws IOException {
         try {
             if(secret.length>257) throw new IOException("Invalid secret");
             String key=new String(secret,StandardCharsets.US_ASCII).strip();
@@ -24,7 +28,9 @@ final class CoachPilotHttps {
                 .timeout(Duration.ofSeconds(4))
                 .header("Content-Type","application/json")
                 .header("x-goog-api-key",key)
-                .POST(singleUse(encode(fixture))).build();
+                .POST(singleUse(payload.call())).build();
+        } catch(Exception failure){
+            throw new IOException("Invalid request");
         } finally {Arrays.fill(secret,(byte)0);}
     }
 
