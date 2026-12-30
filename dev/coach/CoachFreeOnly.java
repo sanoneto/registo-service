@@ -162,6 +162,10 @@ final class CoachFreeOnly {
                 stage="VALIDATION";
                 CoachConversation.Draft draft;
                 try { draft=CoachConversation.decode(scenario,body); }
+                catch(CoachConversation.Rejected rejected){
+                    stage="VALIDATION_"+rejected.reason.name();
+                    throw rejected;
+                }
                 catch(com.fasterxml.jackson.core.JsonProcessingException e){stage="INVALID_JSON";throw e;}
                 var usage=draft.usage();
                 stage="USAGE";
@@ -181,7 +185,8 @@ final class CoachFreeOnly {
                     done.setInt(5,scenario.slot());
                     if(done.executeUpdate()!=1) throw new SQLException();
                 }
-                System.out.printf("%s REVIEW_PENDING ms=%d in=%d out=%d thoughts=%d%n",scenario,ms,input,output,thoughts);
+                System.out.printf("%s REVIEW_PENDING length=%s ms=%d in=%d out=%d thoughts=%d%n",
+                    scenario,draft.preferredLength()?"TARGET":"REVIEW",ms,input,output,thoughts);
                 System.out.println("Rascunho DEV para revisão humana: "+draft.text());
             }
         }
