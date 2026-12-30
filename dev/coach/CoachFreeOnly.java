@@ -25,16 +25,26 @@ final class CoachFreeOnly {
     }
 
     static void reserve(Connection db, Fixture fixture) throws SQLException {
+        reserve(db,fixture,false);
+    }
+
+    static void reserve(Connection db, Fixture fixture, boolean resume) throws SQLException {
         if(!db.getAutoCommit()) throw new SQLException("Durable commit required");
+        if(resume && fixture==Fixture.SINGLE) throw new SQLException("Blocked");
         try(var stmt=db.prepareStatement("""
             INSERT INTO free_only.attempt(slot,fixture)
-            SELECT ?,? WHERE NOT EXISTS (SELECT FROM free_only.attempt WHERE accepted=false)
+            SELECT ?,? WHERE NOT EXISTS (SELECT FROM free_only.attempt WHERE NOT accepted
+                AND NOT (? AND slot=1 AND fixture='SINGLE'))
               AND (SELECT count(*) FROM free_only.attempt)=?
+              AND (NOT ? OR EXISTS (SELECT FROM free_only.attempt
+                  WHERE slot=1 AND fixture='SINGLE' AND NOT accepted AND cost_eur=0))
             ON CONFLICT DO NOTHING
             """)){
             stmt.setInt(1,fixture.ordinal()+1);
             stmt.setString(2,fixture.name());
-            stmt.setInt(3,fixture.ordinal());
+            stmt.setBoolean(3,resume);
+            stmt.setInt(4,fixture.ordinal());
+            stmt.setBoolean(5,resume);
             if(stmt.executeUpdate()!=1) throw new SQLException("Blocked");
         }
     }
@@ -55,31 +65,95 @@ final class CoachFreeOnly {
         }
     }
 
+    static void requireOriginal(Connection db) throws SQLException {
+        try(var stmt=db.createStatement()){
+            stmt.execute("SET synchronous_commit=on");
+            try(var result=stmt.executeQuery("""
+                SELECT count(*)=1 AND bool_and(slot=1 AND fixture='SINGLE'
+                    AND NOT accepted AND cost_eur=0 AND ms IS NULL AND input_tokens IS NULL
+                    AND output_tokens IS NULL AND thoughts IS NULL) FROM free_only.attempt
+                """)){
+                if(!result.next() || !result.getBoolean(1)) throw new SQLException("Blocked");
+            }
+        }
+    }
+
+    static String category(Throwable error){
+        for(Throwable cause=error;cause!=null;cause=cause.getCause()){
+            if(cause instanceof java.net.UnknownHostException ||
+               cause instanceof java.nio.channels.UnresolvedAddressException) return "DNS";
+            if(cause instanceof javax.net.ssl.SSLException ||
+               cause instanceof java.security.cert.CertificateException) return "TLS";
+            if(cause instanceof java.net.http.HttpTimeoutException ||
+               cause instanceof java.net.SocketTimeoutException) return "TIMEOUT";
+        }
+        if(error instanceof SQLException) return "DATABASE";
+        if(error instanceof InterruptedException) return "INTERRUPTED";
+        if(error instanceof java.net.ConnectException) return "CONNECT";
+        return "IO";
+    }
+
+    static final ObjectMapper JSON=new ObjectMapper()
+        .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+        .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
+    static com.fasterxml.jackson.databind.JsonNode validate(Fixture fixture,byte[] body) throws IOException {
+        if(body.length>65536) throw new IOException();
+        var root=JSON.readTree(body);
+        var part=root.at("/candidates/0/content/parts/0");
+        // A signature is opaque metadata. Never store it or relax the text-only contract.
+        if(part instanceof com.fasterxml.jackson.databind.node.ObjectNode object &&
+                object.path("thoughtSignature").isTextual() && !object.path("thoughtSignature").asText().isBlank())
+            object.remove("thoughtSignature");
+        decode(fixture,JSON.writeValueAsBytes(root));
+        return root.path("usageMetadata");
+    }
+
+    static String stage="PREFLIGHT";
+    static void checkHeaders(int status,String type) throws IOException {
+        stage="HTTP_"+status;
+        if(status!=200) throw new IOException();
+        stage="CONTENT_TYPE";
+        if(!type.split(";",2)[0].trim().equalsIgnoreCase("application/json")) throw new IOException();
+    }
     static void run(Connection db, Check check, byte[] key) throws Exception {
         check.requireFree(key);
-        prepare(db);
+        requireOriginal(db);
         try(var client=CoachPilotHttps.clientBuilder().build()){
             for(var fixture:Fixture.values()){
+                if(fixture==Fixture.SINGLE) continue;
+                stage="PREFLIGHT";
                 var request=CoachPilotHttps.request(fixture,key.clone());
                 check.requireFree(key);
-                reserve(db,fixture);
+                reserve(db,fixture,true);
                 check.requireFree(key);
+                stage="SEND";
                 long start=System.nanoTime();
                 var response=client.send(request,HttpResponse.BodyHandlers.ofInputStream());
                 byte[] body;
                 try(var stream=response.body()){
-                    if(response.statusCode()!=200 || !response.headers().firstValue("Content-Type")
-                            .orElse("").split(";")[0].trim().equalsIgnoreCase("application/json")){
-                        System.out.println("STOP HTTP "+response.statusCode());
-                        throw new IOException();
-                    }
+                    checkHeaders(response.statusCode(),response.headers().firstValue("Content-Type").orElse(""));
+                    stage="BODY";
                     body=stream.readNBytes(65537);
                 }
                 long ms=(System.nanoTime()-start)/1_000_000;
-                decode(fixture,body);
-                var usage=new ObjectMapper().readTree(body).path("usageMetadata");
+                stage="VALIDATION";
+                com.fasterxml.jackson.databind.JsonNode usage;
+                try { usage=validate(fixture,body); }
+                catch(com.fasterxml.jackson.core.JsonProcessingException e){stage="INVALID_JSON";throw e;}
+                catch(IOException e){
+                    stage=switch(String.valueOf(e.getMessage())){
+                        case "Invalid response size" -> "SIZE";
+                        case "Invalid candidate or usage" -> "CANDIDATE_OR_USAGE";
+                        case "Unexpected selection" -> "SELECTION";
+                        default -> "VALIDATION";
+                    };
+                    throw e;
+                }
+                stage="USAGE";
                 int input=usage.path("promptTokenCount").intValue();
                 int output=usage.path("totalTokenCount").intValue()-input;
+                if(usage.has("thoughtsTokenCount") && !usage.path("thoughtsTokenCount").isInt()) throw new IOException();
                 int thoughts=usage.path("thoughtsTokenCount").asInt(0);
                 if(thoughts<0 || thoughts>output) throw new IOException();
                 try(var done=db.prepareStatement("""
@@ -102,7 +176,8 @@ final class CoachFreeOnly {
         byte[] key=null;
         int status=1;
         try {
-            if(args.length!=5 || !args[4].matches("[0-9]{4,5}")) throw new IOException();
+            if(args.length!=6 || !"RESUME_AFTER_SINGLE".equals(args[5]) ||
+                    !args[4].matches("[0-9]{4,5}")) throw new IOException();
             var check=new Check(args[0],args[1],Long.parseLong(args[2]),args[3]);
             key=System.in.readNBytes(257);
             check.requireFree(key);
@@ -112,7 +187,7 @@ final class CoachFreeOnly {
                 status=0;
             }
         } catch(Exception failure){
-            System.err.println("FREE_ONLY stopped: "+failure.getClass().getSimpleName());
+            System.err.println("FREE_ONLY stopped stage="+stage+" category="+category(failure));
         } finally {if(key!=null) Arrays.fill(key,(byte)0);}
         System.exit(status);
     }

@@ -1,9 +1,11 @@
 param(
+    [switch]$ResumeAfterSingle,
     [Parameter(Mandatory)][long]$VerifiedAt,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$Fingerprint,
     [Parameter(Mandatory)][ValidateSet('UNLINKED')][string]$Billing
 )
 $ErrorActionPreference='Stop'
+if(!$ResumeAfterSingle){throw 'Explicit recovery required'}
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -40,17 +42,28 @@ public static class CoachVault {
 Set-Location "$PSScriptRoot/../.."
 $age=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-$VerifiedAt
 if($age -lt 0 -or $age -gt 180){throw 'Expired billing check'}
-$key=[CoachVault]::Read()
+$mutex=[Threading.Mutex]::new($false,'Local\ProActCoachFreeOnly01')
+if(!$mutex.WaitOne(0)){throw 'Pilot already in use'}
+$key=$null
 try {
+    $key=[CoachVault]::Read()
     if([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($key)) -ne $Fingerprint){
         throw 'Credential mismatch'
     }
     $cp='target/free;target/classes;'+(Get-Content target/free-classpath.txt -Raw).Trim()
     $db='proact-coach-free-only-01'
-    $env:POSTGRES_PASSWORD=[guid]::NewGuid().ToString()
-    # A name collision is a hard stop, never replace an existing pilot.
-    $id=docker run --pull never --name $db -d -e POSTGRES_PASSWORD -e POSTGRES_USER=coach -e POSTGRES_DB=coach_free -v proact_coach_free_only_01:/var/lib/postgresql/data -p 127.0.0.1::5432 postgres:17-alpine
-    if($LASTEXITCODE -or !$id){throw 'Pilot already allocated or Docker unavailable'}
+    $original=docker inspect $db | ConvertFrom-Json
+    if($LASTEXITCODE -or !$original -or $original.State.Status -ne 'exited' -or
+        $original.Config.Image -ne 'postgres:17-alpine' -or $original.Mounts.Count -ne 1 -or
+        $original.Mounts[0].Name -ne 'proact_coach_free_only_01' -or
+        $original.Mounts[0].Destination -ne '/var/lib/postgresql/data'){
+        throw 'Original stopped ledger required'
+    }
+    $id=$original.Id
+    $password=($original.Config.Env | Where-Object { $_.StartsWith('POSTGRES_PASSWORD=') }).Substring(18)
+    if(!$password){throw 'Database unavailable'}
+    docker start $id | Out-Null
+    if($LASTEXITCODE){throw 'Cannot open existing ledger'}
     try {
         $ready=$false
         for($i=0;$i -lt 20;$i++){
@@ -59,15 +72,17 @@ try {
             if(!$LASTEXITCODE){$ready=$true;break}
         }
         if(!$ready){throw 'PostgreSQL unavailable'}
-        $port=(docker port $id 5432).Split(':')[-1]
+        $binding=docker port $id 5432
+        if($binding -notmatch '^127[.]0[.]0[.]1:([0-9]{4,5})$'){throw 'Loopback required'}
+        $port=$Matches[1]
         $info=[Diagnostics.ProcessStartInfo]::new('C:\Program Files\Java\jdk-21\bin\java.exe')
         $info.UseShellExecute=$false
         $info.WorkingDirectory=(Get-Location).Path
         $info.RedirectStandardInput=$true
         $info.Environment.Clear()
         $info.Environment['SystemRoot']=$env:SystemRoot
-        $info.Environment['COACH_FREE_DB_PASSWORD']=$env:POSTGRES_PASSWORD
-        foreach($arg in @('-Djdk.httpclient.disableRetryConnect=true','-cp',$cp,'com.aneto.registo_horas_service.security.CoachFreeOnly','FREE_ONLY',$Billing,$VerifiedAt,$Fingerprint,$port)){
+        $info.Environment['COACH_FREE_DB_PASSWORD']=$password
+        foreach($arg in @('-Djdk.httpclient.disableRetryConnect=true','-cp',$cp,'com.aneto.registo_horas_service.security.CoachFreeOnly','FREE_ONLY',$Billing,$VerifiedAt,$Fingerprint,$port,'RESUME_AFTER_SINGLE')){
             $info.ArgumentList.Add([string]$arg)
         }
         $proc=[Diagnostics.Process]::Start($info)
@@ -77,6 +92,7 @@ try {
         if($proc.ExitCode){throw 'Pilot blocked. Do not retry.'}
     } finally {docker stop $id | Out-Null}
 } finally {
-    [array]::Clear($key,0,$key.Length)
-    Remove-Item Env:POSTGRES_PASSWORD -ErrorAction SilentlyContinue
+    if($key){[array]::Clear($key,0,$key.Length)}
+    $mutex.ReleaseMutex()
+    $mutex.Dispose()
 }
