@@ -113,6 +113,15 @@ class FitnessRoutesTest {
         assertTrue(alternative.reduced());
         assertEquals(2,alternative.days().size());
         assertEquals(6,alternative.requested());
+        var review = mock(com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse.HybridReview.class);
+        var weeks = java.util.stream.IntStream.rangeClosed(1,4).mapToObj(i ->
+                new com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse.Week(i,"Rever",12,96,1800)).toList();
+        when(review.weeks()).thenReturn(weeks);
+        var proposed = alternative.withReview(review);
+        assertEquals(weeks, proposed.weeks());
+        assertEquals(alternative.days(), proposed.days());
+        assertTrue(proposed.reduced());
+        assertTrue(alternative.weeks().isEmpty());
         assertThrows(ResponseStatusException.class,()->PrescriptionGeneration.preview(c,r,false,RecoveryPolicy.State.SUSPEND));
         assertThrows(ResponseStatusException.class,()->PrescriptionGeneration.preview(c,r,true,RecoveryPolicy.State.UNKNOWN));
         when(c.readiness().assessedEntry()).thenReturn(true);

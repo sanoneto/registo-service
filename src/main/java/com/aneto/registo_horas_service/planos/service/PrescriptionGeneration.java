@@ -96,7 +96,12 @@ public class PrescriptionGeneration {
     }
 
     // Advisory only. No executable plan, exercise IDs or entitlement are issued here.
-    public record FitnessPreview(int requested, boolean complementary, boolean reduced, List<DayDose> days) {}
+    public record FitnessPreview(int requested, boolean complementary, boolean reduced, List<DayDose> days,
+                                 List<TrainingPlanResponse.Week> weeks) {
+        FitnessPreview withReview(TrainingPlanResponse.HybridReview review) {
+            return new FitnessPreview(requested, complementary, reduced, days, List.copyOf(review.weeks()));
+        }
+    }
     public record DayDose(java.time.DayOfWeek day, int seconds, int availableMinutes, int sets,
                           Integer minPercent, Integer maxPercent) {}
 
@@ -121,7 +126,7 @@ public class PrescriptionGeneration {
         }
         if (days.size() < 2 || days.size() > requested) throw refused("REVIEW_REQUIRED");
         return new FitnessPreview(requested, complementary, context.recovery() == Recovery.REDUCED
-                || state == RecoveryPolicy.State.REDUCED || state == RecoveryPolicy.State.DELOAD, List.copyOf(days));
+                || state == RecoveryPolicy.State.REDUCED || state == RecoveryPolicy.State.DELOAD, List.copyOf(days), List.of());
     }
 
     public Map<String, Set<String>> goalOptions() {
@@ -199,7 +204,13 @@ public class PrescriptionGeneration {
                                 || effective.recovery() != Recovery.NORMAL || state != RecoveryPolicy.State.READY
                                 || !effective.highEffortIds().isEmpty() || result.plan().sessions().size() != 3) {
                             if (state == RecoveryPolicy.State.UNKNOWN && !sessions.isEmpty()) throw refused("INSUFFICIENT_OBSERVED_HISTORY");
-                            extension = preview(effective, result, request.getCommercialGoal() != null, state);
+                            var draft = preview(effective, result, request.getCommercialGoal() != null, state);
+                            var review = FitnessScope.policy(hybrid).review(evaluation, rule, result,
+                                    fatLoss(request) || request.getCommercialGoal() != null,
+                                    Boolean.TRUE.equals(request.getMaintenance()), false,
+                                    orchestrator.currentCandidates(effective).values(),
+                                    weekPlan -> orchestrator.validateManual(effective, weekPlan));
+                            extension = draft.withReview(review);
                             valid = false;
                         }
                     }
