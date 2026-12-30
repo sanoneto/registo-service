@@ -103,6 +103,90 @@ public class WeeklyPrescriptionPlanner {
                 .flatMap(b -> b.items().stream()).anyMatch(i -> pool.get(i.dose().exerciseId()).metadata().goals().contains(ctx.readiness().goal()));
     }
 
+    // Expand only a validated week. Clinical limits, not the clock, determine the last feasible dose.
+    Draft fitMain(Context ctx, Rule rule, Map<Long,Candidate> pool, Draft seed) {
+        if (!ctx.mainBlockDuration() || !seed.issues().isEmpty() || !TrainingQuality.v1Profile(ctx)
+                || ctx.recovery()!=Recovery.NORMAL || !ctx.highEffortIds().isEmpty()) return seed;
+        var week=new ArrayList<>(seed.plan().sessions());
+        var limits=policy.limits(ctx,rule);
+        var slots=PrescriptionValidator.availability(ctx);
+        var layout=new WeekComposition(ctx,rule,pool,validator,duration,targetPercent);
+        for(int i=0;i<week.size();i++) {
+            var day=week.get(i);
+            int budget=slots.get(day.day())*60;
+            var groups=ctx.weeklyGroups()==null ? List.<String>of() : ctx.weeklyGroups().get(i);
+            var choices=pool.values().stream()
+                    .filter(c -> !TrainingQuality.core(c.id(),c.metadata()) && !spinalDemand(c)
+                            && !Boolean.FALSE.equals(ctx.latestTolerated().get(c.id()))
+                            && c.metadata().goals().contains(ctx.readiness().goal())
+                            && (groups.isEmpty() || WeeklyFocus.priority(groups,c)>0))
+                    .map(c -> ranker.rank(c,ctx,Set.of(),Map.of()))
+                    .sorted(Comparator.comparingInt(Ranked::score).reversed().thenComparingLong(r->r.candidate().id())).toList();
+            for(var rank:choices){
+                var current=week.get(i);
+                if(current.blocks().size()>=30 || duration.mainSeconds(current,pool)>=budget*targetPercent/100)break;
+                if(current.blocks().stream().flatMap(b->b.items().stream())
+                        .anyMatch(item->redundant(rank.candidate(),pool.get(item.dose().exerciseId()))))continue;
+                var trial=new Session(day.day(),new ArrayList<>(current.blocks()),day.preparation());
+                week.set(i,trial);
+                if(tryBlock(ctx,List.of(rank),rule,week,trial,budget/60,pool,limits,false)){
+                    week.set(i,layout.order(trial));
+                    if(validChange(ctx,rule,pool,seed.plan(),week))continue;
+                }
+                week.set(i,current);
+            }
+            // One additional set at most per low-demand movement, only within the protocol and weekly caps.
+            for(int j=0;j<week.get(i).blocks().size();j++){
+                var current=week.get(i);
+                if(duration.mainSeconds(current,pool)>=budget*targetPercent/100)break;
+                var b=current.blocks().get(j);
+                if(b.purpose()!=Purpose.WORK || b.items().size()!=1)continue;
+                var item=b.items().getFirst();
+                var d=item.dose();
+                var c=pool.get(d.exerciseId());
+                if(spinalDemand(c) || extraRisk(ctx,c) || d.sets()>=rule.sequence().getFirst().sets().max()
+                        || d.percent1rm()==null || d.percent1rm()>75 || item.holdSeconds()>0)continue;
+                var dose=new OptPhasePolicy.ExerciseDose(d.exerciseId(),d.catalogRevision(),d.role(),d.sets()+1,
+                        d.reps(),d.tempo(),d.percent1rm(),d.lowLoadHighVelocityObserved());
+                var blocks=new ArrayList<>(current.blocks());
+                blocks.set(j,new Block(Purpose.WORK,List.of(new Item(dose,0)),0,b.restAfterRoundSeconds()));
+                week.set(i,new Session(day.day(),blocks,day.preparation()));
+                if(!validChange(ctx,rule,pool,seed.plan(),week))week.set(i,current);
+            }
+            var current=week.get(i);
+            var blocks=new ArrayList<>(current.blocks());
+            int gap=budget-duration.mainSeconds(current,pool);
+            int last=-1;
+            for(int j=0;j<blocks.size();j++)if(blocks.get(j).purpose()==Purpose.WORK)last=j;
+            // Each rest is repeated after every set except the very last one.
+            for(int j=0;j<=last && gap>0;j++){
+                var block=blocks.get(j);
+                if(block.purpose()!=Purpose.WORK)continue;
+                int pauses=block.items().getFirst().dose().sets()-(j==last?1:0);
+                if(pauses<=0)continue;
+                int increase=Math.min(gap/pauses,rule.restAfterBlockSeconds().max()-block.restAfterRoundSeconds());
+                if(increase<=0)continue;
+                blocks.set(j,new Block(Purpose.WORK,block.items(),block.restBetweenExercisesSeconds(),
+                        block.restAfterRoundSeconds()+increase));
+                gap-=increase*pauses;
+            }
+            week.set(i,new Session(day.day(),List.copyOf(blocks),day.preparation()));
+            if(!validChange(ctx,rule,pool,seed.plan(),week))week.set(i,current);
+        }
+        return describe(ctx,pool,new Plan(seed.plan().protocolVersion(),seed.plan().policyVersion(),List.copyOf(week)));
+    }
+
+    private boolean extraRisk(Context ctx,Candidate c){
+        return Boolean.FALSE.equals(ctx.latestTolerated().get(c.id())) || c.metadata().stabilityDemand()==Level.HIGH
+                || c.metadata().motorControlDemand()==Level.HIGH || TrainingQuality.extraReserve(ctx,c);
+    }
+
+    private boolean validChange(Context ctx,Rule rule,Map<Long,Candidate> pool,Plan seed,List<Session> week){
+        var next=new Plan(seed.protocolVersion(),seed.policyVersion(),week);
+        return validator.validateGenerated(ctx,next,rule,pool).isEmpty()
+                && TrainingQuality.assessPlan(seed,pool).gaps().containsAll(TrainingQuality.assessPlan(next,pool).gaps());
+    }
+
     private Draft describe(Context ctx, Map<Long,Candidate> pool, Plan plan) {
         var selected = new ArrayList<Selection>();
         var covered = EnumSet.noneOf(Pattern.class);
@@ -279,7 +363,7 @@ public class WeeklyPrescriptionPlanner {
                     else {
                         var target = TrainingQuality.dose(context,rule,c,limits);
                         int sets = block.items().getFirst().dose().sets();
-                        if (target.sets() < sets || !append(new TrainingQuality.Target(sets,target.repetitions(),
+                        if (target.sets() < sets || !append(context, new TrainingQuality.Target(sets,target.repetitions(),
                                 target.increase(),target.rest()),List.of(alt),rule,trial,trialDay,
                                 PrescriptionValidator.availability(context).get(day.day()),catalogue,limits)) continue;
                     }
@@ -396,7 +480,7 @@ public class WeeklyPrescriptionPlanner {
             var optimized = compareWeeks(baseline, available, context, rule, catalogue, limits);
             // Leave room for trunk work before filling the week with optional lifts.
             // Only the work search is shortened. Final validation uses the original time limits.
-            if (optimized == null && requestedDays == 2 && catalogue.values().stream()
+            if (!context.mainBlockDuration() && optimized == null && requestedDays == 2 && catalogue.values().stream()
                     .anyMatch(c -> TrainingQuality.core(c.id(), c.metadata()))) {
                 var workBudget = new EnumMap<DayOfWeek, Integer>(DayOfWeek.class);
                 available.forEach((day, minutes) -> workBudget.put(day, Math.max(1, minutes - CORE_SEARCH_RESERVE_MINUTES)));
@@ -488,7 +572,7 @@ public class WeeklyPrescriptionPlanner {
             int target=available.get(day.day())*60;
             int ramp=SessionDurationCalculator.approach(ctx,day,catalogue,raw).stream()
                     .mapToInt(SessionDurationCalculator.Ramp::seconds).sum();
-            int total=SessionDurationCalculator.preparedSeconds(ctx,day,raw+ramp,target);
+            int total=ctx.mainBlockDuration() ? duration.mainSeconds(day,catalogue) : SessionDurationCalculator.preparedSeconds(ctx,day,raw+ramp,target);
             long deficit=Math.max(0,targetPercent*10L-total*1000L/target);
             loss+=deficit*deficit;
         }
@@ -789,7 +873,7 @@ public class WeeklyPrescriptionPlanner {
             int requested=60*available.get(day.day());
             int ramp=SessionDurationCalculator.approach(context,day,catalogue,seconds).stream()
                     .mapToInt(SessionDurationCalculator.Ramp::seconds).sum();
-            int share=SessionDurationCalculator.preparedSeconds(context,day,seconds+ramp,requested)*100/requested;
+            int share=(context.mainBlockDuration() ? duration.mainSeconds(day,catalogue) : SessionDurationCalculator.preparedSeconds(context,day,seconds+ramp,requested))*100/requested;
             usage += Math.min(targetPercent,share);
             // Give each day reaching the requested window a modest preference.
             if (share>=targetPercent && share<=100) value+=6;
@@ -965,7 +1049,7 @@ public class WeeklyPrescriptionPlanner {
                         d.reps(), d.tempo(), d.percent1rm(), false);
                 blocks.set(i, new Block(Purpose.WORK, List.of(new Item(adjusted, item.holdSeconds())),
                         0, block.restAfterRoundSeconds()));
-                if (duration.calculate(session, catalogue).totalSeconds() > available.get(session.day()) * 60
+                if (duration.budgetSeconds(context, session, catalogue) > available.get(session.day()) * 60
                         || !validator.volumeIssues(week,catalogue,limits).isEmpty()) blocks.set(i,block);
                 else restored.add(c.id());
             }
@@ -1064,13 +1148,13 @@ public class WeeklyPrescriptionPlanner {
         if (reserveVolume && profile.sets() > rule.sequence().getFirst().sets().min())
             profile = new TrainingQuality.Target(rule.sequence().getFirst().sets().min(), profile.repetitions(),
                     profile.increase(), profile.rest());
-        if (append(profile, choice, rule, week, session, minutes, catalogue, limits)) return true;
+        if (append(context, profile, choice, rule, week, session, minutes, catalogue, limits)) return true;
         var minimum = rule.sequence().getFirst();
         var compact = new TrainingQuality.Target(minimum.sets().min(), minimum.reps().min(), 0, profile.rest());
-        return !profile.equals(compact) && append(compact, choice, rule, week, session, minutes, catalogue, limits);
+        return !profile.equals(compact) && append(context, compact, choice, rule, week, session, minutes, catalogue, limits);
     }
 
-    private boolean append(TrainingQuality.Target profile, List<Ranked> choice, Rule rule, List<Session> week,
+    private boolean append(Context context, TrainingQuality.Target profile, List<Ranked> choice, Rule rule, List<Session> week,
                            Session session, int minutes, Map<Long, Candidate> catalogue, Limits limits) {
         var items = new ArrayList<Item>();
         for (int i = 0; i < choice.size(); i++) {
@@ -1083,7 +1167,7 @@ public class WeeklyPrescriptionPlanner {
         }
         int rest = profile.rest();
         session.blocks().add(new Block(Purpose.WORK, List.copyOf(items), 0, rest));
-        if (duration.calculate(session, catalogue).totalSeconds() <= minutes * 60
+        if (duration.budgetSeconds(context, session, catalogue) <= minutes * 60
                 && validator.volumeIssues(week, catalogue, limits).isEmpty()) return true;
         session.blocks().removeLast();
         return false;

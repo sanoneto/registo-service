@@ -104,6 +104,7 @@ final class WeekComposition {
     }
 
     int prepared(Session day){
+        if(context.mainBlockDuration())return duration.mainSeconds(day,pool);
         int raw=duration.calculate(day,pool).totalSeconds();
         int extra=SessionDurationCalculator.approach(context,day,pool,raw).stream()
                 .mapToInt(SessionDurationCalculator.Ramp::seconds).sum();
@@ -117,7 +118,7 @@ final class WeekComposition {
         for(var day:week){
             int raw=duration.calculate(day,pool).totalSeconds();
             int max=slots.get(day.day())*60;
-            if(raw>max)return null;
+            if((context.mainBlockDuration()?duration.mainSeconds(day,pool):raw)>max)return null;
             int used=prepared(day);
             int gap=Math.max(0,target-used*100/max);
             if(gap==0)hit++;

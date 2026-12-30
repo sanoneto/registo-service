@@ -61,6 +61,7 @@ public class PrescriptionOrchestrator {
         if (draft.plan() == null) return failure("INSUFFICIENT_ELIGIBILITY", draft.issues());
         var issues = validator.validateGenerated(context, draft.plan(), rule, catalogue);
         if (!issues.isEmpty()) return failure("VALIDATION_REJECTED", issues);
+        if(context.mainBlockDuration())draft=planner.fitMain(context,rule,catalogue,draft);
         var result = result(context, draft.plan(), catalogue, draft.selection());
         if (FitnessScope.policy(hybrid) != null && !draft.issues().isEmpty() && result.plan() != null)
             return new Result("INCOMPLETE_COVERAGE",result.plan(),result.sessionSeconds(),result.sessionDuration(),
@@ -102,12 +103,21 @@ public class PrescriptionOrchestrator {
         var seconds = new EnumMap<DayOfWeek, Integer>(DayOfWeek.class);
         var breakdown = new EnumMap<DayOfWeek, Duration>(DayOfWeek.class);
         plan.sessions().forEach(session -> {
-            var estimate = duration.calculate(session, catalogue);
+            var timed = context.mainBlockDuration() ? new Session(session.day(),session.blocks(),
+                    SessionDurationCalculator.guidedPreparation(context,session)) : session;
+            var estimate = duration.calculate(timed, catalogue);
             var ramps = SessionDurationCalculator.approach(context,session,catalogue,estimate.totalSeconds());
             int extra = ramps.stream().mapToInt(SessionDurationCalculator.Ramp::seconds).sum();
-            estimate = new Duration(estimate.workSeconds(),estimate.restSeconds(),estimate.transitionSeconds(),
+            int complement = duration.complementarySeconds(session,catalogue);
+            // A timed, unloaded postural exercise when a core dose would breach weekly limits.
+            int posture = context.mainBlockDuration() && complement==0 ? 60 : 0;
+            if(context.mainBlockDuration() && complement>0) {
+                var work = session.blocks().stream().filter(b->b.purpose()==Purpose.WORK).toList();
+                if(!work.isEmpty()) complement += work.getLast().restAfterRoundSeconds();
+            }
+            estimate = new Duration(estimate.workSeconds()+posture,estimate.restSeconds(),estimate.transitionSeconds(),
                     estimate.warmUpSeconds()+extra,estimate.coolDownSeconds(),ramps.stream().map(SessionDurationCalculator.Ramp::name).toList(),
-                    duration.complementarySeconds(session,catalogue));
+                    complement+posture);
             seconds.put(session.day(), estimate.totalSeconds());
             breakdown.put(session.day(), estimate);
         });

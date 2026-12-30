@@ -33,7 +33,15 @@ public final class Prescription {
                           @Min(1) @Max(7) Integer preferredFrequency,
                           @Size(max = 453) Set<@PositiveOrZero Long> highEffortIds,
                           @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-                          @Size(min = 1, max = 7) List<@NotEmpty @Size(max = 12) List<@NotBlank String>> weeklyGroups) {
+                          @Size(min = 1, max = 7) List<@NotEmpty @Size(max = 12) List<@NotBlank String>> weeklyGroups,
+                          boolean mainBlockDuration) {
+        public Context(String protocolId, Readiness readiness, Level experience, Recovery recovery,
+                       Set<Equipment> equipment, Set<String> conditions, List<Availability> availability,
+                       Set<Pattern> patterns, Set<Long> preferred, Map<Long,Boolean> tolerated, Set<Long> power,
+                       Integer preferredFrequency, Set<Long> highEffortIds, List<List<String>> weeklyGroups) {
+            this(protocolId, readiness, experience, recovery, equipment, conditions, availability, patterns,
+                    preferred, tolerated, power, preferredFrequency, highEffortIds, weeklyGroups, false);
+        }
         public Context(String protocolId, Readiness readiness, Level experience, Recovery recovery,
                        Set<Equipment> equipment, Set<String> conditions, List<Availability> availability,
                        Set<Pattern> patterns, Set<Long> preferred, Map<Long,Boolean> tolerated, Set<Long> power,

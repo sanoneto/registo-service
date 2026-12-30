@@ -142,7 +142,7 @@ public final class TrainingQuality {
                             .thenComparing(c -> !Boolean.TRUE.equals(ctx.latestTolerated().get(c.id()))).thenComparingLong(Candidate::id)).toList();
             for (var c : options) {
                 session.blocks().add(accessory(c,ctx,rule));
-                if (duration.calculate(session,catalogue).totalSeconds() <= available.get(session.day())*60
+                if (duration.budgetSeconds(ctx,session,catalogue) <= available.get(session.day())*60
                         && validator.volumeIssues(sessions,catalogue,limits).isEmpty()) {
                     used.add(c.id());
                     selections.add(new Selection(session.day(),c.id(),c.revision(),c.name(),0,

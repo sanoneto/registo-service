@@ -194,7 +194,7 @@ public class TrainingProgressionService {
                 || request.recovery() == Recovery.REDUCED ? Recovery.REDUCED : Recovery.NORMAL;
         return new Context(request.protocolId(), readiness, request.experience(), recoveryLevel, request.equipment(),
                 request.declaredConditions(), request.availability(), request.requiredPatterns(), request.preferredIds(),
-                tolerance, request.observedPowerVariants(), request.preferredFrequency(), highEffort, request.weeklyGroups());
+                tolerance, request.observedPowerVariants(), request.preferredFrequency(), highEffort, request.weeklyGroups(), request.mainBlockDuration());
     }
 
     private static Map<Long, SetRecord> latestExerciseRecords(List<TrainingHistory.Session> sessions) {

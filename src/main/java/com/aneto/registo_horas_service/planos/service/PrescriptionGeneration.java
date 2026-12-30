@@ -363,7 +363,7 @@ public class PrescriptionGeneration {
                             result, fatLoss(request) || request.getCommercialGoal() != null, Boolean.TRUE.equals(request.getMaintenance()), false, orchestrator.currentCandidates(evaluation.context()).values(),
                             weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)))
                     .deterministicPrescription(result).plan(toClassic(result, ids, evaluation.context())).build();
-            if (newPlan && guidedNewPlans) response.setSessionGuides(GuidedSessionPlanner.build(evaluation.context(),result,response.getPlan(),
+            if ((newPlan && guidedNewPlans) || evaluation.context().mainBlockDuration()) response.setSessionGuides(GuidedSessionPlanner.build(evaluation.context(),result,response.getPlan(),
                     registry.require(context.protocolId()).label(),orchestrator.currentCandidates(evaluation.context())));
             if (route != null) {
                 route.verify(result,response.getHybridReview());
@@ -373,6 +373,20 @@ public class PrescriptionGeneration {
                 var longitudinal = request.privateRecipient() ? "" : timeline.guidance(UUID.fromString(owner),actor,body,sessions,
                         evaluation.context().recovery() == Recovery.REDUCED);
                 response.setSummary(response.getSummary() + body.guidance() + longitudinal);
+            }
+            if(evaluation.context().mainBlockDuration()){
+                var guides=response.getSessionGuides();
+                if(guides==null || guides.size()!=response.getPlan().size())throw refused("SESSION_GUIDE_INCOMPLETE");
+                var available=PrescriptionValidator.availability(evaluation.context());
+                int shortDays=0;
+                for(int i=0;i<response.getPlan().size();i++){
+                    var guide=guides.get(response.getPlan().get(i).getDay());
+                    int target=available.get(result.plan().sessions().get(i).day())*60;
+                    int main=guide.phases().stream().filter(phase->"WORK".equals(phase.key())).mapToInt(phase->phase.seconds()).sum();
+                    if(main<target)shortDays++;
+                }
+                if(shortDays>0)response.setSummary(response.getSummary()+" · Sessões abaixo da duração principal pedida: "+shortDays+
+                        ". Rever a dose e o equipamento com o especialista antes de aprovar.");
             }
             var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
             if ((v1() || FitnessScope.policy(hybrid) != null) && !quality.gaps().isEmpty())
@@ -386,7 +400,7 @@ public class PrescriptionGeneration {
                 var decisions=preview.recommendations().stream().map(TrainingProgressionService.Recommendation::decision)
                         .filter(d->ids.contains(d.exerciseId())).toList();
                 String criteria=progression.criteria();
-                response.setSummary(response.getSummary()+" Margem operacional mínima de "+marginPercent+"%. "+criteria);
+                response.setSummary(response.getSummary()+(context.mainBlockDuration() ? " Duração pedida para o trabalho principal. Reserve tempo adicional para preparação e retorno. " : " Margem operacional mínima de "+marginPercent+"%. ")+criteria);
                 response.setProgressionSnapshot(new TrainingPlanResponse.ProgressionSnapshot(
                     criteria,
                     step.action().name(),step.reasons(),decisions));
@@ -720,7 +734,8 @@ public class PrescriptionGeneration {
             profile.setObjective("Redução de massa gorda");
         }
         // Reserve time before planning and warm-up allocation. Never shrink an archived intake.
-        var budget = v1() && owner!=null ? availability.stream()
+        boolean mainOnly = Boolean.TRUE.equals(profile.getMainBlockDuration()) && !FitnessScope.active();
+        var budget = v1() && owner!=null && !mainOnly ? availability.stream()
                 .map(a->new Availability(a.day(),a.minutes()*(100-marginPercent)/100)).toList()
                 : List.copyOf(availability);
         var context = new Context(profile.getProtocol(),
@@ -729,7 +744,7 @@ public class PrescriptionGeneration {
                 level, initialRecovery(profile), Set.copyOf(input.equipment()), Set.of(), budget,
                 v1() ? Set.copyOf(TrainingQuality.coveragePatterns()) : Set.of(),
                 preferred == null ? Set.of() : Set.copyOf(preferred), Map.of(), Set.copyOf(power.keySet()), strengthDays, Set.of(),
-                profile.getWeeklyPreferences() == null ? null : profile.getWeeklyPreferences().days().stream().map(List::copyOf).toList());
+                profile.getWeeklyPreferences() == null ? null : profile.getWeeklyPreferences().days().stream().map(List::copyOf).toList(), mainOnly);
         if (v1() && (!TrainingQuality.v1Profile(context) || profile.getCommercialGoal() != null
                 || "Casa".equalsIgnoreCase(profile.getTrainingLocation()))) throw refused("V1_PROFILE_UNAVAILABLE");
         return context;

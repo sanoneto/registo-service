@@ -93,7 +93,9 @@ public class PrescriptionValidator {
         if (!issues.isEmpty()) return List.copyOf(issues);
 
         for (var session : plan.sessions()) {
-            if (duration.calculate(session, catalogue).totalSeconds() > available.get(session.day()) * 60) {
+            int budgeted = context.mainBlockDuration() ? duration.mainSeconds(session, catalogue)
+                    : duration.calculate(session, catalogue).totalSeconds();
+            if (budgeted > available.get(session.day()) * 60) {
                 issues.add("SESSION_DURATION_EXCEEDED:" + session.day());
             }
         }

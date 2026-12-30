@@ -36,7 +36,7 @@ public class DevProfileCoverage {
             var availability=c.availability().stream().map(a->new Availability(a.day(),minutes)).toList();
             var ctx=new Context(c.protocolId(),c.readiness(),c.experience(),c.recovery(),c.equipment(),
                     c.declaredConditions(),availability,c.requiredPatterns(),c.preferredIds(),c.latestTolerated(),
-                    c.observedPowerVariants(),c.preferredFrequency(),c.highEffortIds(),c.weeklyGroups());
+                    c.observedPowerVariants(),c.preferredFrequency(),c.highEffortIds(),c.weeklyGroups(), c.mainBlockDuration());
             var result=engine.generate(ctx);
             var quality=TrainingQuality.assess(result,pool);
             if(minutes==60)issues.addAll(quality.gaps());

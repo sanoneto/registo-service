@@ -63,6 +63,9 @@ public class UserProfileRequest {
     private String trainingLocation;
     private String equipmentAvailable;
     private String durationPerSession;
+    // Absent on archived plans, where minutes referred to the complete session.
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Boolean mainBlockDuration;
 
     private String country;
     private String city;

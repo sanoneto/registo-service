@@ -760,14 +760,7 @@ class IntelligentPrescriptionTest {
         var muscles=List.of(Muscle.QUADRICEPS,Muscle.HAMSTRINGS,Muscle.PECTORALS,Muscle.RHOMBOIDS,Muscle.DELTOIDS,Muscle.LATISSIMUS_DORSI);
         for(int i=0;i<6;i++) for(var stability:Level.values())
             rows.add(row(5000L+rows.size(),patterns.get(i),muscles.get(i),stability,Set.of(),Laterality.BILATERAL));
-        var core=new ExerciseCatalogMetadata(6000L);
-        core.setRevision(4);
-        core.setState(State.VERIFIED);
-        core.setMetadata(new ExerciseMetadata(Set.of(Muscle.ABDOMINALS),Set.of(Muscle.OBLIQUES),Set.of(Pattern.ANTI_EXTENSION),Set.of(Plane.SAGITTAL),
-                Set.of(),Set.of(),Level.LOW,Level.LOW,Level.LOW,Level.LOW,Laterality.ALTERNATING,
-                Set.of(Contraction.ISOMETRIC),Articulation.MULTI_JOINT,EnumSet.allOf(OptPhase.class),EnumSet.allOf(Goal.class),EnumSet.allOf(Level.class),
-                Set.of(Capacity.INDEPENDENT),Set.of(),Set.of(ProtocolRegistry.NASM_MODEL)));
-        rows.add(core);
+        rows.add(verifiedCore());
         var errors=new ArrayList<String>();
         for(var rule:registry.rules()){
             fixtures(rows);
@@ -982,6 +975,100 @@ class IntelligentPrescriptionTest {
         return List.of(a,b);
     }
 
+    private static Context mainBudget(Context c, int minutes) {
+        return new Context(c.protocolId(), c.readiness(), c.experience(), c.recovery(), c.equipment(),
+                c.declaredConditions(), c.availability().stream().map(a -> new Availability(a.day(), minutes)).toList(),
+                c.requiredPatterns(), c.preferredIds(), c.latestTolerated(), c.observedPowerVariants(),
+                c.preferredFrequency(), c.highEffortIds(), c.weeklyGroups(), true);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints={20,45,60,67,75,90})
+    void separateMainDuration(int minutes) throws Exception {
+        fixtures(generalFixtures());
+        var base=context("nasm_estabilizacao", Goal.GENERAL_FITNESS, Level.MODERATE, minutes,2,Set.of(),Set.of());
+        var c=mainBudget(base,minutes);
+        var generated=engine.generate(c);
+        assertNotNull(generated.plan(),generated.issues().toString());
+        var result=engine.validateManual(c,SessionDurationCalculator.prepare(c,generated));
+        assertNotNull(result.plan(),result.issues().toString());
+        var days=result.plan().sessions().stream().map(s ->
+            new com.aneto.registo_horas_service.planos.dto.TrainingDay(s.day().name(),
+                s.blocks().stream().flatMap(b -> b.items().stream()).map(i ->
+                    TrainingExercise.builder().name("Movimento").exerciseId(i.dose().exerciseId()).build()).toList())).toList();
+        var guides=GuidedSessionPlanner.build(c,result,days,"NASM",engine.currentCandidates(c));
+        assertNotNull(guides);
+        for(var session:result.plan().sessions()){
+            var g=guides.get(session.day().name());
+            assertEquals(List.of("WARM_UP","MOBILITY","PREP","WORK","CORE","COOL_DOWN"),g.phases().stream().map(x->x.key()).toList());
+            assertTrue(g.phases().stream().allMatch(x->x.seconds()>0 && !x.instruction().isBlank()));
+            int work=g.phases().get(3).seconds();
+            assertTrue(work<=minutes*60);
+            assertEquals(new SessionDurationCalculator().mainSeconds(session,engine.currentCandidates(c)),work);
+            assertEquals(g.totalSeconds(),g.phases().stream().mapToInt(x->x.seconds()).sum());
+            assertTrue(g.totalSeconds()>work);
+            assertEquals(g,new ObjectMapper().readValue(new ObjectMapper().writeValueAsBytes(g),g.getClass()));
+        }
+    }
+
+    private static ExerciseCatalogMetadata verifiedCore(){
+        var core=new ExerciseCatalogMetadata(6000L);
+        core.setRevision(4);
+        core.setState(State.VERIFIED);
+        core.setMetadata(new ExerciseMetadata(Set.of(Muscle.ABDOMINALS),Set.of(Muscle.OBLIQUES),Set.of(Pattern.ANTI_EXTENSION),Set.of(Plane.SAGITTAL),
+                Set.of(),Set.of(),Level.LOW,Level.LOW,Level.LOW,Level.LOW,Laterality.ALTERNATING,
+                Set.of(Contraction.ISOMETRIC),Articulation.MULTI_JOINT,EnumSet.allOf(OptPhase.class),EnumSet.allOf(Goal.class),EnumSet.allOf(Level.class),
+                Set.of(Capacity.INDEPENDENT),Set.of(),Set.of(ProtocolRegistry.NASM_MODEL)));
+        return core;
+    }
+
+    @Test void completeMainBudget() {
+        var rows=new ArrayList<>(generalFixtures());
+        rows.set(0,row(1001,Pattern.SQUAT,Muscle.QUADRICEPS,Level.LOW,Set.of(),Laterality.UNILATERAL));
+        rows.set(1,row(1002,Pattern.HORIZONTAL_PUSH,Muscle.PECTORALS,Level.LOW,Set.of(),Laterality.UNILATERAL));
+        rows.set(2,row(1003,Pattern.HORIZONTAL_PULL,Muscle.RHOMBOIDS,Level.LOW,Set.of(),Laterality.UNILATERAL));
+        rows.add(row(1011,Pattern.CARRY,Muscle.FOREARMS,Level.LOW,Set.of(),Laterality.UNILATERAL));
+        rows.add(row(1012,Pattern.ISOLATION,Muscle.ROTATOR_CUFF,Level.LOW,Set.of(),Laterality.UNILATERAL));
+        rows.add(row(1007,Pattern.VERTICAL_PUSH,Muscle.DELTOIDS,Level.LOW,Set.of(),Laterality.UNILATERAL));
+        rows.add(row(1008,Pattern.VERTICAL_PULL,Muscle.LATISSIMUS_DORSI,Level.LOW,Set.of(),Laterality.UNILATERAL));
+        rows.add(row(1009,Pattern.ISOLATION,Muscle.BICEPS,Level.LOW,Set.of(),Laterality.UNILATERAL));
+        rows.add(row(1010,Pattern.ISOLATION,Muscle.TRICEPS,Level.LOW,Set.of(),Laterality.UNILATERAL));
+        rows.add(verifiedCore());
+        fixtures(rows);
+        var base=context("nasm_hipertrofia",Goal.HYPERTROPHY,Level.HIGH,75,2,EnumSet.allOf(Equipment.class),Set.of());
+        var tolerated=rows.stream().collect(java.util.stream.Collectors.toMap(ExerciseCatalogMetadata::getExerciseId,r->true));
+        var c=new Context(base.protocolId(),base.readiness(),base.experience(),base.recovery(),base.equipment(),
+                base.declaredConditions(),base.availability(),Set.copyOf(TrainingQuality.coveragePatterns()),Set.of(),tolerated,Set.of(),2,Set.of(),null,true);
+        var result=engine.generate(c);
+        assertNotNull(result.plan(),result.issues().toString());
+        assertTrue(TrainingQuality.assessPlan(result.plan(),engine.currentCandidates(c)).gaps().isEmpty());
+        var times=result.plan().sessions().stream().map(s->new SessionDurationCalculator().mainSeconds(s,engine.currentCandidates(c))).toList();
+        assertTrue(times.contains(4500),()->times.toString()+result.plan().sessions().stream().map(s->s.blocks().stream().map(b->b.items().getFirst().dose().exerciseId()+"x"+b.items().getFirst().dose().sets()).toList()).toList());
+    }
+
+    private static void measureWeekly(PrescriptionOrchestrator engine) throws Exception {
+        var lines=new ArrayList<String>();
+        for(int n:List.of(1,2,3)) {
+            var c=mainBudget(context("nasm_hipertrofia",Goal.HYPERTROPHY,Level.HIGH,75,n,EnumSet.allOf(Equipment.class),Set.of()),75);
+            var r=engine.generate(c);
+            if(r.plan()!=null)for(var day:r.plan().sessions())
+                lines.add("auto "+n+" "+day.day()+" "+new SessionDurationCalculator().mainSeconds(day,engine.currentCandidates(c)));
+        }
+        for(var groups:weeklyExamples())for(int m:List.of(60,75)){
+            var c=mainBudget(focusedWeek(groups,EnumSet.allOf(Equipment.class)),m);
+            var result=engine.generate(c);
+            assertNotNull(result.plan(),result.issues().toString());
+            var pool=engine.currentCandidates(c);
+            assertTrue(WeeklyFocus.issues(c,result.plan(),pool).isEmpty());
+            for(var day:result.plan().sessions()){
+                int work=new SessionDurationCalculator().mainSeconds(day,pool);
+                assertTrue(work>0 && work<=m*60);
+                lines.add(groups.size()+" days "+m+" "+day.day()+" main="+work+" total="+result.sessionSeconds().get(day.day()));
+            }
+        }
+        java.nio.file.Files.write(java.nio.file.Path.of("target/six-duration.txt"),lines);
+    }
+
     private static void verifyWeeklyCatalog(PrescriptionOrchestrator engine, String reportName) throws Exception {
         var report = new ArrayList<String>();
         for (var groups : weeklyExamples()) {
@@ -1036,6 +1123,8 @@ class IntelligentPrescriptionTest {
         row.setRevision(4);
         row.setState(State.VERIFIED);
         var secondary = switch (pattern) {
+            case ISOLATION -> laterality==Laterality.BILATERAL ? Muscle.CALVES : muscle==Muscle.ROTATOR_CUFF ? Muscle.DELTOIDS : Muscle.FOREARMS;
+            case CARRY -> Muscle.TRAPEZIUS;
             case VERTICAL_PUSH -> Muscle.TRICEPS;
             case VERTICAL_PULL -> Muscle.TRAPEZIUS;
             case HORIZONTAL_PUSH -> Muscle.TRICEPS;
@@ -1092,6 +1181,7 @@ class IntelligentPrescriptionTest {
         assertNotNull(before.plan());
         // Exercise the non-certified engine with this verified snapshot before entering either fixed route.
         verifyWeeklyCatalog(engine, "weekly-fitness-matrix");
+        measureWeekly(engine);
         for(String id:List.of("P7","P8")){
             var profile=com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder().fitnessRoute(id).build();
             try(var scope=new FitnessScope(routes,profile)){

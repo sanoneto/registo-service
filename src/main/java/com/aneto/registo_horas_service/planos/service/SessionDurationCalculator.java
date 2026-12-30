@@ -43,9 +43,24 @@ public class SessionDurationCalculator {
         var original = generated.plan();
         var days = original.sessions().stream().map(s -> {
             int free = available.get(s.day()) * 60 - generated.sessionSeconds().get(s.day());
-            return new Session(s.day(),s.blocks(),preparation(context,s,free));
+            return new Session(s.day(),s.blocks(), context.mainBlockDuration() ? guidedPreparation(context, s) : preparation(context,s,free));
         }).toList();
         return new Plan(original.protocolVersion(),original.policyVersion(),days);
+    }
+
+    static PreparationTimes guidedPreparation(Context context, Session session) {
+        // Independent, prescribed preparation, never spare time from the strength block.
+        return preparation(context, session, 5 * 60);
+    }
+
+    int mainSeconds(Session session, Map<Long, Candidate> catalogue) {
+        var work = session.blocks().stream().filter(b -> b.purpose()==Purpose.WORK).toList();
+        var t = calculate(new Session(session.day(),work), catalogue);
+        return t.workSeconds()+t.restSeconds()+t.transitionSeconds();
+    }
+
+    int budgetSeconds(Context context, Session session, Map<Long,Candidate> catalogue) {
+        return context.mainBlockDuration() ? mainSeconds(session,catalogue) : calculate(session,catalogue).totalSeconds();
     }
 
     // Reserve approaches before distributing whole minutes. Do not expand low-load or recovery days.
@@ -99,7 +114,7 @@ public class SessionDurationCalculator {
     record Ramp(String name, int seconds) {}
     static java.util.List<Ramp> approach(Context context, Session session, Map<Long,Candidate> catalogue, int base) {
         if (!TrainingQuality.v1Profile(context) || context.recovery() != Recovery.NORMAL) return java.util.List.of();
-        int remaining = PrescriptionValidator.availability(context).get(session.day()) * 60 - base;
+        int remaining = context.mainBlockDuration() ? Integer.MAX_VALUE : PrescriptionValidator.availability(context).get(session.day()) * 60 - base;
         var patterns = new java.util.HashSet<Object>();
         var steps = new java.util.ArrayList<Ramp>();
         for (var block : session.blocks()) {
