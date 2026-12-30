@@ -1,5 +1,15 @@
 # Coach DEV — FREE_ONLY
 
+## Fase 3.5.2 · piloto 01 encerrado
+
+As dez vagas foram consumidas. As instruções de execução anteriores abaixo são históricas. Não reabrir o contador. Os lançadores PowerShell e Java recusam o arranque antes de ler a chave. O código de retoma reproduz a sequência final 8–10 após os resultados incertos ou rejeitados das vagas 1, 5 e 7. A confirmação de dez entradas foi preservada sem voltar a aceder ao volume. A validação desta fase utiliza exclusivamente uma base descartável.
+
+CoachGuidance permite consultar offline REGULARIDADE, EVOLUCAO, FALTAS, ADESAO e JOELHO no diretório do serviço. Acrescentar --rascunho apenas depois de um pedido explícito. Mostra o texto para revisão sem o transmitir. Não lê dados reais nem cria canais de mensagens. Compilar CoachIndicators no package security com as classes DEV e executar Coach352Check numa base coach_test vazia e isolada.
+
+Os indicadores usam apenas projeções sintéticas do conjunto autorizado. A cobertura mede refeições registadas sobre previstas. Adesão e divergências usam apenas refeições registadas. Um denominador zero devolve ausência de dados. A evolução compara sessões concluídas e calcula a taxa sobre os totais do período. Não se deduz desempenho físico. Não há integração com históricos reais nem objetivos pessoais não fornecidos.
+
+As três respostas em rejeitadas-352.json vieram do piloto com dados fictícios. A revisão profissional atribuiu 6/10, 4/10 e 6/10. As novas respostas locais são referências determinísticas, sem reavaliação do Gemini. Os filtros de linguagem não substituem a revisão humana. Sem alterações à interface, permissões ou fluxos de Training e Nutrition. Os manuais de utilizador mantêm-se aplicáveis.
+
 Comando privado para o programador adulto. Não integrar na aplicação nem disponibilizar a utilizadores. Usar apenas os dez exemplos fixos de CoachGeminiPilot. Manter a autorização monetária em zero.
 
 ## Antes de executar

@@ -117,7 +117,7 @@ final class CoachFreeOnly {
         if(!type.split(";",2)[0].trim().equalsIgnoreCase("application/json")) throw new IOException();
     }
     static void reserveConversation(Connection db, CoachConversation.Scenario scenario) throws SQLException {
-        if(!db.getAutoCommit()) throw new SQLException("Durable commit required");
+        if(!db.getAutoCommit() || scenario.slot()<8 || scenario.slot()>10) throw new SQLException("Blocked");
         var names=new java.util.ArrayList<>(java.util.List.of("SINGLE","PAIR","SHORT","LEGS","REPEATS"));
         for(var prior:CoachConversation.Scenario.values()){
             if(prior==scenario) break;
@@ -127,7 +127,7 @@ final class CoachFreeOnly {
             INSERT INTO free_only.attempt(slot,fixture)
             SELECT ?,? FROM free_only.attempt
             HAVING array_agg(fixture ORDER BY slot)=? AND max(slot)=?
-               AND bool_and(cost_eur=0 AND accepted=(slot NOT IN (1,5)))
+               AND bool_and(cost_eur=0 AND accepted=(slot NOT IN (1,5,7)))
             ON CONFLICT DO NOTHING
             """)){
             stmt.setInt(1,scenario.slot());
@@ -142,7 +142,8 @@ final class CoachFreeOnly {
         check.requireFree(key);
         try(var config=db.createStatement()){config.execute("SET synchronous_commit=on");}
         try(var client=CoachPilotHttps.clientBuilder().build()){
-            for(var scenario:CoachConversation.Scenario.values()){
+            for(var scenario:java.util.List.of(CoachConversation.Scenario.FALTAS,
+                    CoachConversation.Scenario.ADESAO,CoachConversation.Scenario.JOELHO)){
                 stage="PREFLIGHT";
                 var payload=CoachConversation.encode(scenario);
                 var request=CoachPilotHttps.signedRequest(key.clone(),()->payload);
@@ -187,12 +188,19 @@ final class CoachFreeOnly {
                 }
                 System.out.printf("%s REVIEW_PENDING length=%s ms=%d in=%d out=%d thoughts=%d%n",
                     scenario,draft.preferredLength()?"TARGET":"REVIEW",ms,input,output,thoughts);
-                System.out.println("Rascunho DEV para revisão humana: "+draft.text());
+                System.out.write(("Rascunho DEV para revisão humana: "+draft.text()+"\n")
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
         }
     }
 
+    private static final boolean PILOT_01_CLOSED=true;
+
     public static void main(String[] args) {
+        if(PILOT_01_CLOSED){
+            System.err.println("Pilot 01 closed: 10/10");
+            System.exit(1);
+        }
         byte[] key=null;
         int status=1;
         try {

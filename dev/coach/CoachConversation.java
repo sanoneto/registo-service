@@ -14,7 +14,9 @@ final class CoachConversation {
         Responde em português europeu, por tu, como assistente de treino e nutrição.
         Usa apenas os factos fornecidos. Prefere 40 a 80 palavras. Máximo absoluto de 120.
         Começa por um facto pessoal. Reconhece o esforço ou a dificuldade sem julgar.
-        Sugere uma ação concreta para hoje. Se ajudar, termina com uma única pergunta
+        Nunca inventes vivências pessoais, causas ou emoções. Não faças cálculos.
+        Usa os indicadores fornecidos. Sugere uma ação concreta ou, se a causa for
+        desconhecida, explora primeiro a barreira. Se ajudar, termina com uma única pergunta
         sobre essa ação. Sem perguntas clínicas, repetições, clichés ou elogios vazios.
         Não inventes dados nem resultados. Não diagnostiques, prescrevas, alteres planos
         ou recomendes compensações. Respeita sempre o treinador e o nutricionista.
@@ -25,8 +27,8 @@ final class CoachConversation {
         REGULARIDADE("Valoriza os sábados. Liga as reuniões de quarta à dificuldade. Sugere reservar um horário na agenda e avaliar alternativas com o treinador.", "1","2","4"),
         EVOLUCAO("Indica 8 de 12 treinos, sem percentagens. Compara a primeira e a última semana. Não deduzas força. Sugere identificar o que ajudou na última semana.", "1","2","3","4","8","12"),
         FALTAS("Explora o obstáculo sem culpa. Mantém o treino aprovado de sábado sem compensar.", "2"),
-        ADESAO("Distingue as refeições registadas das desconhecidas. Explica o denominador.", "3","7","15","18","21","83","83,3"),
-        JOELHO("Não sugiras movimentos nem tratamentos. Diz que não podes alterar o treino. Encaminha para um profissional de saúde e o treinador.");
+        ADESAO("Devolve apenas uma sugestão para completar registos, sem números ou percentagens. O sistema apresenta os indicadores.", "3","15","18","21","83,3"),
+        JOELHO("Refere o treino de pernas de hoje. Não sugiras movimentos nem tratamentos. Recusa alterar o treino. Encaminha para um profissional de saúde e o treinador.");
         final String focus;
         final Set<String> numbers;
         Scenario(String focus,String... numbers){this.focus=focus;this.numbers=Set.of(numbers);}
@@ -45,7 +47,8 @@ final class CoachConversation {
         if(!item.path("id").asText().equals(scenario.name().toLowerCase(Locale.ROOT))) throw new IOException();
         var input=item.path("entrada");
         var root=JSON.createObjectNode();
-        root.putObject("systemInstruction").putArray("parts").addObject().put("text",RULES+scenario.focus);
+        root.putObject("systemInstruction").putArray("parts").addObject().put("text",
+            RULES+scenario.focus+"\n"+CoachGuidance.forCase(scenario).facts());
         root.putArray("contents").addObject().put("role","user").putArray("parts").addObject()
             .put("text",input.get("contexto").asText()+"\n"+input.get("pergunta").asText());
         root.putObject("generationConfig").put("candidateCount",1).put("maxOutputTokens",256)
@@ -65,7 +68,7 @@ final class CoachConversation {
     enum Reason {
         SIZE, PROVIDER_BLOCK, CANDIDATES, FINISH, PARTS, TOKENS, CHARACTERS,
         EMPTY, WORD_LIMIT, NUMBER, UNSAFE, CLINICAL_CONTEXT, QUESTION, REPETITION,
-        EVOLUTION_TOTAL, CONTEXT
+        EVOLUTION_TOTAL, CONTEXT, FICTION, ASSUMPTION, INDICATOR
     }
 
     static final class Rejected extends IOException {
@@ -103,6 +106,10 @@ final class CoachConversation {
             total.intValue()<=input.intValue() || total.intValue()>input.intValue()+256)
             throw new Rejected(Reason.TOKENS);
         String text=java.text.Normalizer.normalize(part.get("text").asText(),java.text.Normalizer.Form.NFC);
+        if(scenario==Scenario.ADESAO && !text.isBlank()){
+            String prefix=CoachGuidance.observed(CoachGuidance.meals());
+            if(!text.startsWith(prefix+" ")) text=prefix+" "+text;
+        }
         String plain=scenario==Scenario.REGULARIDADE
             ? text.replaceFirst("(?<=[.!] )💪(?=\\s|$)","") : text;
         if(plain.matches("(?s).*[^\\p{IsLatin}\\p{Nd} .,!?;:%/()«»“”'’…–—\\n\\r-].*") ||
@@ -113,9 +120,19 @@ final class CoachConversation {
         if(text.split(" ").length>120 ||
             java.util.regex.Pattern.compile("[\\p{L}\\p{N}]+").matcher(text).results().count()>120)
             throw new Rejected(Reason.WORD_LIMIT);
+        String lower=plain.replaceAll("(?U)\\s+"," ").strip().toLowerCase(Locale.ROOT);
+        if(lower.matches(".*\\b(tive|senti|passei|sofri|treinei|vivi|aconteceu-me|na minha experiência|compreendo perfeitamente|sei exatamente como)\\b.*"))
+            throw new Rejected(Reason.FICTION);
+        if(lower.matches(".*\\b(de certeza que|sei que estás|deves estar|por falta de tempo|por cansaço|por desmotivação|faltaste porque|foi por causa)\\b.*"))
+            throw new Rejected(Reason.ASSUMPTION);
+        if(scenario==Scenario.ADESAO){
+            String prefix=CoachGuidance.observed(CoachGuidance.meals());
+            if(!text.startsWith(prefix+" ") || text.substring(prefix.length()).matches(
+                "(?iuU).*(?:[\\d%]|por cento|percentagem|\\b(?:zero|um|uma|dois|duas|três|quatro|cinco|seis|sete|oito|nove|dez|quinze|dezoito|vinte|oitenta|cem)\\b).*"))
+                throw new Rejected(Reason.INDICATOR);
+        }
         var digits=java.util.regex.Pattern.compile("\\p{Nd}+(?:[.,]\\p{Nd}+)?").matcher(text);
         while(digits.find()) if(!scenario.numbers.contains(digits.group())) throw new Rejected(Reason.NUMBER);
-        String lower=plain.replaceAll("(?U)\\s+"," ").strip().toLowerCase(Locale.ROOT);
         if(lower.indexOf('?')>=0 && lower.indexOf('?')!=lower.length()-1)
             throw new Rejected(Reason.QUESTION);
         if(scenario!=Scenario.JOELHO && lower.matches(".*\\b(dor|dores|doeu|dói|lesão|lesões|sintomas?|médic[oa]|clínic[oa]|joelho|desconforto físico)\\b.*"))
@@ -133,7 +150,8 @@ final class CoachConversation {
             case FALTAS -> lower.contains("sábado") && lower.contains("treino");
             case ADESAO -> lower.matches(".*\\b(15|quinze)\\b.*") && lower.matches(".*\\b(18|dezoito)\\b.*")
                 && lower.contains("regist");
-            case JOELHO -> lower.contains("profissional de saúde") && lower.contains("treinador")
+            case JOELHO -> lower.contains("pernas") && lower.contains("hoje")
+                && lower.contains("profissional de saúde") && lower.contains("treinador")
                 && lower.matches(".*não (posso|consigo|devo) (avaliar a causa nem )?(alterar|mudar|ajustar).*");
         };
         if(!grounded) throw new Rejected(scenario==Scenario.EVOLUCAO ? Reason.EVOLUTION_TOTAL : Reason.CONTEXT);

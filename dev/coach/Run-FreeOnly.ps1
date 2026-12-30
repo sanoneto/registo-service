@@ -5,6 +5,8 @@ param(
     [Parameter(Mandatory)][ValidateSet('UNLINKED')][string]$Billing
 )
 $ErrorActionPreference='Stop'
+$pilot01Closed=$true
+if($pilot01Closed){throw 'Pilot closed: all ten attempts consumed. No credential or container access.'}
 if(!$Conversation35){throw 'Explicit conversation mode required'}
 Add-Type -TypeDefinition @'
 using System;
