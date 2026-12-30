@@ -18,7 +18,7 @@ class CoachGeminiPilotTest {
 
     @Test void onlyFixedSyntheticFixturesAndNoAuthorizedSpend() throws Exception {
         assertEquals(0,AUTHORIZED_MICRO_EUR);
-        assertEquals(1_000_000,PROPOSED_MICRO_EUR);
+        assertEquals(25_000,PROPOSED_MICRO_EUR);
         assertThrows(IllegalArgumentException.class,()->new CoachGeminiPilot(b->null,PROPOSED_MICRO_EUR+1));
         for(var f:Fixture.values()) {
             var pilot=new CoachGeminiPilot(bytes->{

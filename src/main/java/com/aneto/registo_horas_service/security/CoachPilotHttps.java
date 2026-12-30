@@ -23,8 +23,25 @@ final class CoachPilotHttps {
                 .timeout(Duration.ofSeconds(4))
                 .header("Content-Type","application/json")
                 .header("x-goog-api-key",key)
-                .POST(HttpRequest.BodyPublishers.ofByteArray(encode(fixture))).build();
+                .POST(singleUse(encode(fixture))).build();
         } finally {Arrays.fill(secret,(byte)0);}
+    }
+
+    // Refuse a second subscription even if the JDK is configured to retry POST.
+    private static HttpRequest.BodyPublisher singleUse(byte[] payload) {
+        var first=new java.util.concurrent.atomic.AtomicBoolean(true);
+        var body=HttpRequest.BodyPublishers.ofByteArray(payload);
+        return HttpRequest.BodyPublishers.fromPublisher(subscriber -> {
+            if(first.compareAndSet(true,false)) body.subscribe(subscriber);
+            else {
+                var subscription=new java.util.concurrent.Flow.Subscription() {
+                    public void request(long n) {}
+                    public void cancel() {}
+                };
+                subscriber.onSubscribe(subscription);
+                subscriber.onError(new IOException("Replay blocked"));
+            }
+        },payload.length);
     }
 
     interface MockExchange { byte[] reply(HttpRequest request) throws IOException; }
@@ -41,7 +58,7 @@ final class CoachPilotHttps {
     }
 
     static HttpClient.Builder clientBuilder() {
-        return HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
+        return HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2))
             .proxy(ProxySelector.of(null)).followRedirects(HttpClient.Redirect.NEVER);
     }
 

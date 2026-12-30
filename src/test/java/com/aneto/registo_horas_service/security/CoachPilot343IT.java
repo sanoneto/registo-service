@@ -92,7 +92,7 @@ class CoachPilot343IT {
                 byte[] payload=x.getRequestBody().readNBytes(2001);
                 for(var f:Fixture.values()) if(Arrays.equals(payload,encode(f))){
                     int in=mode.equals("max")?2000:150;
-                    int out=mode.equals("max")?500:30;
+                    int out=mode.equals("max")?256:30;
                     var reply=("""
                         {"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"%s"}]}}],
                          "usageMetadata":{"promptTokenCount":%d,"totalTokenCount":%d}}
@@ -130,15 +130,15 @@ class CoachPilot343IT {
         }
     }
 
-    @Test void exactEuroBoundaryThroughTls() throws Exception {
+    @Test void tenthReservationThroughTls() throws Exception {
         db.update("""
             INSERT INTO coach_pilot.reservation(pilot,command,fixture,state,amount)
-            SELECT ?,gen_random_uuid(),'FULL','DONE',2500 FROM generate_series(1,399)
+            SELECT ?,gen_random_uuid(),'FULL','DONE',2500 FROM generate_series(1,9)
             """,pilot);
         try(var client=CoachPilotHttps.clientBuilder().sslContext(trusted).build()){
             var mock=transport(client,listen(valid,"max"));
             runner.simulateHttps(UUID.randomUUID(),Fixture.FULL,mock);
-            assertEquals(1_000_000,total());
+            assertEquals(24_268,total());
             assertFalse(ledger.open(pilot));
             assertThrows(IOException.class,()->runner.simulateHttps(UUID.randomUUID(),Fixture.SINGLE,mock));
             assertEquals(1,hits.get());

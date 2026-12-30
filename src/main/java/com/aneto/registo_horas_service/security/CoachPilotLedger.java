@@ -39,6 +39,7 @@ final class CoachPilotLedger {
                 INSERT INTO coach_pilot.reservation(pilot,command,fixture,state,amount)
                 SELECT ?,?,?,'HELD',? FROM coach_pilot.reservation WHERE pilot=?
                 HAVING coalesce(sum(amount),0)+?<=?
+                   AND count(*) < 10
                    AND count(*) FILTER(WHERE state<>'DONE')=0
                 ON CONFLICT DO NOTHING
                 """,pilot,command,fixture.name(),HOLD,pilot,HOLD,Math.min(authorized,rows.getFirst()))==1;
@@ -76,7 +77,9 @@ final class CoachPilotLedger {
                 throw new IllegalStateException("Reservation already closed");
             Long spent=db.queryForObject(
                 "SELECT sum(amount) FROM coach_pilot.reservation WHERE pilot=?",Long.class,pilot);
-            if(receipt==null || spent+HOLD>cap)
+            long attempts=db.queryForObject(
+                "SELECT count(*) FROM coach_pilot.reservation WHERE pilot=?",Long.class,pilot);
+            if(receipt==null || attempts>=10 || spent+HOLD>cap)
                 db.update("UPDATE coach_pilot.budget SET stopped=true WHERE pilot=?",pilot);
         });
     }

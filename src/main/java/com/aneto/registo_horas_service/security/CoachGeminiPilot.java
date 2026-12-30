@@ -12,7 +12,7 @@ final class CoachGeminiPilot {
     static final URI ENDPOINT=URI.create(
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent");
     static final int AUTHORIZED_MICRO_EUR=0;
-    static final int PROPOSED_MICRO_EUR=1_000_000;
+    static final int PROPOSED_MICRO_EUR=25_000;
     // Conservative scenario only: two simulated micro-EUR per micro-USD.
     static final int HOLD=2*CoachPremium.MAX_COST;
     private static final ObjectMapper JSON=new ObjectMapper()
@@ -40,6 +40,7 @@ final class CoachGeminiPilot {
     }
     private final Simulator simulator;
     private final AtomicInteger remaining;
+    private final AtomicInteger attempts=new AtomicInteger();
 
     CoachGeminiPilot(Simulator simulator, int simulatedMicroEur) {
         if(simulatedMicroEur<0 || simulatedMicroEur>PROPOSED_MICRO_EUR)
@@ -56,16 +57,19 @@ final class CoachGeminiPilot {
             .put("text","Synthetic exercise list. Return only the zero-based indices in original order "
                 +"as a JSON array. Keep repeats. Count: "+fixture.count+". Items: "+fixture.exercises);
         var config=root.putObject("generationConfig").put("candidateCount",1)
-            .put("maxOutputTokens",CoachPremium.MAX_OUTPUT).put("responseMimeType","application/json");
+            .put("maxOutputTokens",256).put("responseMimeType","application/json");
+        config.putObject("thinkingConfig").put("thinkingLevel","MINIMAL");
         config.putObject("responseSchema").put("type","ARRAY").putObject("items").put("type","INTEGER");
         byte[] payload=JSON.writeValueAsBytes(root);
-        if(payload.length>CoachPremium.MAX_INPUT) throw new IOException("Oversized fixture");
+        if(payload.length>768) throw new IOException("Oversized fixture");
         return payload;
     }
 
     // One reservation, no retries. An uncertain or invalid result consumes the whole simulated hold.
     CoachSimulation.Selection simulate(Fixture fixture) throws IOException {
         byte[] body=encode(fixture);
+        if(attempts.getAndUpdate(n -> Math.min(10,n+1))>=10)
+            throw new IllegalStateException("Simulation exhausted");
         if(remaining.getAndUpdate(n -> n>=HOLD ? n-HOLD : n)<HOLD)
             throw new IllegalStateException("Simulation budget exhausted");
         var result=decode(fixture,simulator.generate(body));
@@ -86,7 +90,7 @@ final class CoachGeminiPilot {
         if(root.path("candidates").size()!=1 || !"STOP".equals(candidate.path("finishReason").asText())
                 || !parts.isArray() || parts.size()!=1 || !text.isTextual() || parts.get(0).size()!=1
                 || !input.isInt() || !total.isInt() || input.intValue()<1 || input.intValue()>CoachPremium.MAX_INPUT
-                || total.intValue()<=input.intValue() || total.intValue()>input.intValue()+CoachPremium.MAX_OUTPUT)
+                || total.intValue()<=input.intValue() || total.intValue()>input.intValue()+256)
             throw new IOException("Invalid candidate or usage");
         var indices=CoachSimulation.indices(fixture.count);
         if(!JSON.valueToTree(indices).equals(JSON.readTree(text.textValue())))
