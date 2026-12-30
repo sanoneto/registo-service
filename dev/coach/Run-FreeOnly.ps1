@@ -62,6 +62,7 @@ try {
         $port=(docker port $id 5432).Split(':')[-1]
         $info=[Diagnostics.ProcessStartInfo]::new('C:\Program Files\Java\jdk-21\bin\java.exe')
         $info.UseShellExecute=$false
+        $info.WorkingDirectory=(Get-Location).Path
         $info.RedirectStandardInput=$true
         $info.Environment.Clear()
         $info.Environment['SystemRoot']=$env:SystemRoot
