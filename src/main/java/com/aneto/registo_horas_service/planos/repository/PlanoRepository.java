@@ -176,6 +176,13 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     @Query("SELECT p FROM Plano p WHERE p.id = :id")
     Optional<Plano> findForUpdate(@Param("id") UUID id);
 
+    @Query(value="""
+        SELECT EXISTS (SELECT 1 FROM registos.plano_dados d
+        WHERE d.link=:link AND d.dados->>'validationStatus'='AGUARDA_REVISAO'
+        AND d.dados->'requestReturn' IS NOT NULL)
+        """,nativeQuery=true)
+    boolean awaitingClient(@Param("link") String link);
+
 
     @Query("SELECT p FROM Plano p WHERE (:nome IS NULL OR :nome = '' OR LOWER(p.nomeAluno) LIKE LOWER(CONCAT('%', :nome, '%')))")
     Page<Plano> findByNomeCustom(@Param("nome") String nome, Pageable pageable);
@@ -312,6 +319,8 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     }
     interface DashboardRow {
         UUID getId();
+        Boolean getRequestPending();
+        String getRequestFeedback();
         String getCoach();
         String getPractitioner();
         String getClientUsername();
@@ -328,6 +337,12 @@ public interface PlanoRepository extends JpaRepository<Plano, UUID> {
     // One projection per already-authorised page, never transfer clinical data or invoice identifiers.
     @Query(value = """
         SELECT p.id,u.username AS coach,student.username AS practitioner,client.username AS "clientUsername",d.dados->'userProfile'->>'protocol' AS program,
+          (p.estado_pedido='PENDENTE' AND p.conta_associada AND p.aprovado_em IS NULL
+            AND d.dados->>'validationStatus'='AGUARDA_REVISAO'
+            AND d.dados->'userProfile'->>'studentUsername'=cast(p.cliente_id AS text)) AS "requestPending",
+          CASE WHEN d.dados->'requestReturn'->>'client'=cast(p.cliente_id AS text)
+            AND d.dados->'requestReturn'->>'specialist'=p.especialista
+            THEN d.dados->'requestReturn'->>'feedback' END AS "requestFeedback",
           d.dados->'userProfile'->>'frequencyPerWeek' AS frequency,
           d.dados->'userProfile'->>'durationPerSession' AS duration,
           a.source,a.payment,a.access_state AS access,

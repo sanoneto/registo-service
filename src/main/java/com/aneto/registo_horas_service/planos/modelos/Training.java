@@ -46,6 +46,9 @@ public class Training {
         if (retries < 0 || retries > 5) throw new IllegalArgumentException("Repetições inválidas");
 
         clinicalEligibilityService.requireAutomaticEligibility(userRequest);
+        if (userRequest.getWeeklyPreferences() != null) {
+            throw new IllegalArgumentException("Use o gerador de prescrição determinístico para personalizar a semana.");
+        }
 
         log.info("[TrainingPlan] Início da geração. Semana: {}", weekNumber);
 

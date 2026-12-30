@@ -3,6 +3,7 @@ package com.aneto.registo_horas_service.planos.service;
 import com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest;
 import com.aneto.registo_horas_service.planos.enums.TrainingProtocol;
 import com.aneto.registo_horas_service.planos.modelos.TrainingUtils;
+import com.aneto.registo_horas_service.planos.modelos.WeeklyRules;
 import org.springframework.stereotype.Service;
 
 import java.util.Set;
@@ -29,6 +30,7 @@ public class ProfileValidationService {
 
     public void validateRequest(UserProfileRequest profile, boolean deterministic) {
         if (profile == null) throw new IllegalArgumentException("Informe o perfil do praticante.");
+        WeeklyRules.validate(profile);
         if (profile.getBodyAssessment() != null) {
             if (!deterministic) throw new IllegalArgumentException("Avaliacao corporal apenas no motor local.");
             profile.getBodyAssessment().validate();
@@ -59,6 +61,21 @@ public class ProfileValidationService {
             throw new IllegalArgumentException("O número de refeições deve ser positivo.");
         }
 
+    }
+
+    public void validateClientRequest(UserProfileRequest profile) {
+        validateRequest(profile, true);
+        var screening = profile.getClinicalScreening();
+        if (screening == null || screening.activeRegularly() == null || screening.concerningSymptoms() == null
+                || screening.knownCondition() == null || screening.functionalCapacity() == null) {
+            throw new IllegalArgumentException("Complete a triagem clínica.");
+        }
+        var intake = profile.getPrescriptionIntake();
+        if (profile.privateRecipient() || (intake != null && (intake.initialAssessment() != null
+                || (intake.observedPowerRevisions() != null && !intake.observedPowerRevisions().isEmpty())
+                || (intake.professionallyObservedPreparation() != null && !intake.professionallyObservedPreparation().isEmpty())))) {
+            throw new org.springframework.security.access.AccessDeniedException("A avaliação é reservada ao especialista.");
+        }
     }
 
     private boolean isPositiveFinite(Double value) {

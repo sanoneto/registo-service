@@ -58,6 +58,7 @@ public class TrainingRights {
         if (!professional && (target!=null || !client.equals(actorId)
                 || !(authorization.hasRole(actor,"USER") || authorization.hasRole(actor,"ESTAGIARIO"))))
             throw authorization.inaccessiblePlan();
+        com.aneto.registo_horas_service.planos.modelos.WeeklyRules.validate(profile);
         var digest=fingerprint(profile,target);
         if (rights.start(actorId,command,client,digest)==0) {
             var id=rights.replay(actorId,command,client,digest)

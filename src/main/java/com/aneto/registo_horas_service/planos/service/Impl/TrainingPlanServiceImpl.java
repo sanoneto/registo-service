@@ -98,7 +98,8 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             return loaded.map(data -> guidedView(data, planId)).orElse(null);
         }
 
-        if ((commercial || v1Only || request != null && (request.getPrescriptionIntake() != null || request.getRoutine()!=null)) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
+        if ((commercial || v1Only || request != null && (request.getPrescriptionIntake() != null || request.getRoutine()!=null
+                || request.getWeeklyPreferences()!=null)) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE");
         validatePhase(request, username);
         clinicalEligibility.requireAutomaticEligibility(request, prescriptionGeneration.isPresent());
@@ -124,18 +125,7 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
     @Override
     @Transactional
     public PlanoResponseDTO submitRequest(UserProfileRequest profile, String client) {
-        profileValidation.validateRequest(profile, true);
-        var screening = profile.getClinicalScreening();
-        if (screening == null || screening.activeRegularly() == null || screening.concerningSymptoms() == null
-                || screening.knownCondition() == null || screening.functionalCapacity() == null) {
-            throw new IllegalArgumentException("Complete a triagem clínica.");
-        }
-        var intake = profile.getPrescriptionIntake();
-        if (profile.privateRecipient() || (intake != null && (intake.initialAssessment() != null
-                || (intake.observedPowerRevisions() != null && !intake.observedPowerRevisions().isEmpty())
-                || (intake.professionallyObservedPreparation() != null && !intake.professionallyObservedPreparation().isEmpty())))) {
-            throw new org.springframework.security.access.AccessDeniedException("A avaliação é reservada ao especialista.");
-        }
+        profileValidation.validateClientRequest(profile);
         // O pedido contém só o questionário. A prescrição e a revisão são atos profissionais distintos.
         profile.setStudentUsername(client);
         profile.setProtocol(null);
@@ -151,7 +141,8 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
 
     @Override
     public PlanoResponseDTO iniciarGeracaoAssincrona(UserProfileRequest request, String username, String planId, String specialist) {
-        if ((commercial || v1Only || request != null && (request.getPrescriptionIntake() != null || request.getRoutine()!=null)) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
+        if ((commercial || v1Only || request != null && (request.getPrescriptionIntake() != null || request.getRoutine()!=null
+                || request.getWeeklyPreferences()!=null)) && prescriptionGeneration.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "V1_GENERATOR_UNAVAILABLE");
         validatePhase(request, username);
         clinicalEligibility.requireAutomaticEligibility(request, prescriptionGeneration.isPresent());
@@ -375,6 +366,9 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
 
     private void validateEditedPrescription(TrainingPlanResponse plan, UserProfileRequest profile, boolean clinical,
                                             boolean deload, boolean professionallyReviewed) {
+        if (profile.getWeeklyPreferences() != null) {
+            throw new IllegalArgumentException("A distribuição semanal personalizada requer a revisão da prescrição gerada.");
+        }
         // The editable classic list is authoritative, including for previously mirrored clinical plans.
         trainingValidator.validateForPublication(plan.getPlan(), profile,
                 deload, professionallyReviewed,
@@ -431,6 +425,10 @@ public class TrainingPlanServiceImpl implements TrainingPlanService {
             planoStorage.save(plano.getLink(), stored);
         }
         if (!privateDraft) planoStorage.load(plano.getLink()).map(content -> {
+            if ("AGUARDA_REVISAO".equals(content.getValidationStatus())) {
+                throw new org.springframework.security.access.AccessDeniedException(
+                        "Um questionário submetido pelo cliente não pode mudar de titular.");
+            }
             if (content.getUserProfile() == null) throw new IllegalStateException("Perfil indisponível.");
             boolean hadReview = content.getClinicalReview() != null;
             content.getUserProfile().setStudentUsername(novoUsername);

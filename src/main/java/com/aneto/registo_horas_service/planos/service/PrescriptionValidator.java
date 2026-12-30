@@ -98,6 +98,7 @@ public class PrescriptionValidator {
             }
         }
         issues.addAll(volumeIssues(plan.sessions(), catalogue, limits));
+        issues.addAll(WeeklyFocus.issues(context, plan, catalogue));
         if (!patterns.containsAll(context.requiredPatterns())) issues.add("REQUIRED_MOVEMENT_PATTERNS_NOT_COVERED");
 
         var optSessions = plan.sessions().stream().map(session -> new OptPhasePolicy.Session(session.blocks().stream()

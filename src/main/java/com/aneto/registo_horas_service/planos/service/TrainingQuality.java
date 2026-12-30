@@ -128,9 +128,15 @@ public final class TrainingQuality {
         var used = new HashSet<Long>();
         for (var session : sessions) {
             if (session.blocks().size() >= 30) continue;
+            // Accessory placement may prioritise trunk sessions. Resolve the original calendar
+            // position so exercise variety never overrides an explicit abdominal focus.
+            boolean abdominals = ctx.weeklyGroups() != null && ctx.weeklyGroups()
+                    .get((int) sessions.stream().filter(day -> day.day().compareTo(session.day()) < 0).count())
+                    .contains("ABDOMINAIS");
             var options = catalogue.values().stream().filter(c -> core(c.id(),c.metadata()))
                     .filter(c -> !Boolean.FALSE.equals(ctx.latestTolerated().get(c.id())))
-                    .sorted(Comparator.comparing((Candidate c) -> used.contains(c.id()))
+                    .sorted(Comparator.comparing((Candidate c) -> abdominals && !c.metadata().primaryMuscles().contains(Muscle.ABDOMINALS))
+                            .thenComparing(c -> used.contains(c.id()))
                             .thenComparing(c -> ctx.highEffortIds().contains(c.id()))
                             .thenComparing(c -> !ctx.preferredIds().contains(c.id()))
                             .thenComparing(c -> !Boolean.TRUE.equals(ctx.latestTolerated().get(c.id()))).thenComparingLong(Candidate::id)).toList();

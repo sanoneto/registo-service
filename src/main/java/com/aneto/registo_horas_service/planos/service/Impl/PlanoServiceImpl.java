@@ -68,7 +68,13 @@ public class PlanoServiceImpl implements PlanoService {
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public PlanoResponseDTO lockPlanForUpdate(UUID id) {
-        return toEnrichedResponse(lockedPlan(id));
+        var plan=lockedPlan(id);
+        if (plan.getEstadoPedido()==EstadoPedido.PENDENTE && plan.getLink()!=null
+                && repository.awaitingClient(plan.getLink())) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "O pedido aguarda a resposta do cliente.");
+        }
+        return toEnrichedResponse(plan);
     }
 
     @Override
@@ -233,6 +239,11 @@ public class PlanoServiceImpl implements PlanoService {
                 dto.setNomeEspecialista(row.getCoach());
                 dto.setNomePraticante(row.getPractitioner());
                 dto.setClienteUsername(row.getClientUsername());
+                if (Boolean.TRUE.equals(row.getRequestPending()) && (dto.isResponsavel()
+                        || (!admin && !specialist && principal.equals(String.valueOf(dto.getClienteId()))))) {
+                    dto.setRequestPending(true);
+                    dto.setRequestFeedback(row.getRequestFeedback());
+                }
                 if (!admin && !dto.isResponsavel() && !dto.isDisponivel()) continue;
                 dto.setPrograma(row.getProgram());
                 dto.setFrequencia(row.getFrequency());

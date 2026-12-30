@@ -40,7 +40,7 @@ final class HybridTrainingPolicy {
         required.addAll(TrainingQuality.coveragePatterns());
         return new Context(ctx.protocolId(),ctx.readiness(),ctx.experience(),ctx.recovery(),ctx.equipment(),
                 ctx.declaredConditions(),ctx.availability(),Set.copyOf(required),ctx.preferredIds(),
-                ctx.latestTolerated(),ctx.observedPowerVariants(),ctx.preferredFrequency(),ctx.highEffortIds());
+                ctx.latestTolerated(),ctx.observedPowerVariants(),ctx.preferredFrequency(),ctx.highEffortIds(),ctx.weeklyGroups());
     }
 
     boolean permitsIncrease(Context ctx, ProtocolRegistry.Rule rule, RecoveryPolicy.State state, Plan plan,

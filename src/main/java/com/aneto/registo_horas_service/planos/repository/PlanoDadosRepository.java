@@ -14,4 +14,8 @@ public interface PlanoDadosRepository extends JpaRepository<PlanoDados, String> 
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("SELECT p FROM PlanoDados p WHERE p.link = :key")
     Optional<PlanoDados> findForExecution(@Param("key") String key);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM PlanoDados p WHERE p.link = :key")
+    Optional<PlanoDados> findRequestForUpdate(@Param("key") String key);
 }

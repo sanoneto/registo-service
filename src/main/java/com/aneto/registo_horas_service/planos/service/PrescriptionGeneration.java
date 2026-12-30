@@ -316,6 +316,12 @@ public class PrescriptionGeneration {
                 throw refused(generated.status() + ": " + String.join(", ", generated.issues()));
             }
 
+            var route = !FitnessScope.active() ? null : fitness.select(evaluation.context(), evaluation.preview().recovery().state());
+            if (route != null && (Boolean.TRUE.equals(request.getMaintenance()) || request.getCommercialGoal()!=null))
+                throw refused("FITNESS_ROUTE_NOT_APPLICABLE");
+            if (route != null && evaluation.context().weeklyGroups() != null
+                    && !WeeklyFocus.issues(evaluation.context(), route.plan(), orchestrator.currentCandidates(evaluation.context())).isEmpty())
+                throw refused("WEEKLY_FOCUS_INCOMPATIBLE");
             if(simulation!=null && simulation.active()){
                 if(!v1() || personalization==null || !generated.issues().isEmpty()) throw refused("V1_REQUIRED");
                 var outcome=personalization.personalize(evaluation.context(),generated,
@@ -326,9 +332,6 @@ public class PrescriptionGeneration {
             }
             if (v1() && generated.plan().sessions().size()!=request.getFrequencyPerWeek())
                 throw refused("V1_FREQUENCY_MISMATCH");
-            var route = !FitnessScope.active() ? null : fitness.select(evaluation.context(), evaluation.preview().recovery().state());
-            if (route != null && (Boolean.TRUE.equals(request.getMaintenance()) || request.getCommercialGoal()!=null))
-                throw refused("FITNESS_ROUTE_NOT_APPLICABLE");
             var selected = route == null ? generated.plan() : route.plan();
             var ids = selected.sessions().stream().flatMap(session -> session.blocks().stream())
                     .flatMap(block -> block.items().stream()).map(item -> item.dose().exerciseId())
@@ -642,6 +645,7 @@ public class PrescriptionGeneration {
 
     private Context intake(UserProfileRequest profile, Authentication actor, PlanoResponseDTO existing, String owner) {
         clinical.requireAutomaticEligibility(profile, true);
+        com.aneto.registo_horas_service.planos.modelos.WeeklyRules.validate(profile);
         var input = profile.getPrescriptionIntake();
         if (input == null || input.goal() == null || input.availability() == null || input.equipment() == null
                 || input.professionallyObservedPreparation() == null || (profile.getAlunoTempId() != null && !profile.privateRecipient())
@@ -724,7 +728,8 @@ public class PrescriptionGeneration {
                         Set.copyOf(input.professionallyObservedPreparation()), Capacity.INDEPENDENT, List.of(), assessment != null),
                 level, initialRecovery(profile), Set.copyOf(input.equipment()), Set.of(), budget,
                 v1() ? Set.copyOf(TrainingQuality.coveragePatterns()) : Set.of(),
-                preferred == null ? Set.of() : Set.copyOf(preferred), Map.of(), Set.copyOf(power.keySet()), strengthDays);
+                preferred == null ? Set.of() : Set.copyOf(preferred), Map.of(), Set.copyOf(power.keySet()), strengthDays, Set.of(),
+                profile.getWeeklyPreferences() == null ? null : profile.getWeeklyPreferences().days().stream().map(List::copyOf).toList());
         if (v1() && (!TrainingQuality.v1Profile(context) || profile.getCommercialGoal() != null
                 || "Casa".equalsIgnoreCase(profile.getTrainingLocation()))) throw refused("V1_PROFILE_UNAVAILABLE");
         return context;

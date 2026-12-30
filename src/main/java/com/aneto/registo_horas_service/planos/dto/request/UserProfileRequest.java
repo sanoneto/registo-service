@@ -55,6 +55,9 @@ public class UserProfileRequest {
     @NotNull(message = "A frequência deve ser informada")
     @Min(1) @Max(7)
     private Integer frequencyPerWeek;
+    @lombok.ToString.Exclude
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private WeeklyPreferences weeklyPreferences;
 
     private String objective;
     private String trainingLocation;

@@ -59,6 +59,9 @@ class TrainingSafetyHttpIntegrationTest {
                 mock(ExerciseHistoryRepository.class), ai, new ProfileValidationService(),
                 new ClinicalEligibilityService(), new TrainingValidator(catalog), catalog, storage,
                 helper, async);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "legacyGuide",
+                new com.aneto.registo_horas_service.planos.service.LegacySessionGuide(
+                        mock(WorkoutSessionRepository.class), json, false));
         var authorization = new TrainingExecutionAuthorization(plans, mock(PlanoDbStorage.class), new ClinicalEligibilityService());
         var controller = new TrainingController(service, plans, mock(GuideProgressRepository.class),
                 mock(WorkoutSessionRepository.class),
@@ -264,6 +267,17 @@ class TrainingSafetyHttpIntegrationTest {
                     .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile())))
                     .andExpect(status().isForbidden());
         }
+        verifyNoInteractions(storage, async, ai);
+    }
+
+    @Test
+    void classicReviewCannotReplacePersonalizedDistribution() {
+        var proposal = plan("Agachamento assistido");
+        proposal.getUserProfile().setWeeklyPreferences(
+                new com.aneto.registo_horas_service.planos.dto.request.WeeklyPreferences(List.of(List.of("CORE")), null));
+        var error = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service.createReviewedPlan(proposal, "revisor"));
+        org.junit.jupiter.api.Assertions.assertTrue(error.getMessage().contains("distribuição semanal personalizada"));
         verifyNoInteractions(storage, async, ai);
     }
 

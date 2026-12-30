@@ -92,6 +92,7 @@ public class WeeklyPrescriptionPlanner {
             return describe(ctx,pool,incumbent);
         var original = plan(ctx,rule,pool);
         if (original.plan() != null && complete(ctx,rule,pool,original.plan())) return original;
+        if (ctx.weeklyGroups() != null) return original.plan() == null ? original : insufficient("WEEKLY_FOCUS_INCOMPATIBLE");
         return new CoverageSearch(ctx,rule,pool).solve(original);
     }
 
@@ -219,6 +220,7 @@ public class WeeklyPrescriptionPlanner {
     }
 
     private Draft selectWeek(Context context, Rule rule, Map<Long,Candidate> catalogue) {
+        if (context.weeklyGroups() != null) return buildWeek(context, rule, catalogue);
         Draft draft = balancedPlan(context, rule, catalogue);
         // Compare a second allocation grouping overlapping inferred variants. Same individual
         // exclusions, dose, weekly limits and recovery checks in both searches.
@@ -363,6 +365,11 @@ public class WeeklyPrescriptionPlanner {
         if (rule.sequence().stream().anyMatch(dose -> dose.percent1rm() != null
                 && dose.percent1rm().min() > limits.maxPercent1rm())) return insufficient("PHASE_INTENSITY_INCOMPATIBLE_WITH_RECOVERY");
 
+        if (context.weeklyGroups() != null) {
+            if (!com.aneto.registo_horas_service.planos.modelos.WeeklyRules.validDays(context.weeklyGroups(), requestedDays)
+                    || requestedDays != context.requestedDays()) return insufficient("WEEKLY_FREQUENCY_MISMATCH");
+            minimum = requestedDays;
+        }
         var dayChoices = new ArrayList<List<DayOfWeek>>();
         var days = new ArrayList<>(available.keySet());
         int masks = 1 << days.size();
@@ -380,6 +387,9 @@ public class WeeklyPrescriptionPlanner {
                 .thenComparing(Comparator.comparingInt(TrainingQuality::minimumGap).reversed())
                 .thenComparing(Comparator.comparingInt((List<DayOfWeek> option) -> option.stream()
                         .mapToInt(available::get).sum()).reversed()));
+        if (context.weeklyGroups() != null) {
+            return personalizedWeek(context, rule, catalogue, limits, available, dayChoices);
+        }
         if (TrainingQuality.v1Profile(context) && context.recovery() == Recovery.NORMAL
                 && context.requiredPatterns().containsAll(TrainingQuality.coveragePatterns())) {
             var baseline = dayChoices.stream().filter(daysOption -> daysOption.size() <= 4).toList();
@@ -791,6 +801,31 @@ public class WeeklyPrescriptionPlanner {
                 + (int) selection.stream().filter(s -> context.preferredIds().contains(s.exerciseId())).count()*5;
     }
 
+    private Draft personalizedWeek(Context ctx, Rule rule, Map<Long,Candidate> pool, Limits limits,
+                                  Map<DayOfWeek,Integer> available, List<List<DayOfWeek>> calendars) {
+        for (var groups : ctx.weeklyGroups()) {
+            for (String group : groups) {
+                if (pool.values().stream().noneMatch(c -> WeeklyFocus.priority(List.of(group), c) > 0)) {
+                    return insufficient("WEEKLY_FOCUS_UNAVAILABLE:" + group);
+                }
+            }
+        }
+        // Try only the requested frequency. No silent reduction to a shorter plan.
+        for (var days : calendars) {
+            var budget = new EnumMap<>(available);
+            for (int i = 0; i < days.size(); i++) {
+                if (WeeklyFocus.trunk(ctx.weeklyGroups().get(i))) {
+                    budget.computeIfPresent(days.get(i), (d,m) -> m - CORE_SEARCH_RESERVE_MINUTES);
+                }
+            }
+            for (int offset = 0; offset < days.size(); offset++) {
+                var draft = construct(days, budget, ctx, rule, pool, limits, offset, true, false, false, false);
+                if (draft.plan() != null && validator.validate(ctx, draft.plan(), rule, pool).isEmpty()) return draft;
+            }
+        }
+        return insufficient("WEEKLY_FOCUS_INCOMPATIBLE");
+    }
+
     private Draft construct(List<DayOfWeek> days, Map<DayOfWeek, Integer> available, Context context, Rule rule,
                             Map<Long, Candidate> catalogue, Limits limits, int offset, boolean reserveVolume, boolean timeAware, boolean balance, boolean rotate) {
         var sessions = new ArrayList<Session>();
@@ -828,6 +863,13 @@ public class WeeklyPrescriptionPlanner {
                         && TrainingQuality.press(dayPatterns);
                 boolean coverFirst = timeAware && !reserveVolume;
                 boolean vary = balance && !rotate && TrainingQuality.v1Profile(context);
+                List<String> missing = List.of();
+                if (context.weeklyGroups() != null) {
+                    var direct = EnumSet.noneOf(Muscle.class);
+                    used.forEach(id -> direct.addAll(catalogue.get(id).metadata().primaryMuscles()));
+                    missing = WeeklyFocus.missing(context, days.indexOf(session.day()), direct);
+                }
+                var targets = missing;
                 var assistingToday=EnumSet.noneOf(Muscle.class);
                 if(vary) used.forEach(id->assistingToday.addAll(catalogue.get(id).metadata().secondaryMuscles()));
                 var ranked = catalogue.values().stream()
@@ -845,7 +887,7 @@ public class WeeklyPrescriptionPlanner {
                         .filter(candidate -> rule.paired() || !"nasm_estabilizacao".equals(rule.id())
                                 || !dayPatterns.containsAll(candidate.metadata().patterns()))
                         .map(candidate -> ranker.rank(candidate, context, covered, muscleSets))
-                        .sorted(Comparator.comparingInt((Ranked item) -> item.score()
+                        .sorted(Comparator.comparingInt((Ranked item) -> item.score() + WeeklyFocus.priority(targets, item.candidate())
                                 - (rotate && !context.preferredIds().contains(item.candidate().id()) && selections.stream().anyMatch(s -> s.exerciseId()==item.candidate().id()) ? 1500 : 0)
                                 - (balance ? overlapCost(item.candidate(),accumulated,limits,context) : 0)
                                 - (coverFirst && item.candidate().metadata().laterality()!=Laterality.BILATERAL ? 10000 : 0)
@@ -872,9 +914,12 @@ public class WeeklyPrescriptionPlanner {
         var coreOrder = new ArrayList<>(sessions);
         if (timeAware) coreOrder.sort(Comparator.comparingDouble(s ->
                 (double) duration.calculate(s,catalogue).totalSeconds()/available.get(s.day())));
+        if (context.weeklyGroups() != null) {
+            coreOrder.sort(Comparator.comparing(session -> !WeeklyFocus.trunk(context.weeklyGroups().get(days.indexOf(session.day())))));
+        }
         TrainingQuality.addCore(context, rule, catalogue, coreOrder, selections, PrescriptionValidator.availability(context), limits, duration, validator);
         if (rule.phase() == OptPhase.MUSCULAR_DEVELOPMENT && context.readiness().goal() == Goal.HYPERTROPHY
-                && context.recovery() == Recovery.NORMAL && sessions.size() >= 3)
+                && context.recovery() == Recovery.NORMAL && sessions.size() >= 3 && context.weeklyGroups() == null)
             distributeWork(sessions, selections, available, catalogue, limits);
         if (reserveVolume && rule.phase() == OptPhase.MUSCULAR_DEVELOPMENT)
             restoreTargetSets(context, rule, sessions, available, catalogue, limits,false);

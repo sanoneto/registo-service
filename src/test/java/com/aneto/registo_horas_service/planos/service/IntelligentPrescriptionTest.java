@@ -402,6 +402,7 @@ class IntelligentPrescriptionTest {
                 eligibility.restrictCatalogue(rows.stream().map(row -> row.getExerciseId().toString())
                         .collect(java.util.stream.Collectors.joining(",")));
                 runMatrix(engine,policy,mapper);
+                verifyWeeklyCatalog(engine, "weekly-matrix");
                 var progression = new TrainingProgressionService(null, new RecoveryPolicy(), new ProgressionPolicy("test",2,2),
                         new PhaseTransitionService(registry,opt),registry,engine,eligibility,catalogue);
                 org.springframework.test.util.ReflectionTestUtils.setField(progression,"hybrid",policy);
@@ -930,6 +931,89 @@ class IntelligentPrescriptionTest {
         verify(quota).reserveFinancial(any(),anyInt(),eq(1200));
     }
 
+    @Test
+    void weeklyPersonalizationUsesCatalogAndRejectsChangedFocus() {
+        var rows = new ArrayList<>(generalFixtures());
+        rows.add(row(1007, Pattern.ISOLATION, Muscle.BICEPS, Level.LOW, Set.of(), Laterality.BILATERAL));
+        rows.add(row(1008, Pattern.ISOLATION, Muscle.TRICEPS, Level.LOW, Set.of(), Laterality.BILATERAL));
+        rows.add(row(1009, Pattern.VERTICAL_PUSH, Muscle.DELTOIDS, Level.LOW, Set.of(), Laterality.BILATERAL));
+        rows.add(row(1010, Pattern.VERTICAL_PULL, Muscle.LATISSIMUS_DORSI, Level.LOW, Set.of(), Laterality.BILATERAL));
+        var core=new ExerciseCatalogMetadata(6000L);
+        core.setRevision(4);
+        core.setState(State.VERIFIED);
+        core.setMetadata(new ExerciseMetadata(Set.of(Muscle.ABDOMINALS),Set.of(Muscle.OBLIQUES),Set.of(Pattern.ANTI_EXTENSION),Set.of(Plane.SAGITTAL),
+                Set.of(),Set.of(),Level.LOW,Level.LOW,Level.LOW,Level.LOW,Laterality.ALTERNATING,
+                Set.of(Contraction.ISOMETRIC),Articulation.MULTI_JOINT,EnumSet.allOf(OptPhase.class),EnumSet.allOf(Goal.class),EnumSet.allOf(Level.class),
+                Set.of(Capacity.INDEPENDENT),Set.of(),Set.of(ProtocolRegistry.NASM_MODEL)));
+        rows.add(core);
+        fixtures(rows);
+        var limits = new PrescriptionPolicy("weekly-policy", "25,20,20,15,10,5,5", 8, 12, 10, "3,7,2", "85,95,80");
+        var checks = new PrescriptionValidator(opt, limits, duration, volume);
+        var service = new PrescriptionOrchestrator(registry, opt, eligibility,
+                new WeeklyPrescriptionPlanner(new ExerciseRanker(limits), duration, volume, checks, limits), checks, duration, volume);
+        for (var groups : weeklyExamples()) {
+            var ctx = focusedWeek(groups);
+            var result = service.generate(ctx);
+            assertNotNull(result.plan(), groups + " " + result.issues());
+            assertEquals(groups.size(), result.plan().sessions().size());
+            assertTrue(service.validateManual(ctx,result.plan()).issues().isEmpty());
+            var pool = service.currentCandidates(ctx);
+            assertTrue(TrainingQuality.assessPlan(result.plan(),pool).gaps().isEmpty());
+            for (int i=0; i<groups.size(); i++) {
+                var muscles = EnumSet.noneOf(Muscle.class);
+                for (var block : result.plan().sessions().get(i).blocks())
+                    for (var item : block.items()) muscles.addAll(pool.get(item.dose().exerciseId()).metadata().primaryMuscles());
+                for (var group:groups.get(i))
+                    assertTrue(com.aneto.registo_horas_service.planos.modelos.WeeklyRules.matches(group,muscles));
+            }
+            var changed = new ArrayList<>(groups);
+            changed.set(0,List.of("GEMEOS"));
+            assertNull(service.validateManual(focusedWeek(changed), result.plan()).plan());
+            assertNull(service.generate(focusedWeek(changed)).plan());
+        }
+        assertNull(service.generate(focusedWeek(Collections.nCopies(5,List.of("GLUTEOS")))).plan());
+    }
+
+    private static List<List<List<String>>> weeklyExamples() {
+        var a = List.of(List.of("GLUTEOS","PERNAS"),List.of("CORE"),List.of("GLUTEOS"),
+                List.of("ABDOMINAIS"),List.of("GLUTEOS"));
+        var b = List.of(List.of("PEITO","BICEPS"),List.of("COSTAS","TRICEPS"),
+                List.of("PERNAS"),List.of("OMBROS","CORE"));
+        return List.of(a,b);
+    }
+
+    private static void verifyWeeklyCatalog(PrescriptionOrchestrator engine, String reportName) throws Exception {
+        var report = new ArrayList<String>();
+        for (var groups : weeklyExamples()) {
+            var ctx = focusedWeek(groups, EnumSet.allOf(Equipment.class));
+            var pool = engine.currentCandidates(ctx);
+            var missing = groups.stream().flatMap(List::stream).distinct()
+                    .filter(g -> pool.values().stream().noneMatch(c -> WeeklyFocus.priority(List.of(g), c) > 0)).toList();
+            var result = engine.generate(ctx);
+            if (missing.isEmpty()) {
+                assertNotNull(result.plan(), groups + " " + result.issues());
+                assertTrue(WeeklyFocus.issues(ctx, result.plan(), pool).isEmpty());
+                assertTrue(engine.validateManual(ctx, result.plan()).issues().isEmpty());
+            } else {
+                assertNull(result.plan());
+                assertFalse(result.issues().isEmpty());
+            }
+            report.add(groups.size() + " days | candidates=" + pool.size() + " | unavailable=" + missing
+                    + " | " + result.status() + " | " + result.issues());
+        }
+        java.nio.file.Files.write(java.nio.file.Path.of("target", reportName + ".txt"), report);
+    }
+
+    private static Context focusedWeek(List<List<String>> groups) {
+        return focusedWeek(groups, Set.of(Equipment.DUMBBELL));
+    }
+
+    private static Context focusedWeek(List<List<String>> groups, Set<Equipment> equipment) {
+        var c = context("nasm_hipertrofia", Goal.HYPERTROPHY, Level.HIGH, 60, groups.size(), equipment, Set.of());
+        return new Context(c.protocolId(), c.readiness(), c.experience(), c.recovery(), c.equipment(),
+                c.declaredConditions(), c.availability(), Set.copyOf(TrainingQuality.coveragePatterns()), c.preferredIds(),
+                c.latestTolerated(), c.observedPowerVariants(), groups.size(), Set.of(), groups);
+    }
     private static List<ExerciseCatalogMetadata> generalFixtures() {
         return List.of(
                 row(1001, Pattern.SQUAT, Muscle.QUADRICEPS, Level.LOW, Set.of(), Laterality.BILATERAL),
@@ -1006,6 +1090,8 @@ class IntelligentPrescriptionTest {
         var v1=context(rule.id(),Goal.HYPERTROPHY,Level.HIGH,75,3,EnumSet.allOf(Equipment.class),Set.of());
         var before=engine.generate(v1);
         assertNotNull(before.plan());
+        // Exercise the non-certified engine with this verified snapshot before entering either fixed route.
+        verifyWeeklyCatalog(engine, "weekly-fitness-matrix");
         for(String id:List.of("P7","P8")){
             var profile=com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder().fitnessRoute(id).build();
             try(var scope=new FitnessScope(routes,profile)){

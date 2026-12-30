@@ -31,7 +31,16 @@ public final class Prescription {
                           @NotNull @Size(max = 453) Map<@PositiveOrZero Long, @NotNull Boolean> latestTolerated,
                           @NotNull @Size(max = 453) Set<@PositiveOrZero Long> observedPowerVariants,
                           @Min(1) @Max(7) Integer preferredFrequency,
-                          @Size(max = 453) Set<@PositiveOrZero Long> highEffortIds) {
+                          @Size(max = 453) Set<@PositiveOrZero Long> highEffortIds,
+                          @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                          @Size(min = 1, max = 7) List<@NotEmpty @Size(max = 12) List<@NotBlank String>> weeklyGroups) {
+        public Context(String protocolId, Readiness readiness, Level experience, Recovery recovery,
+                       Set<Equipment> equipment, Set<String> conditions, List<Availability> availability,
+                       Set<Pattern> patterns, Set<Long> preferred, Map<Long,Boolean> tolerated, Set<Long> power,
+                       Integer preferredFrequency, Set<Long> highEffortIds) {
+            this(protocolId, readiness, experience, recovery, equipment, conditions, availability, patterns,
+                    preferred, tolerated, power, preferredFrequency, highEffortIds, null);
+        }
         public Context {
             highEffortIds = highEffortIds == null ? Set.of() : Set.copyOf(highEffortIds);
         }

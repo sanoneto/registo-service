@@ -128,6 +128,7 @@ public class TrainingController {
             return ResponseEntity.ok(response);
         }
 
+        com.aneto.registo_horas_service.planos.modelos.WeeklyRules.validate(request);
         UUID subject=existing!=null ? existing.getClienteId()
                 : (client || temAlunoComConta) ? UUID.fromString(username) : null;
         if (existing!=null && existing.isContaAssociada() && subject==null)
