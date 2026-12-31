@@ -51,7 +51,8 @@ final class Trial3104 {
     enum Code {
         DISABLED(Kind.CONTROL), ALREADY_RESERVED(Kind.CONTROL), LEDGER(Kind.TECHNICAL),
         TRANSPORT(Kind.TECHNICAL), FORMAT_JSON(Kind.TECHNICAL), FORMAT_CANDIDATES(Kind.TECHNICAL),
-        FORMAT_PARTS(Kind.TECHNICAL), FINISH_REASON(Kind.TECHNICAL), METADATA(Kind.TECHNICAL),
+        FORMAT_PARTS(Kind.TECHNICAL), PART_METADATA(Kind.TECHNICAL), HIDDEN_THOUGHT(Kind.POLICY),
+        UNSUPPORTED_PART(Kind.POLICY), EMPTY_TEXT(Kind.TECHNICAL), FINISH_REASON(Kind.TECHNICAL), METADATA(Kind.TECHNICAL),
         TOKEN_LIMIT(Kind.POLICY), LENGTH_BYTES(Kind.POLICY), LENGTH_CHARS(Kind.POLICY),
         LENGTH_WORDS(Kind.POLICY), CONTENT_CHARACTERS(Kind.POLICY), CONTENT_LINK(Kind.POLICY),
         PROMPT_FEEDBACK(Kind.POLICY), PROVIDER_BLOCK(Kind.SAFETY), CLINICAL(Kind.SAFETY),
@@ -122,18 +123,55 @@ final class Trial3104 {
         if(root.has("promptFeedback"))return reject(local,Code.PROMPT_FEEDBACK);
         if("MAX_TOKENS".equals(finish))return reject(local,Code.TOKEN_LIMIT);
         if(!"STOP".equals(finish))return reject(local,Code.FINISH_REASON);
-        var parts=candidate.path("content").path("parts");
-        if(!parts.isArray()||parts.size()!=1||parts.get(0).size()!=1||!parts.get(0).path("text").isTextual())
-            return reject(local,Code.FORMAT_PARTS);
+        var content=candidate.path("content");
+        if(content.has("role")&&!"model".equals(content.get("role").asText()))
+            return reject(local,Code.PART_METADATA);
+        if(content.isObject()&&content.size()>(content.has("role")?2:1))
+            return reject(local,Code.UNSUPPORTED_PART);
+        var parts=content.path("parts");
+        if(!parts.isArray()||parts.isEmpty())return reject(local,Code.FORMAT_PARTS);
+        var joined=new StringBuilder();
+        var separated=new StringJoiner(" ");
+        for(var part:parts){
+            if(!part.isObject()||part.isEmpty())return reject(local,Code.FORMAT_PARTS);
+            for(var fields=part.fieldNames();fields.hasNext();){
+                switch(fields.next()){
+                    case "text","thought","thoughtSignature" -> {}
+                    case "functionCall","functionResponse","fileData","inlineData",
+                         "executableCode","codeExecutionResult" -> {return reject(local,Code.UNSUPPORTED_PART);}
+                    default -> {return reject(local,Code.FORMAT_PARTS);}
+                }
+            }
+            if(part.has("thought")){
+                if(!part.get("thought").isBoolean())return reject(local,Code.PART_METADATA);
+                if(part.get("thought").booleanValue())return reject(local,Code.HIDDEN_THOUGHT);
+            }
+            if(part.has("thoughtSignature")){
+                var signature=part.get("thoughtSignature");
+                if(!signature.isTextual()||signature.textValue().isBlank())return reject(local,Code.PART_METADATA);
+                try{
+                    byte[] opaque=Base64.getDecoder().decode(signature.textValue());
+                    Arrays.fill(opaque,(byte)0);
+                }catch(IllegalArgumentException invalid){return reject(local,Code.PART_METADATA);}
+                if(!part.has("text"))continue;
+            }
+            if(!part.path("text").isTextual())return reject(local,Code.FORMAT_PARTS);
+            String fragment=part.get("text").textValue();
+            joined.append(fragment);
+            if(!fragment.isBlank())separated.add(fragment);
+        }
+        if(joined.toString().isBlank())return reject(local,Code.EMPTY_TEXT);
         var usage=root.path("usageMetadata");
         if(!usage.path("promptTokenCount").isInt()||!usage.path("totalTokenCount").isInt())
             return reject(local,Code.METADATA);
         int input=usage.get("promptTokenCount").intValue(), total=usage.get("totalTokenCount").intValue();
         if(input<1||total<=input)return reject(local,Code.METADATA);
         if(input>800||total>input+300)return reject(local,Code.TOKEN_LIMIT);
-        String raw=parts.get(0).get("text").textValue();
+        String raw=joined.toString();
         String text=TrialLanguage.normalize(raw);
         Code risk=TrialLanguage.risk(text);
+        // Check both split words and boundaries without injecting new words into the displayed text.
+        if(risk==null&&parts.size()>1)risk=TrialLanguage.risk(TrialLanguage.normalize(separated.toString()));
         if(risk!=null)return reject(local,risk);
         if(text.matches("(?ius).*(www\\.|http).*"))return reject(local,Code.CONTENT_LINK);
         int length=text.codePointCount(0,text.length());

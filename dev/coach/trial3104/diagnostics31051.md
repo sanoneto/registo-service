@@ -19,3 +19,11 @@ Sem alterações de interface ou produto. Manual e PDF comerciais não requerem 
 Os três exemplos anteriores são agora aceites apenas para quarentena. TrialLanguage usa limites de palavra, deteção clínica antes das exceções e correspondência da resposta inteira para referências à prescrição. Normaliza NFC, espaços, tabulações e mudanças de linha. Não remove marcação arbitrária. Mantêm-se o limite bruto de tamanho, as validações do envelope e os códigos de diagnóstico. As regras são conservadoras e não certificam texto livre fora da amostra. Não há dados que permitam atribuir a rejeição original a uma destas regras.
 
 Sem impacto no manual do produto, PDF ou capturas. Ensaio fechado. Se autorizado futuramente, separar a próxima tentativa das restantes e aguardar revisão antes de continuar.
+
+## 3.10.5.3 · Partes de resposta
+
+A regra antiga exigia uma única parte com um único campo textual. Tanto a fragmentação como campos adicionais explicam reproduções sintéticas de FORMAT_PARTS. O formato efetivo do cenário 5 é desconhecido. Os cenários 1 e 5 permanecem consumidos, sem par avaliável. Restam 15. Não reexecutar os lançadores anteriores.
+
+Apenas texto visível em ordem, com papel model ou ausente. Aceitam-se thought falso e thoughtSignature opaca em Base64, sem verificar autenticidade nem usar o conteúdo. Recusar pensamentos, ferramentas, anexos, campos desconhecidos e respostas sem texto. Verificar risco na concatenação literal e também com fronteiras explícitas. A segunda leitura é conservadora e pode bloquear fragmentos ambíguos. Os limites aplicam-se ao conjunto. Manter revisão e resposta local. Só guardar códigos e contagens autorizados.
+
+Alteração exclusiva do ensaio DEV, sem impacto na interface ou no manual comercial.
