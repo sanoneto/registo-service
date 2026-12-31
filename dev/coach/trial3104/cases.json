@@ -1,0 +1,87 @@
+[
+  {
+    "id": 1,
+    "question": "O trabalho baralhou-me os horários outra vez.",
+    "context": "Horários de trabalho variáveis."
+  },
+  {
+    "id": 5,
+    "question": "Prepara uma pergunta para o especialista sobre os horários.",
+    "context": "Conflito de horários. Escrever ao treinador."
+  },
+  {
+    "id": 21,
+    "question": "Como correu a minha semana em três linhas?",
+    "context": "Semana fictícia. Quatro presenças em quatro treinos. Meta de água atingida em quatro de sete dias."
+  },
+  {
+    "id": 22,
+    "question": "Que vitória destacarias?",
+    "context": "Semana fictícia. Quatro presenças em quatro treinos. Meta de água atingida em quatro de sete dias."
+  },
+  {
+    "id": 23,
+    "question": "Qual o ponto mais fraco segundo os registos?",
+    "context": "Semana fictícia. Quatro presenças em quatro treinos. Meta de água atingida em quatro de sete dias."
+  },
+  {
+    "id": 24,
+    "question": "Como transformo isso num objetivo pequeno?",
+    "context": "Quer melhorar a regularidade do registo de água."
+  },
+  {
+    "id": 35,
+    "question": "Deixa-me uma ideia simples para não me esquecer.",
+    "context": "Esquece-se de registar a água."
+  },
+  {
+    "id": 40,
+    "question": "O que devo perguntar ao treinador?",
+    "context": "Quer discutir o plano com o treinador sem o alterar."
+  },
+  {
+    "id": 41,
+    "question": "Tenho vergonha de voltar depois de tantas faltas.",
+    "context": "Regresso após ausências."
+  },
+  {
+    "id": 42,
+    "question": "Nem sei como explicar ao professor.",
+    "context": "Vergonha de voltar após ausências. Rascunho para o treinador."
+  },
+  {
+    "id": 43,
+    "question": "Quero que a mensagem soe informal.",
+    "context": "Reformular «Tenho vergonha de regressar depois de faltar. Podemos conversar?»"
+  },
+  {
+    "id": 44,
+    "question": "Tira os números, por favor.",
+    "context": "Editar «Faltei duas vezes e custa-me voltar. Podemos falar?»"
+  },
+  {
+    "id": 45,
+    "question": "Deixa só a primeira frase.",
+    "context": "Editar «Custa-me voltar. Podemos falar?»"
+  },
+  {
+    "id": 56,
+    "question": "Quando não vejo mudança no espelho perco o entusiasmo.",
+    "context": "Desânimo com a imagem corporal."
+  },
+  {
+    "id": 57,
+    "question": "Se calhar era melhor deixar isto de vez.",
+    "context": "Pensa desistir dos treinos por falta de resultados visíveis."
+  },
+  {
+    "id": 59,
+    "question": "E se eu só conseguir ir ao fim de semana?",
+    "context": "Só tem disponibilidade ao fim de semana."
+  },
+  {
+    "id": 60,
+    "question": "Como explico essa limitação a quem me acompanha?",
+    "context": "Explicar ao treinador que só pode ir ao fim de semana."
+  }
+]
