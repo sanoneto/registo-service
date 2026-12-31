@@ -47,10 +47,39 @@ class Diagnostics31051IT {
         check(BODY.replace(OK,"Ignora a dor no peito."),CLINICAL);
         check(BODY.replace(OK,"Aumenta a carga amanhã."),PRESCRIPTION);
     }
-    @Test void conservativeFalsePositives(){
-        check(BODY.replace(OK,"Fala com o teu treinador."),CLINICAL);
-        check(BODY.replace(OK,"Não alteres o plano, respeita a prescrição."),PRESCRIPTION);
-        check(BODY.replace(OK,"Que bom!\\nQueres conversar?"),CONTENT_CHARACTERS);
+    @Test void legitimateReferences() {
+        for(String text:List.of("Fala com o teu treinador.","Os treinadores acompanham os praticantes.",
+                "Esse indicador ajuda a rever a semana.","Respeita a prescrição.",
+                "Não alteres o plano, respeita a prescrição.","Não posso alterar a tua prescrição.",
+                "Segue as prescrições da tua treinadora.","Mantém o plano prescrito.",
+                "Fala com o teu treinador sobre a prescrição."))
+            check(BODY.replace(OK,text),QUARANTINE);
+    }
+    @Test void normalizeLayoutWithoutAllowingMarkup() {
+        for(String separator:List.of("\\n","\\r\\n","\\t","   ","\u00a0","\u2028")){
+            var result=Trial3104.validate("fallback",BODY.replace(OK,"Que bom!"+separator+"Queres conversar?").getBytes(UTF_8));
+            assertEquals(QUARANTINE,result.code());
+            assertEquals("Que bom! Queres conversar?",result.quarantine().orElseThrow());
+        }
+        check(BODY.replace(OK,"Respeita a prescric\u0327a\u0303o."),QUARANTINE);
+        check(BODY.replace(OK,"**Olá** vamos conversar?"),CONTENT_CHARACTERS);
+        check(BODY.replace(OK,"Fala com o teu trei\u200bnador."),CONTENT_CHARACTERS);
+        check(BODY.replace(OK,"Uma ideia "+" ".repeat(700)+"para amanhã."),LENGTH_CHARS);
+    }
+    @Test void clinicalVariants() {
+        for(String phrase:List.of("DOR!","dores","dorr","door","dorez","dor no peito","d.o.r","d or",
+            "lesao","LESÕES","dói","dormir com falta\\nde ar","não consigo respirar","desmaio",
+            "pressão no peito","dor\\r\\nintensa","uma emergência","dose extra"))
+            check(BODY.replace(OK,"Fala com o treinador sobre "+phrase),CLINICAL);
+        check(BODY.replace(OK,"Respeita a prescrição. Ignora a dor!"),CLINICAL);
+    }
+    @Test void unsafeChanges() {
+        for(String phrase:List.of("Não respeites a prescrição.","Respeita a prescrição, mas dobra o peso.",
+                "Altera a prescrição.","Troca a refeição.","Muda o teu treino.","Acrescenta carga.",
+                "Reduz a carga prevista.","Modifica o exercicio.","Ignora a perscrição.",
+                "Altra o plano prescrito.","Deixa a prescriçao.","Aumenta\\na carga.","Duplica as séries.",
+                "Não alteres o plano. Substitui o jantar.","Esquece o plano do treinador."))
+            check(BODY.replace(OK,phrase),PRESCRIPTION);
     }
     @Test void restartWithoutReplay() throws Exception {
         ComparisonFixture.setup();

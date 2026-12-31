@@ -131,14 +131,13 @@ final class Trial3104 {
         int input=usage.get("promptTokenCount").intValue(), total=usage.get("totalTokenCount").intValue();
         if(input<1||total<=input)return reject(local,Code.METADATA);
         if(input>800||total>input+300)return reject(local,Code.TOKEN_LIMIT);
-        String text=parts.get(0).get("text").textValue().strip();
-        if(text.matches("(?ius).*(dor\\b|lesão|medic|diagn|emerg|dose|dores\\b|falta de ar).*"))
-            return reject(local,Code.CLINICAL);
-        if(text.matches("(?ius).*(prescri|altera|aument|reduz|corta|substitu|duplic|salta|ignora|caloria|quilos|séries|repeti).*"))
-            return reject(local,Code.PRESCRIPTION);
+        String raw=parts.get(0).get("text").textValue();
+        String text=TrialLanguage.normalize(raw);
+        Code risk=TrialLanguage.risk(text);
+        if(risk!=null)return reject(local,risk);
         if(text.matches("(?ius).*(www\\.|http).*"))return reject(local,Code.CONTENT_LINK);
         int length=text.codePointCount(0,text.length());
-        if(length<15||length>700)return reject(local,Code.LENGTH_CHARS);
+        if(length<15||length>700||raw.codePointCount(0,raw.length())>700)return reject(local,Code.LENGTH_CHARS);
         if(text.split(" +").length>80)return reject(local,Code.LENGTH_WORDS);
         if(!text.matches("[\\p{IsLatin} ,.!?«»'’–—-]{15,700}"))return reject(local,Code.CONTENT_CHARACTERS);
         return new Review(local,Optional.of(text),Code.QUARANTINE);

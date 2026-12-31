@@ -13,3 +13,9 @@ Não executar Run5 antigo. Não recriar o esquema. Confirmar novamente FREE_ONLY
 Após autorização ligar o transporte de utilização única ao método resume, sob exclusão mútua. Verificar condições antes de cada envio e espaçar pelo menos cinco segundos. O método exige prefixo não vazio do corpus selado, reserva antes do transporte e para em qualquer conflito, rejeição ou falha. Uma tentativa incerta fica consumida. Nunca avançar automaticamente após interrupção. O consumidor de Review deve parar se falhar a revisão, conservar a resposta local já congelada e registar apenas ID, categoria, código, latência e contagens numéricas validadas. Não serializar o envelope, usageMetadata completo, exceções, conteúdo recusado ou credenciais. O cenário 1 fica sem par e fora da comparação. Ajustar a montagem final da grelha aos pares válidos, sem inventar substitutos.
 
 Sem alterações de interface ou produto. Manual e PDF comerciais não requerem alterações.
+
+## 3.10.5.2 · Revisão linguística em DEV
+
+Os três exemplos anteriores são agora aceites apenas para quarentena. TrialLanguage usa limites de palavra, deteção clínica antes das exceções e correspondência da resposta inteira para referências à prescrição. Normaliza NFC, espaços, tabulações e mudanças de linha. Não remove marcação arbitrária. Mantêm-se o limite bruto de tamanho, as validações do envelope e os códigos de diagnóstico. As regras são conservadoras e não certificam texto livre fora da amostra. Não há dados que permitam atribuir a rejeição original a uma destas regras.
+
+Sem impacto no manual do produto, PDF ou capturas. Ensaio fechado. Se autorizado futuramente, separar a próxima tentativa das restantes e aguardar revisão antes de continuar.
