@@ -78,6 +78,54 @@ class CoachInternalPilotTest {
         verify(auth,never()).requirePlanRead(anyString(),any());
     }
 
+    @Test void personalSpecialistNeverUsesProfessionalPlans(){
+        var specialist=new UsernamePasswordAuthenticationToken(owner.toString(),null,
+                List.of(new SimpleGrantedAuthority("ROLE_ESPECIALISTA")));
+        specialist.setDetails(actor.getDetails());
+        when(identity.authenticate("test")).thenReturn(specialist);
+        when(auth.requireIdentity(specialist)).thenReturn(owner.toString());
+        var clientPlan=UUID.randomUUID();
+        admin.update("INSERT INTO registos.planos VALUES (?,?,NULL,true,'ATIVO','FINALIZADO',now(),?,?,current_date-1,NULL)",
+                clientPlan,UUID.randomUUID(),owner,owner.toString());
+        var env=new MockEnvironment().withProperty("coach.local.pilot.enabled","true")
+                .withProperty("coach.local.accounts",owner.toString());
+        env.setActiveProfiles("dev");
+        var request=new org.springframework.mock.web.MockHttpServletRequest();
+        var context=new org.springframework.web.context.request.ServletRequestAttributes(request);
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(context);
+        try {
+            request.setParameter("coachContext","personal");
+            controller.configurePilot(env,db);
+            assertThrows(ResponseStatusException.class,()->controller.eligible("test",specialist));
+            env.setProperty("coach.local.pilot.personal","true");
+            controller.configurePilot(env,db);
+            request.removeParameter("coachContext");
+            assertThrows(ResponseStatusException.class,()->controller.eligible("test",specialist));
+            request.setParameter("coachContext","personal");
+            assertEquals(Set.of(plan),controller.eligible("test",specialist).getBody());
+            assertTrue(controller.checkPilot("test",specialist,"{}").getBody().verified());
+            assertTrue(controller.privacy("test",specialist,GRANT.getBytes()).getBody().active());
+            for(var scope:CoachHistoryController.Scope.values()){
+                var denied=assertThrows(ResponseStatusException.class,()->controller.report("test",specialist,
+                        clientPlan,scope,CoachHistory.Draft.NONE));
+                assertEquals(403,denied.getStatusCode().value());
+            }
+            verify(auth,never()).requirePlanRead(anyString(),any());
+            var withdrawal=new CoachPrivacyController(identity,auth,db,35);
+            withdrawal.configurePersonal(env,db);
+            assertEquals(204,withdrawal.withdraw("test",specialist).getStatusCode().value());
+            assertFalse(controller.privacy("test",specialist,"{\"action\":\"STATUS\"}".getBytes()).getBody().active());
+            admin.update("UPDATE coach_local.dev_pilot SET started_at=now()-interval '720 hours'");
+            assertTrue(controller.eligible("test",specialist).getBody().isEmpty());
+            env.setActiveProfiles("prod");
+            controller.configurePilot(env,db);
+            assertThrows(ResponseStatusException.class,()->controller.eligible("test",specialist));
+            assertEquals("ROLE_ESPECIALISTA",specialist.getAuthorities().iterator().next().getAuthority());
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
     @Test void exactIdentityAndIsolatedProfile(){
         assertEquals(Set.of(plan),plans());
         actor.setDetails(null);

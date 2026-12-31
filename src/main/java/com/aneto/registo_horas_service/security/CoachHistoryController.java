@@ -66,10 +66,11 @@ public class CoachHistoryController {
         return Set.copyOf(result);
     }
 
-    private CoachInternalPilot pilot;
+    private CoachInternalPilot pilot, personal;
 
     @Autowired
     void configurePilot(org.springframework.core.env.Environment env, DataSource db) {
+        personal = CoachInternalPilot.personal(env,db);
         if (env.getProperty("coach.local.pilot.enabled", Boolean.class, false))
             pilot = new CoachInternalPilot(env, db, accounts);
     }
@@ -84,7 +85,7 @@ public class CoachHistoryController {
 
     @GetMapping("/api/v1/training/coach/access")
     public ResponseEntity<Set<UUID>> eligible(@RequestHeader("Authorization") String bearer, Authentication principal) {
-        var actor=client(identity,access,bearer,principal);
+        var actor=client(identity,access,bearer,principal,personal);
         var ids=plans(actor);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ids);
     }
@@ -94,7 +95,7 @@ public class CoachHistoryController {
     @PostMapping(value="/api/v1/training/coach/privacy",params="pilot=check",consumes="application/json")
     ResponseEntity<PilotCheck> checkPilot(@RequestHeader("Authorization") String bearer,
                                          Authentication principal, @RequestBody String body) {
-        var actor=client(identity,access,bearer,principal);
+        var actor=client(identity,access,bearer,principal,personal);
         require("{}".equals(body) && pilot!=null && pilot.matches(actor));
         boolean verified=privacy.status(key(actor.getName())).eligible();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -104,7 +105,7 @@ public class CoachHistoryController {
     @PostMapping(value="/api/v1/training/coach/privacy",consumes="application/json")
     public ResponseEntity<CoachPrivacy.Status> privacy(@RequestHeader("Authorization") String bearer,
             Authentication principal,@RequestBody byte[] body){
-        var actor=client(identity,access,bearer,principal);
+        var actor=client(identity,access,bearer,principal,personal);
         String key=key(actor.getName());
         if(body.length>256) throw new ResponseStatusException(BAD_REQUEST);
         try {
@@ -138,7 +139,7 @@ public class CoachHistoryController {
             @PathVariable UUID planId,@RequestHeader("X-Coach-History-Scope") Scope scope,
             @RequestParam(defaultValue="NONE") Draft draft){
         try {
-            var actor=client(identity,access,bearer,principal);
+            var actor=client(identity,access,bearer,principal,personal);
             String owner=actor.getName();
             require(plans(actor).contains(planId));
             String key=key(actor.getName());

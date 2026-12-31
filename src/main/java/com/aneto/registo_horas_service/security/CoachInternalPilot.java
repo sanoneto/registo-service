@@ -15,6 +15,14 @@ final class CoachInternalPilot {
     private final String subject;
     private final JdbcTemplate db;
 
+    static CoachInternalPilot personal(Environment env, DataSource db) {
+        if (!env.getProperty("coach.local.pilot.personal",Boolean.class,false)
+                || !env.getProperty("coach.local.pilot.enabled",Boolean.class,false)) return null;
+        var raw=env.getProperty("coach.local.accounts","");
+        if (raw.contains(",")) return null;
+        return new CoachInternalPilot(env,db,CoachHistoryController.allowlist(raw));
+    }
+
     CoachInternalPilot(Environment env, DataSource source, Set<UUID> accounts) {
         subject = Arrays.equals(env.getActiveProfiles(), new String[]{"dev"}) && accounts.size() == 1
             ? accounts.iterator().next().toString() : null;

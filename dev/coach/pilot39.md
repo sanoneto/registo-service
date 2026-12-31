@@ -26,6 +26,25 @@ O responsável autorizado usa `dev/coach/verify39.ps1` no Docker Desktop local, 
 
 No frontend DEV em modo `coach-dev`, abrir Perfil → Privacidade do Coach local → Verificar maioridade e acesso. A consulta não grava uma decisão. Após inscrição única e validação do plano, o titular pode recusar com «Agora não» ou marcar a caixa e escolher «Confirmar autorização». O diário alimentar continua a exigir uma escolha separada. «Retirar autorização do resumo» interrompe a utilização do histórico. A inscrição expira 720 horas após a inserção, mesmo que o titular só dê consentimento mais tarde.
 
+## Contexto pessoal de especialista em DEV
+
+Para a única identidade configurada, manter o papel ESPECIALISTA e definir também
+`COACH_LOCAL_PILOT_PERSONAL=true` no backend e `VITE_COACH_PERSONAL=true` no servidor Vite
+em modo `coach-dev`, juntamente com `COACH_ISOLATED_DEV=true` e `VITE_COACH_LOCAL=true`.
+Não colocar o identificador no frontend. Manter apenas o perfil Spring dev.
+Confirmar a correspondência do UUID no serviço de identidade DEV e na instância isolada,
+e a existência de plano pessoal aprovado por outro especialista antes de emitir prova.
+Não importar fichas profissionais nem criar direitos para preencher ausências.
+
+Neste contexto o verificador usa `verify39.ps1 -Personal` após a confirmação independente.
+O modo normal continua reservado aos perfis de cliente. O titular abre
+Perfil → Coach · Área pessoal → Verificar maioridade e acesso e decide se autoriza
+o resumo. Cada consulta exige contexto pessoal, nome verificado e UUID da sessão.
+Apenas os planos associados ao titular são selecionáveis. O diário exige opção
+explícita e os direitos Nutrition habituais. Fechar a área pessoal descarta a seleção.
+Ao desligar o Coach conservar as opções do piloto, UUID e painel de privacidade
+para permitir a retirada. A expiração de 720 horas não depende do frontend.
+
 ## Encerramento
 
 A retirada do consentimento bloqueia o histórico. Uma nova decisão nunca reinicia o prazo. Para encerrar antecipadamente, o operador executa `UPDATE coach_local.dev_pilot SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL`. Desligar o Coach local mantendo o serviço de privacidade. Após o encerramento definitivo, retirar os objetos exclusivos do piloto e a configuração de DEV pelo processo de limpeza do ambiente. Não restaurar o acesso apagando a inscrição. Não tocar na V56, em planos ou subscrições.
