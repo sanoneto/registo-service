@@ -102,3 +102,14 @@ Num processo isolado com PostgreSQL de teste e as 29 fichas verificadas, acresce
 A matriz de 120 cenários produziu duas pré-visualizações completas de hipertrofia em 12. Estabilização (48) e força máxima (12) ficaram limitadas pelo core ou pelos padrões de movimento elegíveis. Força-resistência (36) exige também pares compatíveis, incluindo extensão da anca e trabalho direto dos posteriores da coxa. Potência (12) exige observações técnicas do profissional. Corrigir uma lacuna não garante que as restantes verificações passem.
 
 Os cinco protocolos geraram seis fases com dados sintéticos adequados. Esta prova não certifica o catálogo para todos os objetivos nem comprova cinco sessões de 75 minutos principais. Manter a revisão profissional. Sem alterações à interface, permissões ou instruções de utilização da aplicação, pelo que se conservam as capturas e o PDF atuais.
+
+### Pré-validação técnica da matriz de 29 fichas
+
+O teste verifiedDevMatrix gera target/protocol-review.txt para nível HIGH com equipamento completo. Os pares indicam compatibilidade estrutural antes da validação da semana. A opção de teste -Dtraining.simulatePair=true pressupõe a ficha 150 sem extensões no PostgreSQL descartável e escreve apenas target/simulation-only-pair.txt para a hipótese. Não importar o resultado para o catálogo.
+
+- Força-resistência. A ficha 243 não tem segundo exercício compatível no conjunto original. Simular apenas a extensão da 150 (Good Morning) para STRENGTH_ENDURANCE e HIGH permitiu pré-visualizações revalidadas para ENDURANCE, STRENGTH e GENERAL_FITNESS, três dias e equipamento completo. Avaliar profissionalmente a adequação da sequência, técnica sob carga, fadiga e dosagem antes de decidir sobre a extensão. O ensaio não mede cinco dias de hipertrofia nem comprova 75 minutos principais.
+- Estabilização. Rever as lacunas de agachamento, extensão da anca, posteriores, puxada vertical e empurrar vertical. Para mobilidade e equilíbrio faltam opções elegíveis para o objetivo.
+- Força máxima. Rever padrões de extensão da anca, posteriores, puxadas horizontal e vertical e empurrar vertical. Nenhuma puxada vertical das fichas 42, 48, 76 e 177 tem atualmente esta fase ou estabilização.
+- Potência. Nenhuma das 29 fichas indica POWER em optPhases. Exige variantes elegíveis e observações reais do profissional, separadas por cliente.
+
+Nenhuma alteração clínica autorizada por este relatório.

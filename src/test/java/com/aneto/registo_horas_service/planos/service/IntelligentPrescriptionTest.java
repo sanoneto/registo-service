@@ -402,6 +402,28 @@ class IntelligentPrescriptionTest {
                 eligibility.restrictCatalogue(rows.stream().map(row -> row.getExerciseId().toString())
                         .collect(java.util.stream.Collectors.joining(",")));
                 runMatrix(engine,policy,mapper);
+                if (Boolean.getBoolean("training.simulatePair")) {
+                    var row = session.find(ExerciseCatalogMetadata.class,150L);
+                    var original = row.getMetadata();
+                    var copy = mapper.valueToTree(original);
+                    assertTrue(original.eligibilityExtensions().isEmpty());
+                    ((com.fasterxml.jackson.databind.node.ObjectNode)copy).putArray("eligibilityExtensions")
+                            .addObject().put("phase","STRENGTH_ENDURANCE").put("level","HIGH");
+                    var results = new ArrayList<String>();
+                    try {
+                        row.setMetadata(mapper.treeToValue(copy,ExerciseMetadata.class));
+                        for (var goal : List.of(Goal.ENDURANCE,Goal.STRENGTH,Goal.GENERAL_FITNESS)) {
+                            var trial = context("nasm_resistencia_forca",goal,Level.HIGH,75,3,EnumSet.allOf(Equipment.class),Set.of());
+                            var generated = engine.generate(trial);
+                            results.add(goal+" "+generated.status()+" "+generated.issues());
+                            if (generated.plan()!=null)
+                                assertNotNull(engine.validateManual(trial, generated.plan()).plan());
+                        }
+                    } finally {
+                        row.setMetadata(original);
+                    }
+                    java.nio.file.Files.write(java.nio.file.Path.of("target/simulation-only-pair.txt"),results);
+                }
                 verifyWeeklyCatalog(engine, "weekly-matrix");
                 var progression = new TrainingProgressionService(null, new RecoveryPolicy(), new ProgressionPolicy("test",2,2),
                         new PhaseTransitionService(registry,opt),registry,engine,eligibility,catalogue);
@@ -423,6 +445,7 @@ class IntelligentPrescriptionTest {
     }
 
     private void runMatrix(PrescriptionOrchestrator engine, HybridTrainingPolicy policy, ObjectMapper mapper) throws Exception {
+        var review = new ArrayList<String>();
         var kits = List.of(Set.<Equipment>of(), Set.of(Equipment.MAT, Equipment.RESISTANCE_BAND),
                 Set.of(Equipment.DUMBBELL, Equipment.BENCH), EnumSet.allOf(Equipment.class));
         var report = new ArrayList<String>();
@@ -430,6 +453,20 @@ class IntelligentPrescriptionTest {
             for (var level : Level.values()) for (var kit : kits) {
                 var ctx = context(rule.id(), goal, level, 75, 3, kit, Set.of());
                 var result = engine.generate(ctx);
+                if (level == Level.HIGH && kit.equals(EnumSet.allOf(Equipment.class))) {
+                    var work = engine.currentCandidates(ctx).values().stream()
+                            .filter(c -> !TrainingQuality.core(c.id(), c.metadata()))
+                            .sorted(Comparator.comparingLong(ExerciseEligibilityFilter.Candidate::id)).toList();
+                    review.add(rule.phase()+" "+goal+" "+result.issues());
+                    for (var c : work) {
+                        var m = c.metadata();
+                        var pairs = rule.paired() ? work.stream()
+                                .filter(b -> WeeklyPrescriptionPlanner.compatiblePair(c,b,rule,ctx))
+                                .map(ExerciseEligibilityFilter.Candidate::id).toList() : List.of();
+                        review.add(c.id()+" "+m.patterns()+" "+m.primaryMuscles()+" "+m.stabilityDemand()
+                                +(rule.paired() ? " compatibleSeconds="+pairs : ""));
+                    }
+                }
                 var outcome = result.status();
                 if (result.plan() != null) {
                     var plan = policy.modulate(ctx, rule, RecoveryPolicy.State.READY, result.plan());
@@ -442,6 +479,7 @@ class IntelligentPrescriptionTest {
                 report.add(rule.phase()+"|"+goal+"|"+level+"|"+kits.indexOf(kit)+"|"+result.status()+"|"+result.issues()+"|"+outcome);
             }
         java.nio.file.Files.write(java.nio.file.Path.of("target/hybrid-matrix.txt"), report);
+        java.nio.file.Files.write(java.nio.file.Path.of("target/protocol-review.txt"), review);
     }
 
     @Test
