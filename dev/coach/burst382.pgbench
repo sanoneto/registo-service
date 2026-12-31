@@ -1,0 +1,9 @@
+\set who :client_id + 1 + 5 * :iteration
+\set iteration :iteration + 1
+BEGIN READ ONLY;
+SET LOCAL ROLE pa_horas_backend;
+SELECT count(*) AS ok FROM coach_local.eligible_plans(('00000000-0000-4000-8000-'||lpad(:who::text,12,'0'))::uuid,'FIT_TEST') \gset
+\if :ok != 1
+SELECT 1/0;
+\endif
+END;
