@@ -200,6 +200,54 @@ public class WeeklyPrescriptionPlanner {
         return describe(ctx,pool,new Plan(seed.plan().protocolVersion(),seed.plan().policyVersion(),List.copyOf(week)));
     }
 
+    // Try already selected variants that spare a saturated synergist. The original catalogue
+    // remains authoritative for validation. Never discard an explicit preference or history.
+    Draft distributeMain(Context ctx,Rule rule,Map<Long,Candidate> pool,Draft seed) {
+        var baseline=fitMain(ctx,rule,pool,seed);
+        if(ctx.weeklyGroups()==null || !ctx.mainBlockDuration() || !TrainingQuality.v1Profile(ctx)
+                || ctx.recovery()!=Recovery.NORMAL || !ctx.highEffortIds().isEmpty()
+                || !ctx.declaredConditions().isEmpty() || !baseline.issues().isEmpty()
+                || FitnessScope.active() || !ctx.preferredIds().isEmpty() || !ctx.latestTolerated().isEmpty()
+                || pool.values().stream().anyMatch(c->TechnicalCatalogue.inferred(c.revision())))return baseline;
+        var slots=PrescriptionValidator.availability(ctx);
+        long loss=shortfall(ctx,baseline,pool,slots);
+        if(loss==0)return baseline;
+        int cap=policy.limits(ctx,rule).totalSets();
+        var saturated=EnumSet.noneOf(Muscle.class);
+        volume.calculate(baseline.plan().sessions(),pool).forEach((m,v)->{
+            var work=v.byPurpose().getOrDefault(Purpose.WORK,new Counts(0,0));
+            var core=v.byPurpose().getOrDefault(Purpose.CORE,new Counts(0,0));
+            if(work.indirect()>0 && work.direct()+work.indirect()+core.direct()+core.indirect()>=cap)saturated.add(m);
+        });
+        if(saturated.isEmpty())return baseline;
+        var best=baseline;
+        var variants=baseline.plan().sessions().stream().flatMap(s->s.blocks().stream())
+                .filter(b->b.purpose()==Purpose.WORK).flatMap(b->b.items().stream())
+                .map(item->item.dose().exerciseId()).distinct().sorted().map(pool::get)
+                .filter(c->Collections.disjoint(c.metadata().secondaryMuscles(),saturated)).toList();
+        var tried=new HashSet<Set<Long>>();
+        for(var variant:variants){
+            var omit=pool.values().stream().filter(c->redundant(variant,c)
+                    && !Collections.disjoint(c.metadata().secondaryMuscles(),saturated))
+                    .map(Candidate::id).collect(java.util.stream.Collectors.toSet());
+            if(omit.isEmpty() || !tried.add(omit))continue;
+            var subset=new TreeMap<>(pool);
+            subset.keySet().removeAll(omit);
+            var alternative=plan(ctx,rule,subset);
+            if(alternative.plan()==null || !alternative.issues().isEmpty())continue;
+            var trial=fitMain(ctx,rule,pool,alternative);
+            if(!validChange(ctx,rule,pool,baseline.plan(),trial.plan().sessions()))continue;
+            var current=best.plan().sessions().stream().mapToInt(s->duration.mainSeconds(s,pool)).summaryStatistics();
+            var next=trial.plan().sessions().stream().mapToInt(s->duration.mainSeconds(s,pool)).summaryStatistics();
+            long candidateLoss=shortfall(ctx,trial,pool,slots);
+            if(next.getMin()>=current.getMin() && next.getSum()>current.getSum() && candidateLoss<loss){
+                best=trial;
+                loss=candidateLoss;
+            }
+        }
+        return best;
+    }
+
     // A single optional proposal, never added to the prescribed plan or its recorded times.
     record Complement(int day, Candidate exercise, Block block, int seconds, Plan preview) {}
 

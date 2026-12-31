@@ -6,13 +6,16 @@ O perfil de teste pede 75 minutos principais por dia e dispõe de todos os equip
 
 | Cenário | Principal semanal | Sessão mais curta |
 | --- | ---: | ---: |
-| Apenas fichas verificadas | 2h03m14s | 21m10s |
+| Fichas verificadas antes da redistribuição | 2h03m14s | 21m10s |
+| Fichas verificadas após redistribuição | 2h12m38s | 21m54s |
 | #206 e #210 em avaliação | 2h19m24s | 26m00s |
 | Todas as propostas elegíveis em avaliação | 2h26m53s | 18m30s |
 
 Para revisão, começar por **#206 Gémeos na máquina** e **#210 Crossover na polia média**. O par empata com outras sete combinações no total e na duração mínima. A alternativa #294 Gémeos sentado na máquina com #210 obteve os mesmos tempos. Confirmar identidade, movimento, equipamento, grupos diretos e indiretos, limitações, elegibilidade por fase, referências e vídeo. Verificar as decisões existentes antes de considerar qualquer alteração. Nenhum cenário satisfaz os 375 minutos semanais.
 
-Para reproduzir, executar `IntelligentPrescriptionTest#fitnessCoexistence` com `-Dtraining.comparison=true` e `-Dfitness.snapshot` a apontar para o conjunto de 29 fichas verificadas. O relatório `target/proposal-review.txt` mantém-se separado do relatório do Coordinator. A comparação utiliza apenas propostas selecionadas individualmente, até oito, para formar os pares. Sem alteração de interface, permissões, capturas ou PDF.
+Na distribuição personalizada, o motor compara variantes do mesmo padrão e dos mesmos músculos principais quando um músculo auxiliar já atingiu o limite semanal. Só aceita uma semana com maior duração principal, menor desvio global e sem encurtar a sessão mínima. Dias individuais podem ficar mais curtos. Antes de aprovar, reveja as repetições da mesma variante, a tolerância e a distribuição por dia. O cenário verificado ficou com 21m54s, 32m30s, 27m27s, 23m20s e 27m27s. O tempo das restantes fases não entra nesta soma.
+
+Para reproduzir, executar `IntelligentPrescriptionTest#fitnessCoexistence` com `-Dtraining.comparison=true` e `-Dfitness.snapshot` a apontar para o conjunto de 29 fichas verificadas. O relatório `target/proposal-review.txt` mantém-se separado do relatório do Coordinator. A comparação utiliza apenas propostas selecionadas individualmente, até oito, para formar os pares. A redistribuição automática não se aplica a fichas inferidas. A revisão mantém as capturas e o PDF porque não mudaram a interface, as permissões ou os passos de utilização.
 
 Inventário de referência com 453 IDs. As linhas são pedidos de revisão. Os títulos e categorias são os originais. A hipótese de cobertura não atribui compatibilidade NASM, contraindicação ou VERIFIED.
 

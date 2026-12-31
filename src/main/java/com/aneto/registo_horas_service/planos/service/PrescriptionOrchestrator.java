@@ -61,7 +61,9 @@ public class PrescriptionOrchestrator {
         if (draft.plan() == null) return failure("INSUFFICIENT_ELIGIBILITY", draft.issues());
         var issues = validator.validateGenerated(context, draft.plan(), rule, catalogue);
         if (!issues.isEmpty()) return failure("VALIDATION_REJECTED", issues);
-        if(context.mainBlockDuration())draft=planner.fitMain(context,rule,catalogue,draft);
+        if(context.mainBlockDuration())draft=FitnessScope.policy(hybrid)==null
+                ? planner.distributeMain(context,rule,catalogue,draft)
+                : planner.fitMain(context,rule,catalogue,draft);
         var result = result(context, draft.plan(), catalogue, draft.selection());
         if (FitnessScope.policy(hybrid) != null && !draft.issues().isEmpty() && result.plan() != null)
             return new Result("INCOMPLETE_COVERAGE",result.plan(),result.sessionSeconds(),result.sessionDuration(),

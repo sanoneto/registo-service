@@ -1095,8 +1095,13 @@ class IntelligentPrescriptionTest {
                 }
                 int weekly=result.plan().sessions().stream().mapToInt(s->new SessionDurationCalculator().mainSeconds(s,pool)).sum();
                 assertTrue(weekly<=ceiling);
-                assertTrue(weekly>=7394,"Regressão na duração semanal do cenário de referência");
-                assertTrue(result.plan().sessions().stream().allMatch(s->new SessionDurationCalculator().mainSeconds(s,pool)>=1270));
+                assertTrue(weekly>=7958,"Regressão na distribuição semanal de referência");
+                assertTrue(result.plan().sessions().stream().allMatch(s->new SessionDurationCalculator().mainSeconds(s,pool)>=1314));
+                assertTrue(TrainingQuality.assessPlan(result.plan(),pool).gaps().isEmpty());
+                var reviewed=engine.validateManual(c,SessionDurationCalculator.prepare(c,result));
+                assertNotNull(reviewed.plan(),reviewed.issues().toString());
+                assertEquals(weekly,reviewed.plan().sessions().stream()
+                        .mapToInt(s->new SessionDurationCalculator().mainSeconds(s,pool)).sum());
                 result.muscleVolume().forEach((muscle,volume)->{
                     var work=volume.byPurpose().getOrDefault(Purpose.WORK,new Counts(0,0));
                     var core=volume.byPurpose().getOrDefault(Purpose.CORE,new Counts(0,0));
