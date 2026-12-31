@@ -113,3 +113,13 @@ O teste verifiedDevMatrix gera target/protocol-review.txt para nível HIGH com e
 - Potência. Nenhuma das 29 fichas indica POWER em optPhases. Exige variantes elegíveis e observações reais do profissional, separadas por cliente.
 
 Nenhuma alteração clínica autorizada por este relatório.
+
+### Simulação de cobertura por fase
+
+Em verifiedDevMatrix, -Dtraining.simulateCoverage=true testa extensões temporárias em memória para HIGH, três dias, equipamento completo e objetivo de 75 minutos principais por sessão. O resultado separado fica em target/simulation-only-coverage.txt. Não usar como autorização de ficha ou prescrição.
+
+- Estabilização com 79, 136, 177, 243 e 55. Equilíbrio, resistência e condição física geral geraram pré-visualizações revalidadas. Mobilidade ficou sem exercícios para o objetivo.
+- Força máxima com 44, 57, 48 e 243. Força gerou pré-visualização revalidada.
+- Nenhuma sessão atingiu 75 minutos. O ensaio avalia os conjuntos, sem atribuir eficácia individual às extensões. As propostas técnicas consultadas também não têm objetivo MOBILITY nem fase POWER.
+
+A revisão profissional deve decidir cada extensão individualmente. Repetir a avaliação com o subconjunto efetivamente aprovado antes de qualquer utilização. Sem alterações aos manuais de utilização ou à interface.

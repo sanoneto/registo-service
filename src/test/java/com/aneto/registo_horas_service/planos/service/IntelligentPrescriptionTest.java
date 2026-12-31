@@ -402,6 +402,44 @@ class IntelligentPrescriptionTest {
                 eligibility.restrictCatalogue(rows.stream().map(row -> row.getExerciseId().toString())
                         .collect(java.util.stream.Collectors.joining(",")));
                 runMatrix(engine,policy,mapper);
+                if (Boolean.getBoolean("training.simulateCoverage")) {
+                    var report = new ArrayList<String>();
+                    for (var rule : registry.rules()) {
+                        var ids = switch (rule.phase()) {
+                            case STABILIZATION_ENDURANCE -> List.of(79L,136L,177L,243L,55L);
+                            case MAXIMAL_STRENGTH -> List.of(44L,57L,48L,243L);
+                            default -> List.<Long>of();
+                        };
+                        if (ids.isEmpty()) continue;
+                        var originals = new LinkedHashMap<ExerciseCatalogMetadata,ExerciseMetadata>();
+                        try {
+                            for (long id : ids) {
+                                var row = session.find(ExerciseCatalogMetadata.class,id);
+                                var original = row.getMetadata();
+                                originals.put(row,original);
+                                assertTrue(original.eligibilityExtensions().isEmpty());
+                                var copy = mapper.valueToTree(original);
+                                ((com.fasterxml.jackson.databind.node.ObjectNode)copy).putArray("eligibilityExtensions")
+                                        .addObject().put("phase",rule.phase().name()).put("level","HIGH");
+                                row.setMetadata(mapper.treeToValue(copy,ExerciseMetadata.class));
+                            }
+                            for (var goal : new TreeSet<>(rule.goals())) {
+                                var trial = mainBudget(context(rule.id(),goal,Level.HIGH,75,3,EnumSet.allOf(Equipment.class),Set.of()),75);
+                                var generated = engine.generate(trial);
+                                report.add(rule.phase()+" "+goal+" "+generated.status()+" "+generated.issues());
+                                if (generated.plan()!=null) {
+                                    var checked = engine.validateManual(trial,SessionDurationCalculator.prepare(trial,generated));
+                                    assertNotNull(checked.plan(),checked.issues().toString());
+                                    report.add(checked.sessionSeconds().toString());
+                                }
+                            }
+                        } finally {
+                            originals.forEach(ExerciseCatalogMetadata::setMetadata);
+                        }
+                    }
+                    assertTrue(report.size()>=5);
+                    java.nio.file.Files.write(java.nio.file.Path.of("target/simulation-only-coverage.txt"),report);
+                }
                 if (Boolean.getBoolean("training.simulatePair")) {
                     var row = session.find(ExerciseCatalogMetadata.class,150L);
                     var original = row.getMetadata();
