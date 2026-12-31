@@ -66,7 +66,17 @@ public class CoachHistoryController {
         return Set.copyOf(result);
     }
 
-    private Set<UUID> plans(String owner) {
+    private CoachInternalPilot pilot;
+
+    @Autowired
+    void configurePilot(org.springframework.core.env.Environment env, DataSource db) {
+        if (env.getProperty("coach.local.pilot.enabled", Boolean.class, false))
+            pilot = new CoachInternalPilot(env, db, accounts);
+    }
+
+    private Set<UUID> plans(Authentication actor) {
+        if (pilot != null) return pilot.plans(actor);
+        String owner=actor.getName();
         if (!clock.instant().isBefore(until) || !product.matches("[A-Za-z0-9_-]{1,80}")) return Set.of();
         var subject=UUID.fromString(owner);
         return accounts.contains(subject) ? subscriptions.plans(subject,product) : Set.of();
@@ -74,16 +84,16 @@ public class CoachHistoryController {
 
     @GetMapping("/api/v1/training/coach/access")
     public ResponseEntity<Set<UUID>> eligible(@RequestHeader("Authorization") String bearer, Authentication principal) {
-        String owner=client(identity,access,bearer,principal).getName();
-        var ids=plans(owner);
+        var actor=client(identity,access,bearer,principal);
+        var ids=plans(actor);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ids);
     }
 
     @PostMapping(value="/api/v1/training/coach/privacy",consumes="application/json")
     public ResponseEntity<CoachPrivacy.Status> privacy(@RequestHeader("Authorization") String bearer,
             Authentication principal,@RequestBody byte[] body){
-        String owner=client(identity,access,bearer,principal).getName();
-        String key=key(owner);
+        var actor=client(identity,access,bearer,principal);
+        String key=key(actor.getName());
         if(body.length>256) throw new ResponseStatusException(BAD_REQUEST);
         try {
             var node=json.readTree(body);
@@ -94,11 +104,11 @@ public class CoachHistoryController {
                 state=privacy.decide(key,false,null,null);
             else if("STATUS".equals(action) && node.size()==1) {
                 state=privacy.status(key);
-                if(plans(owner).isEmpty()) state=new CoachPrivacy.Status(state.notice(),state.revision(),
+                if(plans(actor).isEmpty()) state=new CoachPrivacy.Status(state.notice(),state.revision(),
                     false,state.granted(),false,state.retentionDays());
             } else if("GRANT".equals(action) && node.size()==3 && node.path("notice").isTextual()
                     && node.path("revision").isTextual()){
-                require(!plans(owner).isEmpty());
+                require(!plans(actor).isEmpty());
                 state=privacy.decide(key,true,node.get("notice").textValue(),node.get("revision").textValue());
             } else throw new ResponseStatusException(BAD_REQUEST);
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(state);
@@ -118,8 +128,8 @@ public class CoachHistoryController {
         try {
             var actor=client(identity,access,bearer,principal);
             String owner=actor.getName();
-            require(plans(owner).contains(planId));
-            String key=key(owner);
+            require(plans(actor).contains(planId));
+            String key=key(actor.getName());
             var revision=privacy.permit(key);
             require(revision!=null);
             var plan=access.requirePlanRead(planId.toString(),actor);
@@ -142,7 +152,7 @@ public class CoachHistoryController {
             var days=include?diary.read(actor,planId,today.minusDays(56),today.minusDays(1)):null;
             var source=new Source(today,start,end,version,CoachDiaryReader.scheduled(snapshot),rows,days,rows.size()>=100);
             var result=CoachHistory.report(source,draft);
-            require(plans(owner).contains(planId) && (!include || diary.allowed(actor))
+            require(plans(actor).contains(planId) && (!include || diary.allowed(actor))
                 && revision.equals(privacy.permit(key)));
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
         } catch(AccessDeniedException | NoSuchElementException e){
