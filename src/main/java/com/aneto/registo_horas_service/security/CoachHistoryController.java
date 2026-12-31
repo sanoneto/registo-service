@@ -85,6 +85,14 @@ public class CoachHistoryController {
     @org.springframework.scheduling.annotation.Scheduled(fixedDelayString="PT1H")
     public void purgeExpired() { privacy.purge(); }
 
+    // Withdrawal remains available after losing the last Training right.
+    @DeleteMapping("/api/v1/training/coach/consent")
+    public ResponseEntity<Void> withdraw(@RequestHeader("Authorization") String bearer, Authentication principal){
+        var actor=client(bearer,principal);
+        privacy.decide(key(actor.getName()),false,null,null);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     @PostMapping(value="/api/v1/training/coach/privacy",consumes="application/json")
     public ResponseEntity<CoachPrivacy.Status> privacy(@RequestHeader("Authorization") String bearer,
             Authentication principal,@RequestBody byte[] body){

@@ -51,6 +51,10 @@ public class TrialExpiryGuard implements WebMvcConfigurer {
                 }
                 try {
                     UUID actor = UUID.fromString(principal.getName());
+                    if ("DELETE".equals(request.getMethod())
+                            && handler instanceof org.springframework.web.method.HandlerMethod action
+                            && action.getBean() instanceof CoachHistoryController
+                            && "withdraw".equals(action.getMethod().getName())) return true;
                     // Match the resolved Spring mapping, never a user-controlled URI prefix.
                     if ("PLANOS_TREINOS".equals(plan)
                             && handler instanceof org.springframework.web.method.HandlerMethod method

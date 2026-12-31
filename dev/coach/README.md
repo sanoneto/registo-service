@@ -1,5 +1,7 @@
 # Coach local 3.8 · preparação DEV
 
+**Atualização 3.8.1** — consultar [migração V56, ensaio e reversão](phase381.md). A preparação manual local38.sql ficou limitada à versão antiga. Não combinar os dois caminhos.
+
 Base de integração e3f8059 (inclui c7b7c10). Origem funcional 14f80ef. A versão de Training mais recente altera a composição semanal, revisões e progressão. Mantêm-se o serviço de histórico atual e a leitura do diário por titular. O motor de pagamentos, o gerador de prescrições e os fornecedores de IA não são chamados pelo Coach. O ramo não transporta o piloto nem a simulação de IA.
 
 ## Configuração isolada
