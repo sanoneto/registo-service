@@ -20,6 +20,12 @@ WHERE account_key=encode(sha256(convert_to('COACH_LOCAL/'||CAST(:public_id AS uu
 5. Configurar exclusivamente o perfil ativo `dev`, `COACH_LOCAL_PILOT_ENABLED=true`, `COACH_LOCAL_ACCOUNTS=<único UUID DEV>` e `COACH_LOCAL_ENABLED=true`. Manter o produto comercial vazio. A janela do piloto é independente da janela comercial. Desativar a saída para fornecedores de IA.
 6. Com um plano próprio, aprovado e válido, usar o fluxo de privacidade existente. O titular decide explicitamente após ler o aviso. Não inserir consentimento por SQL. O histórico exige uma decisão ativa para a prova da inscrição. O diário continua opcional.
 
+## Verificação no Windows e decisão do titular
+
+O responsável autorizado usa `dev/coach/verify39.ps1` no Docker Desktop local, apenas depois de confirmar a identidade e a maioridade por um processo aprovado. O operador precisa de acesso administrativo ao ambiente isolado. O script compara a identidade de cliente DEV com a do ambiente isolado e recusa um perfil profissional. Não copia o utilizador nem os planos. Não registar documentos, data de nascimento ou identificadores na Issue. A prova de 35 dias não prolonga a inscrição. Não emitir se o piloto não puder começar nos próximos cinco dias.
+
+No frontend DEV em modo `coach-dev`, abrir Perfil → Privacidade do Coach local → Verificar maioridade e acesso. A consulta não grava uma decisão. Após inscrição única e validação do plano, o titular pode recusar com «Agora não» ou marcar a caixa e escolher «Confirmar autorização». O diário alimentar continua a exigir uma escolha separada. «Retirar autorização do resumo» interrompe a utilização do histórico. A inscrição expira 720 horas após a inserção, mesmo que o titular só dê consentimento mais tarde.
+
 ## Encerramento
 
 A retirada do consentimento bloqueia o histórico. Uma nova decisão nunca reinicia o prazo. Para encerrar antecipadamente, o operador executa `UPDATE coach_local.dev_pilot SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL`. Desligar o Coach local mantendo o serviço de privacidade. Após o encerramento definitivo, retirar os objetos exclusivos do piloto e a configuração de DEV pelo processo de limpeza do ambiente. Não restaurar o acesso apagando a inscrição. Não tocar na V56, em planos ou subscrições.

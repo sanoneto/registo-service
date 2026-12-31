@@ -89,6 +89,18 @@ public class CoachHistoryController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ids);
     }
 
+    record PilotCheck(boolean verified, boolean eligible) {}
+
+    @PostMapping(value="/api/v1/training/coach/privacy",params="pilot=check",consumes="application/json")
+    ResponseEntity<PilotCheck> checkPilot(@RequestHeader("Authorization") String bearer,
+                                         Authentication principal, @RequestBody String body) {
+        var actor=client(identity,access,bearer,principal);
+        require("{}".equals(body) && pilot!=null && pilot.matches(actor));
+        boolean verified=privacy.status(key(actor.getName())).eligible();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new PilotCheck(verified,verified && !pilot.plans(actor).isEmpty()));
+    }
+
     @PostMapping(value="/api/v1/training/coach/privacy",consumes="application/json")
     public ResponseEntity<CoachPrivacy.Status> privacy(@RequestHeader("Authorization") String bearer,
             Authentication principal,@RequestBody byte[] body){

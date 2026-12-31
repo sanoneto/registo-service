@@ -22,11 +22,14 @@ final class CoachInternalPilot {
         db.setQueryTimeout(2);
     }
 
+    boolean matches(Authentication actor) {
+        return subject != null && actor != null && actor.isAuthenticated() && subject.equals(actor.getName())
+                && actor.getDetails() instanceof TrainingBearerIdentity.VerifiedUsername login
+                && login.value() != null && HANDLE_KEY.equals(CoachPrivacyController.key(login.value()));
+    }
+
     Set<UUID> plans(Authentication actor) {
-        if (subject == null || !subject.equals(actor.getName())
-                || !(actor.getDetails() instanceof TrainingBearerIdentity.VerifiedUsername login)
-                || login.value() == null || !HANDLE_KEY.equals(CoachPrivacyController.key(login.value())))
-            return Set.of();
+        if (!matches(actor)) return Set.of();
         return Set.copyOf(db.queryForList(
             "SELECT plan_id FROM coach_local.dev_pilot_plans WHERE client_id=?",
             UUID.class, UUID.fromString(subject)));
