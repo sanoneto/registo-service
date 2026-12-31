@@ -5,7 +5,6 @@ import com.aneto.registo_horas_service.planos.service.TrainingExecutionAuthoriza
 import com.aneto.registo_horas_service.planos.service.TrainingHistoryService;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.*;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -21,14 +20,14 @@ import static com.aneto.registo_horas_service.security.CoachPrivacyController.cl
 import static com.aneto.registo_horas_service.security.CoachPrivacyController.key;
 
 @RestController
-@Profile("dev & !prod & !production")
-@ConditionalOnProperty(name={"coach.local.enabled","training.progression.preview"},havingValue="true")
+@ConditionalOnProperty(name="coach.local.enabled",havingValue="true")
 public class CoachHistoryController {
     private final TrainingBearerIdentity identity;
     private final TrainingExecutionAuthorization access;
     private final TrainingHistoryService history;
     private final CoachDiaryReader diary;
     private final CoachPrivacy privacy;
+    private final Set<UUID> accounts;
     private final Instant until;
     private final Clock clock;
 
@@ -42,7 +41,8 @@ public class CoachHistoryController {
             TrainingHistoryService history,CoachDiaryReader diary,DataSource db, CoachSubscriptions subscriptions,
             @Value("${coach.local.until:1970-01-01T00:00:00Z}") String until,
             @Value("${coach.local.product:}") String product,
-            @Value("${coach.local.retention-days:35}") int days){
+            @Value("${coach.local.retention-days:35}") int days,
+            @Value("${coach.local.accounts:}") String accounts){
         this.identity=identity;
         this.access=access;
         this.history=history;
@@ -50,13 +50,26 @@ public class CoachHistoryController {
         this.clock=Clock.systemUTC();
         this.privacy=new CoachPrivacy(db,clock,days);
         this.until=Instant.parse(until);
+        this.accounts=allowlist(accounts);
         this.subscriptions=subscriptions;
         this.product=product;
     }
 
+    static Set<UUID> allowlist(String input) {
+        if (input.isBlank()) return Set.of();
+        var result=new HashSet<UUID>();
+        for (String value : input.split(",", -1)) {
+            String id=value.trim();
+            if (!id.matches("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")) return Set.of();
+            result.add(UUID.fromString(id));
+        }
+        return Set.copyOf(result);
+    }
+
     private Set<UUID> plans(String owner) {
         if (!clock.instant().isBefore(until) || !product.matches("[A-Za-z0-9_-]{1,80}")) return Set.of();
-        return subscriptions.plans(UUID.fromString(owner),product);
+        var subject=UUID.fromString(owner);
+        return accounts.contains(subject) ? subscriptions.plans(subject,product) : Set.of();
     }
 
     @GetMapping("/api/v1/training/coach/access")

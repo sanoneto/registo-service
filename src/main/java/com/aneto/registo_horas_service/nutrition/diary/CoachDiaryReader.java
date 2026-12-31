@@ -2,7 +2,6 @@ package com.aneto.registo_horas_service.nutrition.diary;
 
 import com.aneto.registo_horas_service.planos.dto.response.TrainingPlanResponse;
 import com.aneto.registo_horas_service.planos.service.NutritionService;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,7 +11,7 @@ import java.time.*;
 import java.util.*;
 
 @Service
-@Profile("dev & !prod & !production")
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="coach.local.enabled",havingValue="true")
 public class CoachDiaryReader {
     private final Optional<DiaryController> gate;
     private final DiaryMeals meals;

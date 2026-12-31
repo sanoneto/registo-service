@@ -1,0 +1,14 @@
+# Candidato local desativado
+
+Substitui as limitações DEV do RC382. Usar final.env.example sem ativar perfis de desenvolvimento. O histórico exige interruptor explícito, produto exato, prazo UTC futuro, lista separada por vírgulas de UUID canónicos (sem wildcard), prova de maioridade e direitos atuais. O resumo exige também consentimento. Manter a lista exclusivamente no ambiente privado do backend. Sem lista válida, ninguém entra. Alterar a lista ou o interruptor requer reciclar todas as instâncias. Perda de direitos verificada em cada pedido sem cache. Começar por contas internas autorizadas e só ampliar após revisão de erros, pool e purga. Não alterar opções de Training ou Nutrition.
+
+Frontend comercial restrito a https://www.liveproact.com e VITE_API_URL=https://sanonetoback.com. VITE_COACH_LOCAL=true só em build autorizado. Verificar CORS GET/POST/DELETE com Authorization e Content-Type no gateway de destino. Sem cookies ou redirecionamentos. Retirada autenticada pelo perfil e limpeza horária independentes da ativação e lista. Monitorizar erros do scheduler e atrasos superiores a dois ciclos. Não registar titulares, tokens ou conteúdo.
+
+## PostgreSQL
+Usar rc39 conforme RC382.md. Aplicar V56 uma vez via migrador, sem Flyway automático na aplicação. Criar pa_coach_lookup NOLOGIN sem memberships e executar permissions382.sql como proprietário controlado. Runtime pa_horas_backend sem herança desse papel, sem DDL, sem escrita em billing nem emissão de prova. V56 concede apenas operações de privacidade incluindo lock, inserção de decisões e eliminação por retenção. Não usar contas administrativas em execução. Verificar privilégios efetivos e hashes no destino.
+
+## Imagem e reversão
+Empacotar com Maven commercial-release JDK 21. Usar contexto local contendo apenas Dockerfile.local e o JAR como app.jar, com REVISION do commit limpo, CREATED UTC e JAR_SHA256 hexadecimal. Construir sem push, rede ou pull. A base por digest é a imagem anterior, com JAR substituído. Confirmar SHA no contentor e labels.
+Preparar apenas a proposta de pins["r"] para proact-v1-net. Manter o ID atual, restantes pins e permissões intactos. Nunca usar o ID temporário local como autorização. Após autorização separada, resolver digest publicado para ID Docker no destino e solicitar aprovação específica do ID antes de qualquer alteração. Seguir docs/deployment.md.
+
+Primeira reversão por configuração, desligar o Coach mantendo o novo binário para preservar retirada e purga. Se indispensável reverter binário, repor o digest da base e frontend 00fa404c sem descer V56 ou restaurar consentimentos. O binário anterior não tem retirada nem purga, pelo que após recolha de dados exige mecanismo de privacidade substituto verificado antes da troca. Confirmar saúde e pool, backup fresco e permissões reais antes de qualquer publicação.

@@ -1,0 +1,10 @@
+# Build with the restricted staging directory documented in FINAL.md.
+FROM ghcr.io/sanoneto/registo-service@sha256:da33ba640f735c2b304e64f27831cc90293d2872f27e712084ac7fef59ad6519
+ARG REVISION
+ARG JAR_SHA256
+ARG CREATED
+LABEL com.proact.jar.sha256=$JAR_SHA256 proact.jar.sha256=$JAR_SHA256 org.opencontainers.image.base.digest="sha256:da33ba640f735c2b304e64f27831cc90293d2872f27e712084ac7fef59ad6519" org.opencontainers.image.version=$REVISION org.opencontainers.image.created=$CREATED org.opencontainers.image.description="ProAct Coach local, disabled by default"
+LABEL org.opencontainers.image.revision=$REVISION org.opencontainers.image.source="https://github.com/sanoneto/registo-service" proact.coach.jar.sha256=$JAR_SHA256
+COPY app.jar /app/app.jar
+RUN echo "$JAR_SHA256  /app/app.jar" | sha256sum -c -
+ENV COACH_LOCAL_ENABLED=false

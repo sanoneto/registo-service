@@ -20,7 +20,7 @@ class CoachLocal38Test {
     private CoachHistoryController controller(String product,String until){
         when(identity.authenticate("test")).thenReturn(actor);
         when(auth.requireIdentity(actor)).thenReturn(actor.getName());
-        return new CoachHistoryController(identity,auth,null,null,mock(DataSource.class),subs,until,product,35);
+        return new CoachHistoryController(identity,auth,null,null,mock(DataSource.class),subs,until,product,35,owner.toString());
     }
     @Test void disabledUnlessProductAndWindowAreExplicit(){
         assertEquals(Set.of(),controller("","2099-01-01T00:00:00Z").eligible("test",actor).getBody());

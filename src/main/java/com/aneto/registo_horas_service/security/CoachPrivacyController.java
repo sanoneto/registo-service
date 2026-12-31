@@ -2,7 +2,6 @@ package com.aneto.registo_horas_service.security;
 
 import com.aneto.registo_horas_service.planos.service.TrainingExecutionAuthorization;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -15,7 +14,6 @@ import static org.springframework.http.HttpStatus.*;
 // Privacy is independent of the product switch, subscription and preview window.
 @RestController
 @org.springframework.context.annotation.Lazy(false)
-@Profile("dev & !prod & !production")
 public class CoachPrivacyController {
     private final TrainingBearerIdentity identity;
     private final TrainingExecutionAuthorization access;

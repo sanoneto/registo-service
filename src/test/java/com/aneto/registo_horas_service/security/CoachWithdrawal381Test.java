@@ -22,7 +22,7 @@ class CoachWithdrawal381Test {
     private final TrainingExecutionAuthorization auth=mock(TrainingExecutionAuthorization.class);
     private final CoachPrivacyController controller=new CoachPrivacyController(identity,auth,mock(DataSource.class),35);
     private final CoachHistoryController history=new CoachHistoryController(identity,auth,null,null,
-        mock(DataSource.class),mock(CoachSubscriptions.class),"2000-01-01T00:00:00Z","",35);
+        mock(DataSource.class),mock(CoachSubscriptions.class),"2000-01-01T00:00:00Z","",35,owner.toString());
 
     private int status(String verb, String method, boolean authenticated) throws Exception {
         class Routes extends InterceptorRegistry {
