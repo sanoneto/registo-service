@@ -20,7 +20,8 @@ class CoachWithdrawal381Test {
     private final UUID owner=UUID.randomUUID();
     private final TrainingBearerIdentity identity=mock(TrainingBearerIdentity.class);
     private final TrainingExecutionAuthorization auth=mock(TrainingExecutionAuthorization.class);
-    private final CoachHistoryController controller=new CoachHistoryController(identity,auth,null,null,
+    private final CoachPrivacyController controller=new CoachPrivacyController(identity,auth,mock(DataSource.class),35);
+    private final CoachHistoryController history=new CoachHistoryController(identity,auth,null,null,
         mock(DataSource.class),mock(CoachSubscriptions.class),"2000-01-01T00:00:00Z","",35);
 
     private int status(String verb, String method, boolean authenticated) throws Exception {
@@ -34,7 +35,7 @@ class CoachWithdrawal381Test {
         var request=new MockHttpServletRequest(verb,"/api/v1/training/coach/consent");
         if(authenticated) request.setUserPrincipal(owner::toString);
         var response=new MockHttpServletResponse();
-        var handler=new HandlerMethod(controller,method,String.class,Authentication.class);
+        var handler=new HandlerMethod(method.equals("withdraw") ? controller : history,method,String.class,Authentication.class);
         org.springframework.web.util.ServletRequestPathUtils.parseAndCache(request);
         for(Object route:registry.mapped()){
             var interceptor=(MappedInterceptor)route;

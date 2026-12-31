@@ -80,6 +80,9 @@ final class CoachPrivacy {
     }
 
     void purge() {
+        // Older DEV databases do not have V56 yet. Never create objects on startup.
+        if (!Boolean.TRUE.equals(db.queryForObject(
+                "SELECT to_regnamespace('coach_local') IS NOT NULL", Boolean.class))) return;
         transaction.executeWithoutResult(tx -> {
             lock();
             var at = now();

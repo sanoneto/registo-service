@@ -17,6 +17,8 @@ import java.time.*;
 import java.util.*;
 import static com.aneto.registo_horas_service.security.CoachHistory.*;
 import static org.springframework.http.HttpStatus.*;
+import static com.aneto.registo_horas_service.security.CoachPrivacyController.client;
+import static com.aneto.registo_horas_service.security.CoachPrivacyController.key;
 
 @RestController
 @Profile("dev & !prod & !production")
@@ -57,46 +59,17 @@ public class CoachHistoryController {
         return subscriptions.plans(UUID.fromString(owner),product);
     }
 
-    private static String key(String owner) {
-        try {
-            return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                .digest(("COACH_LOCAL/"+owner).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        } catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
-    }
-
-    private Authentication client(String bearer,Authentication principal) {
-        var actor=identity.authenticate(bearer);
-        if(actor==null) throw new ResponseStatusException(UNAUTHORIZED);
-        var owner=access.requireIdentity(actor);
-        require(principal!=null && principal.isAuthenticated() && owner.equals(principal.getName())
-            && actor.getAuthorities().size()==1 && actor.getAuthorities().stream()
-                .allMatch(a->Set.of("ROLE_USER","ROLE_ESTAGIARIO").contains(a.getAuthority())));
-        return actor;
-    }
-
     @GetMapping("/api/v1/training/coach/access")
     public ResponseEntity<Set<UUID>> eligible(@RequestHeader("Authorization") String bearer, Authentication principal) {
-        String owner=client(bearer,principal).getName();
+        String owner=client(identity,access,bearer,principal).getName();
         var ids=plans(owner);
-        if(!ids.isEmpty() && !privacy.status(key(owner)).eligible()) ids=Set.of();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ids);
-    }
-
-    @org.springframework.scheduling.annotation.Scheduled(fixedDelayString="PT1H")
-    public void purgeExpired() { privacy.purge(); }
-
-    // Withdrawal remains available after losing the last Training right.
-    @DeleteMapping("/api/v1/training/coach/consent")
-    public ResponseEntity<Void> withdraw(@RequestHeader("Authorization") String bearer, Authentication principal){
-        var actor=client(bearer,principal);
-        privacy.decide(key(actor.getName()),false,null,null);
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     @PostMapping(value="/api/v1/training/coach/privacy",consumes="application/json")
     public ResponseEntity<CoachPrivacy.Status> privacy(@RequestHeader("Authorization") String bearer,
             Authentication principal,@RequestBody byte[] body){
-        String owner=client(bearer,principal).getName();
+        String owner=client(identity,access,bearer,principal).getName();
         String key=key(owner);
         if(body.length>256) throw new ResponseStatusException(BAD_REQUEST);
         try {
@@ -130,7 +103,7 @@ public class CoachHistoryController {
             @PathVariable UUID planId,@RequestHeader("X-Coach-History-Scope") Scope scope,
             @RequestParam(defaultValue="NONE") Draft draft){
         try {
-            var actor=client(bearer,principal);
+            var actor=client(identity,access,bearer,principal);
             String owner=actor.getName();
             require(plans(owner).contains(planId));
             String key=key(owner);
