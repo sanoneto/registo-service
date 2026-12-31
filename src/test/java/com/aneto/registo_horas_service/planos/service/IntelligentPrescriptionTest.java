@@ -663,6 +663,15 @@ class IntelligentPrescriptionTest {
             case MAXIMAL_STRENGTH -> Goal.STRENGTH;
             case POWER -> Goal.POWER;
         };
+        syntheticWeek(protocol,minutes,goal);
+    }
+
+    @Test void mobilitySyntheticWeek() {
+        syntheticWeek("nasm_estabilizacao",40,Goal.MOBILITY);
+    }
+
+    private void syntheticWeek(String protocol,int minutes,Goal goal) {
+        var rule = registry.require(protocol);
         var rows = new ArrayList<>(generalFixtures());
         for (var base : generalFixtures()) {
             var data = base.getMetadata();
@@ -673,6 +682,11 @@ class IntelligentPrescriptionTest {
         var observed = goal == Goal.POWER ? Set.of(1101L,1102L,1103L,1104L,1105L,1106L) : Set.<Long>of();
         var input = context(protocol, goal, Level.HIGH, minutes, 2, Set.of(), observed);
         var six=mainBudget(input,75);
+        if (goal == Goal.POWER) {
+            var missing = engine.generate(mainBudget(context(protocol,goal,Level.HIGH,minutes,2,Set.of(),Set.of()),75));
+            assertNull(missing.plan());
+            assertTrue(missing.issues().contains("POWER_OBSERVATION_REQUIRED"),missing.issues().toString());
+        }
         var proposal=engine.generate(six);
         assertNotNull(proposal.plan(),protocol+proposal.issues());
         var checked=engine.validateManual(six,SessionDurationCalculator.prepare(six,proposal));

@@ -590,6 +590,8 @@ public class WeeklyPrescriptionPlanner {
     }
 
     private Draft buildWeek(Context context, Rule rule, Map<Long, Candidate> catalogue) {
+        if (rule.phase() == OptPhase.POWER && context.observedPowerVariants().isEmpty())
+            return insufficient("POWER_OBSERVATION_REQUIRED");
         var limits = policy.limits(context, rule);
         var available = PrescriptionValidator.availability(context);
         if (context.requestedDays() > available.size()) return insufficient("INSUFFICIENT_AVAILABLE_DAYS");

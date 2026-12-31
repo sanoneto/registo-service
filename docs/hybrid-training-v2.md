@@ -123,3 +123,9 @@ Em verifiedDevMatrix, -Dtraining.simulateCoverage=true testa extensões temporá
 - Nenhuma sessão atingiu 75 minutos. O ensaio avalia os conjuntos, sem atribuir eficácia individual às extensões. As propostas técnicas consultadas também não têm objetivo MOBILITY nem fase POWER.
 
 A revisão profissional deve decidir cada extensão individualmente. Repetir a avaliação com o subconjunto efetivamente aprovado antes de qualquer utilização. Sem alterações aos manuais de utilização ou à interface.
+
+### Potência e mobilidade
+
+Quando faltam observações das variantes de potência, o planeador base devolve POWER_OBSERVATION_REQUIRED antes de procurar combinações. Confirmar a observação individual pelo profissional. Alterar a duração não corrige essa falta. A mobilidade passa com fichas sintéticas específicas. Nenhum destes ensaios cria fichas, observações ou autorizações reais.
+
+Uma pré-visualização válida pode continuar abaixo do tempo pedido. Consultar o défice semanal e os tempos principais por dia antes de rever a prescrição. A meta de cinco blocos principais de 75 minutos permanece por satisfazer. Revisão do manual sem mudança de passos, interface ou permissões, mantendo capturas e PDF.
