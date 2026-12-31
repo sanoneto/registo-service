@@ -596,6 +596,25 @@ class IntelligentPrescriptionTest {
         fixtures(rows);
         var observed = goal == Goal.POWER ? Set.of(1101L,1102L,1103L,1104L,1105L,1106L) : Set.<Long>of();
         var input = context(protocol, goal, Level.HIGH, minutes, 2, Set.of(), observed);
+        var six=mainBudget(input,75);
+        var proposal=engine.generate(six);
+        assertNotNull(proposal.plan(),protocol+proposal.issues());
+        var checked=engine.validateManual(six,SessionDurationCalculator.prepare(six,proposal));
+        assertNotNull(checked.plan(),checked.issues().toString());
+        var display=checked.plan().sessions().stream().map(s ->
+                new com.aneto.registo_horas_service.planos.dto.TrainingDay(s.day().name(),
+                s.blocks().stream().flatMap(b -> b.items().stream()).map(i ->
+                TrainingExercise.builder().name("Movimento").exerciseId(i.dose().exerciseId()).build()).toList())).toList();
+        var guides=GuidedSessionPlanner.build(six,checked,display,rule.label(),engine.currentCandidates(six));
+        assertNotNull(guides);
+        for(var session:checked.plan().sessions()){
+            var guide=guides.get(session.day().name());
+            assertEquals(6,guide.phases().size());
+            int work=duration.mainSeconds(session,engine.currentCandidates(six));
+            assertTrue(work>0 && work<=4500);
+            assertEquals(work,guide.phases().stream().filter(x->x.key().equals("WORK")).findFirst().orElseThrow().seconds());
+            assertTrue(guide.totalSeconds()>work);
+        }
         var result = engine.generate(input);
         assertNotNull(result.plan(), result.status()+result.issues());
         assertEquals(2, result.plan().sessions().size());
