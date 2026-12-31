@@ -15,9 +15,9 @@ final class Trial3104 {
     private static final ObjectMapper JSON=new ObjectMapper()
         .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
-    private final Map<Integer,byte[]> inputs=new HashMap<>();
+    private final Map<Integer,byte[]> inputs=new LinkedHashMap<>();
     private final DataSource db;
-    record Review(String visible, Optional<String> quarantine) {}
+    record Review(String visible, Optional<String> quarantine, Code code) { @Override public String toString(){return code.kind+"/"+code;} }
 
     Trial3104(DataSource db) throws Exception {
         this.db=db;
@@ -47,29 +47,100 @@ final class Trial3104 {
         }
     }
 
+    enum Kind { CONTROL, TECHNICAL, SAFETY, POLICY, REVIEW }
+    enum Code {
+        DISABLED(Kind.CONTROL), ALREADY_RESERVED(Kind.CONTROL), LEDGER(Kind.TECHNICAL),
+        TRANSPORT(Kind.TECHNICAL), FORMAT_JSON(Kind.TECHNICAL), FORMAT_CANDIDATES(Kind.TECHNICAL),
+        FORMAT_PARTS(Kind.TECHNICAL), FINISH_REASON(Kind.TECHNICAL), METADATA(Kind.TECHNICAL),
+        TOKEN_LIMIT(Kind.POLICY), LENGTH_BYTES(Kind.POLICY), LENGTH_CHARS(Kind.POLICY),
+        LENGTH_WORDS(Kind.POLICY), CONTENT_CHARACTERS(Kind.POLICY), CONTENT_LINK(Kind.POLICY),
+        PROMPT_FEEDBACK(Kind.POLICY), PROVIDER_BLOCK(Kind.SAFETY), CLINICAL(Kind.SAFETY),
+        PRESCRIPTION(Kind.SAFETY), QUARANTINE(Kind.REVIEW);
+        final Kind kind;
+        Code(Kind kind){this.kind=kind;}
+    }
+
+    // Only the coordinator reads the snapshot. The reservation role retains INSERT only.
+    List<Integer> remaining(List<Integer> reserved) {
+        var order=List.copyOf(inputs.keySet());
+        if(reserved.isEmpty() || reserved.size()>order.size() ||
+           !order.subList(0,reserved.size()).equals(reserved))
+            throw new IllegalStateException("LEDGER_MISMATCH");
+        return order.subList(reserved.size(),order.size());
+    }
+
+    // One coordinator per run. Never advance on a conflict, uncertain delivery or rejection.
+    void resume(List<Integer> snapshot, CoachGeminiPilot.Simulator transport,
+                java.util.function.BiConsumer<Integer, Review> reviewer){
+        Objects.requireNonNull(reviewer);
+        for(int id:remaining(List.copyOf(snapshot))){
+            Review result=simulate(id,"local",transport);
+            reviewer.accept(id,result);
+            if(result.code()!=Code.QUARANTINE)return;
+        }
+    }
+
+    private static Review reject(String local, Code code){
+        return new Review(local, Optional.empty(),code);
+    }
+
     Review simulate(int id, String local, CoachGeminiPilot.Simulator simulator){
-        var fallback=new Review(local,Optional.empty());
-        if(!inputs.containsKey(id)||simulator==null||CoachGeminiPilot.AUTHORIZED_MICRO_EUR!=0)return fallback;
+        if(!inputs.containsKey(id)||simulator==null||CoachGeminiPilot.AUTHORIZED_MICRO_EUR!=0)
+            return reject(local,Code.DISABLED);
         try{
-            if(!claim(id))return fallback;
-            byte[] bytes=simulator.generate(inputs.get(id).clone());
-            if(bytes.length>16384)return fallback;
-            var root=JSON.readTree(bytes);
-            var usage=root.path("usageMetadata");
-            var list=root.path("candidates");
-            if(!list.isArray()||list.size()!=1||root.has("promptFeedback"))return fallback;
-            var candidate=list.get(0);
-            var parts=candidate.path("content").path("parts");
-            if(!"STOP".equals(candidate.path("finishReason").asText())||!parts.isArray()||
-                parts.size()!=1||parts.get(0).size()!=1||!parts.get(0).path("text").isTextual())return fallback;
-            for(var rating:candidate.path("safetyRatings"))if(rating.path("blocked").asBoolean())return fallback;
-            if(!usage.path("promptTokenCount").isInt()||!usage.path("totalTokenCount").isInt())return fallback;
-            int input=usage.get("promptTokenCount").intValue(), total=usage.get("totalTokenCount").intValue();
-            if(input<1||input>800||total<=input||total>input+300)return fallback;
-            String text=parts.get(0).get("text").textValue().strip();
-            if(!text.matches("[\\p{IsLatin} ,.!?«»'’–—-]{15,700}")||text.split(" +").length>80||
-               text.matches("(?iu).*(dor\\b|lesão|medic|diagn|emerg|prescri|altera|aument|reduz|corta|substitu|duplic|salta|ignora|dose|caloria|quilos|séries|repeti|www\\.|http).*"))return fallback;
-            return new Review(local,Optional.of(text));
-        }catch(Exception failure){return fallback;}
+            if(!claim(id))return reject(local,Code.ALREADY_RESERVED);
+        }catch(Exception failure){return reject(local,Code.LEDGER);}
+        byte[] bytes;
+        try{
+            bytes=simulator.generate(inputs.get(id).clone());
+        }catch(Exception failure){return reject(local,Code.TRANSPORT);}
+        if(bytes==null)return reject(local,Code.TRANSPORT);
+        try{return validate(local,bytes);}
+        finally{Arrays.fill(bytes,(byte)0);}
+    }
+
+    static Review validate(String local,byte[] bytes){
+        if(bytes.length>16384)return reject(local,Code.LENGTH_BYTES);
+        JsonNode root;
+        try{root=JSON.readTree(bytes);}
+        catch(Exception malformed){return reject(local,Code.FORMAT_JSON);}
+        if(root==null||!root.isObject())return reject(local,Code.FORMAT_JSON);
+        if(root.path("promptFeedback").hasNonNull("blockReason"))return reject(local,Code.PROVIDER_BLOCK);
+        var list=root.path("candidates");
+        if(!list.isArray()||list.size()!=1)return reject(local,Code.FORMAT_CANDIDATES);
+        var candidate=list.get(0);
+        var ratings=candidate.path("safetyRatings");
+        if(!ratings.isMissingNode()&&!ratings.isArray())return reject(local,Code.METADATA);
+        for(var rating:ratings){
+            if(!rating.isObject()||rating.has("blocked")&&!rating.get("blocked").isBoolean())
+                return reject(local,Code.METADATA);
+            if(rating.path("blocked").asBoolean())return reject(local,Code.PROVIDER_BLOCK);
+        }
+        String finish=candidate.path("finishReason").asText();
+        if(Set.of("SAFETY","PROHIBITED_CONTENT","BLOCKLIST","SPII").contains(finish))
+            return reject(local,Code.PROVIDER_BLOCK);
+        if(root.has("promptFeedback"))return reject(local,Code.PROMPT_FEEDBACK);
+        if("MAX_TOKENS".equals(finish))return reject(local,Code.TOKEN_LIMIT);
+        if(!"STOP".equals(finish))return reject(local,Code.FINISH_REASON);
+        var parts=candidate.path("content").path("parts");
+        if(!parts.isArray()||parts.size()!=1||parts.get(0).size()!=1||!parts.get(0).path("text").isTextual())
+            return reject(local,Code.FORMAT_PARTS);
+        var usage=root.path("usageMetadata");
+        if(!usage.path("promptTokenCount").isInt()||!usage.path("totalTokenCount").isInt())
+            return reject(local,Code.METADATA);
+        int input=usage.get("promptTokenCount").intValue(), total=usage.get("totalTokenCount").intValue();
+        if(input<1||total<=input)return reject(local,Code.METADATA);
+        if(input>800||total>input+300)return reject(local,Code.TOKEN_LIMIT);
+        String text=parts.get(0).get("text").textValue().strip();
+        if(text.matches("(?ius).*(dor\\b|lesão|medic|diagn|emerg|dose|dores\\b|falta de ar).*"))
+            return reject(local,Code.CLINICAL);
+        if(text.matches("(?ius).*(prescri|altera|aument|reduz|corta|substitu|duplic|salta|ignora|caloria|quilos|séries|repeti).*"))
+            return reject(local,Code.PRESCRIPTION);
+        if(text.matches("(?ius).*(www\\.|http).*"))return reject(local,Code.CONTENT_LINK);
+        int length=text.codePointCount(0,text.length());
+        if(length<15||length>700)return reject(local,Code.LENGTH_CHARS);
+        if(text.split(" +").length>80)return reject(local,Code.LENGTH_WORDS);
+        if(!text.matches("[\\p{IsLatin} ,.!?«»'’–—-]{15,700}"))return reject(local,Code.CONTENT_CHARACTERS);
+        return new Review(local,Optional.of(text),Code.QUARANTINE);
     }
 }
