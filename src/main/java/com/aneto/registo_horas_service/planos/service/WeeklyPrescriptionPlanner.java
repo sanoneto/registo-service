@@ -182,22 +182,60 @@ public class WeeklyPrescriptionPlanner {
             int gap=budget-duration.mainSeconds(current,pool);
             int last=-1;
             for(int j=0;j<blocks.size();j++)if(blocks.get(j).purpose()==Purpose.WORK)last=j;
-            // Each rest is repeated after every set except the very last one.
-            for(int j=0;j<=last && gap>0;j++){
+            int[] pauses=new int[blocks.size()], room=new int[blocks.size()];
+            for(int j=0;j<=last;j++){
                 var block=blocks.get(j);
                 if(block.purpose()!=Purpose.WORK)continue;
-                int pauses=block.items().getFirst().dose().sets()-(j==last?1:0);
-                if(pauses<=0)continue;
-                int increase=Math.min(gap/pauses,rule.restAfterBlockSeconds().max()-block.restAfterRoundSeconds());
-                if(increase<=0)continue;
+                pauses[j]=block.items().getFirst().dose().sets()-(j==last?1:0);
+                room[j]=Math.max(0,rule.restAfterBlockSeconds().max()-block.restAfterRoundSeconds());
+            }
+            int[] increases=restAllocation(gap,pauses,room);
+            for(int j=0;j<=last;j++){
+                if(increases[j]==0)continue;
+                var block=blocks.get(j);
                 blocks.set(j,new Block(Purpose.WORK,block.items(),block.restBetweenExercisesSeconds(),
-                        block.restAfterRoundSeconds()+increase));
-                gap-=increase*pauses;
+                        block.restAfterRoundSeconds()+increases[j]));
             }
             week.set(i,new Session(day.day(),List.copyOf(blocks),day.preparation()));
             if(!validChange(ctx,rule,pool,seed.plan(),week))week.set(i,current);
         }
         return describe(ctx,pool,new Plan(seed.plan().protocolVersion(),seed.plan().policyVersion(),List.copyOf(week)));
+    }
+
+    // Each second added to one block applies to every pause in that block.
+    // Find the closest reachable time below the target without changing work or shortening rest.
+    static int[] restAllocation(int gap,int[] pauses,int[] room) {
+        int[] increases=new int[room.length];
+        if(gap<=0)return increases;
+        int maximum=0;
+        for(int i=0;i<room.length;i++)if(pauses[i]>0){
+            maximum+=pauses[i]*room[i];
+            increases[i]=room[i];
+        }
+        if(maximum<=gap)return increases;
+        Arrays.fill(increases,0);
+        int[] via=new int[gap+1];
+        Arrays.fill(via,-1);
+        via[0]=0;
+        int best=0;
+        for(int i=0;i<room.length && best<gap;i++){
+            int step=pauses[i];
+            if(step<=0)continue;
+            for(int k=0;k<room[i] && best<gap;k++){
+                for(int time=Math.min(gap,best+step);time>=step;time--){
+                    if(via[time]<0 && via[time-step]>=0){
+                        via[time]=i;
+                        best=Math.max(best,time);
+                    }
+                }
+            }
+        }
+        while(best>0){
+            int index=via[best];
+            increases[index]++;
+            best-=pauses[index];
+        }
+        return increases;
     }
 
     // Try already selected variants that spare a saturated synergist. The original catalogue

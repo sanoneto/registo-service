@@ -2,6 +2,8 @@
 
 ## Revisão de complementos de força em DEV
 
+Ao gerar ou guardar uma edição, consulte no resumo a duração principal semanal face à meta, o tempo total das seis fases e a diferença em horas, minutos e segundos. A diferença refere-se exclusivamente à fase principal. Por exemplo, no ensaio de cinco dias, 2h12min38s de trabalho principal e 4h05min16s no total deixam 4h02min22s por cumprir face à meta principal de 6h15. A distribuição das pausas respeita o protocolo e a última série de cada sessão não recebe uma pausa fictícia. A revisão não altera os passos de utilização nem os controlos de acesso.
+
 Nos pedidos com duração principal, compare os minutos pedidos com o tempo calculado de cada dia. O limite semanal indicado para hipertrofia é uma estimativa otimista com os exercícios elegíveis. Ignora algumas restrições adicionais, como o esforço indireto. Não é uma dose recomendada.
 
 Quando sobra tempo, o resumo pode sugerir um único exercício de força para revisão profissional. A proposta identifica dia, exercício, séries, repetições, intensidade, cadência, pausa e acréscimo estimado. Não integra a prescrição nem os tempos apresentados. Antes de aprovar, o especialista deve confirmar a adequação ao cliente, editar o dia e revalidar a semana. A edição substitui o resumo anterior.

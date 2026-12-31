@@ -374,30 +374,7 @@ public class PrescriptionGeneration {
                         evaluation.context().recovery() == Recovery.REDUCED);
                 response.setSummary(response.getSummary() + body.guidance() + longitudinal);
             }
-            if(evaluation.context().mainBlockDuration()){
-                var guides=response.getSessionGuides();
-                if(guides==null || guides.size()!=response.getPlan().size())throw refused("SESSION_GUIDE_INCOMPLETE");
-                var available=PrescriptionValidator.availability(evaluation.context());
-                int shortDays=0;
-                int requestedSeconds=result.plan().sessions().stream().mapToInt(s->available.get(s.day())*60).sum();
-                if(!FitnessScope.active() && FitnessScope.policy(hybrid)==null) {
-                    var ceiling=orchestrator.weeklyCeiling(evaluation.context());
-                    if(ceiling.isPresent() && requestedSeconds>ceiling.getAsInt()){
-                        response.setSummary(response.getSummary()+" · Meta semanal inviável com o catálogo elegível e os limites de volume. "+
-                            "Pediu "+requestedSeconds/60+" min. Mesmo no cenário mais favorável, o bloco principal não ultrapassa "+
-                            Math.ceilDiv(ceiling.getAsInt(),60)+" min por semana. Reveja a duração por dia com o especialista.");
-                    }
-                }
-                for(int i=0;i<response.getPlan().size();i++){
-                    var guide=guides.get(response.getPlan().get(i).getDay());
-                    int target=available.get(result.plan().sessions().get(i).day())*60;
-                    int main=guide.phases().stream().filter(phase->"WORK".equals(phase.key())).mapToInt(phase->phase.seconds()).sum();
-                    if(main<target)shortDays++;
-                }
-                if(shortDays>0)response.setSummary(response.getSummary()+" · Sessões abaixo da duração principal pedida: "+shortDays+
-                        ". Rever a dose e o equipamento com o especialista antes de aprovar."
-                        +(Boolean.TRUE.equals(request.getMaintenance()) ? "" : orchestrator.complementReview(evaluation.context(),result.plan())));
-            }
+            summarizeDuration(response,evaluation.context(),result,!Boolean.TRUE.equals(request.getMaintenance()));
             var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
             if ((v1() || FitnessScope.policy(hybrid) != null) && !quality.gaps().isEmpty())
                 throw refused("V1_INCOMPLETE_COVERAGE: " + String.join(", ", quality.gaps()));
@@ -544,6 +521,7 @@ public class PrescriptionGeneration {
             stored.setDeterministicPrescription(result);
             if (stored.getSessionGuides()!=null) stored.setSessionGuides(GuidedSessionPlanner.build(evaluation.context(),result,
                     stored.getPlan(),registry.require(evaluation.context().protocolId()).label(),orchestrator.currentCandidates(evaluation.context())));
+            summarizeDuration(stored,evaluation.context(),result,false);
             stored.setHybridReview(FitnessScope.policy(hybrid) == null ? null : FitnessScope.policy(hybrid).review(evaluation,
                     registry.require(evaluation.context().protocolId()), result, fatLoss(profile) || profile.getCommercialGoal() != null, Boolean.TRUE.equals(profile.getMaintenance()), true, orchestrator.currentCandidates(evaluation.context()).values(),
                             weekPlan -> orchestrator.validateManual(evaluation.context(),weekPlan)));
@@ -824,6 +802,43 @@ public class PrescriptionGeneration {
 
     private static int week(PlanoResponseDTO plan) {
         return plan == null ? 1 : Math.max(1, plan.getSemanaCiclo());
+    }
+
+    static String weeklyTime(int seconds){
+        return String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
+    }
+
+    void summarizeDuration(TrainingPlanResponse response, Context ctx,Result result,boolean suggest){
+        if(!ctx.mainBlockDuration())return;
+        var guides=response.getSessionGuides();
+        if(guides==null || guides.size()!=response.getPlan().size())throw refused("SESSION_GUIDE_INCOMPLETE");
+        var available=PrescriptionValidator.availability(ctx);
+        int shortDays=0,requested=0,work=0,total=0;
+        for(int i=0;i<response.getPlan().size();i++){
+            var guide=guides.get(response.getPlan().get(i).getDay());
+            if(guide==null)throw refused("SESSION_GUIDE_INCOMPLETE");
+            int target=available.get(result.plan().sessions().get(i).day())*60;
+            int main=guide.phases().stream().filter(phase->"WORK".equals(phase.key())).mapToInt(phase->phase.seconds()).sum();
+            if(main<=0 || main>target)throw refused("SESSION_GUIDE_INCOMPLETE");
+            requested+=target;
+            work+=main;
+            total+=guide.totalSeconds();
+            if(main<target)shortDays++;
+        }
+        String text=" · Semana (h:mm:ss) · Principal "+weeklyTime(work)+" de "+weeklyTime(requested)
+                +" · Total das seis fases "+weeklyTime(total)+".";
+        if(shortDays>0){
+            text+=" Faltam "+weeklyTime(requested-work)+" no bloco principal. Sessões abaixo da meta: "+shortDays+".";
+            if(!FitnessScope.active() && FitnessScope.policy(hybrid)==null){
+                var ceiling=orchestrator.weeklyCeiling(ctx);
+                if(ceiling.isPresent() && requested>ceiling.getAsInt())
+                    text+=" Meta semanal inviável com o catálogo elegível e os limites de volume. Limite superior teórico: "
+                            +weeklyTime(ceiling.getAsInt())+".";
+            }
+            text+=" Rever a dose e o equipamento com o especialista antes de aprovar.";
+            if(suggest)text+=orchestrator.complementReview(ctx,result.plan());
+        }
+        response.setSummary(response.getSummary()+text);
     }
 
     private static ResponseStatusException refused(String reason) {

@@ -1022,6 +1022,26 @@ class IntelligentPrescriptionTest {
         return core;
     }
 
+    @Test void boundedRestAllocation(){
+        // Greedy allocation takes four seconds, but two three-second groups fill the gap exactly.
+        assertArrayEquals(new int[]{0,2},WeeklyPrescriptionPlanner.restAllocation(6,new int[]{4,3},new int[]{1,2}));
+        assertArrayEquals(new int[]{1,0},WeeklyPrescriptionPlanner.restAllocation(5,new int[]{4,3},new int[]{1,2}));
+        assertArrayEquals(new int[]{1,2,0},WeeklyPrescriptionPlanner.restAllocation(30,new int[]{4,3,0},new int[]{1,2,5}));
+        assertArrayEquals(new int[]{0},WeeklyPrescriptionPlanner.restAllocation(0,new int[]{3},new int[]{5}));
+        for(int gap=0;gap<=60;gap++){
+            int[] inc=WeeklyPrescriptionPlanner.restAllocation(gap,new int[]{3,4,5},new int[]{2,3,4});
+            int expected=0;
+            for(int a=0;a<=2;a++)for(int b=0;b<=3;b++)for(int c=0;c<=4;c++){
+                int sum=3*a+4*b+5*c;
+                if(sum<=gap)expected=Math.max(expected,sum);
+            }
+            assertTrue(inc[0]<=2 && inc[1]<=3 && inc[2]<=4);
+            assertEquals(expected,3*inc[0]+4*inc[1]+5*inc[2]);
+        }
+        assertEquals("6:15:00",PrescriptionGeneration.weeklyTime(22500));
+        assertEquals("4:02:22",PrescriptionGeneration.weeklyTime(22500-7958));
+    }
+
     @Test void completeMainBudget() {
         var rows=new ArrayList<>(generalFixtures());
         rows.set(0,row(1001,Pattern.SQUAT,Muscle.QUADRICEPS,Level.LOW,Set.of(),Laterality.UNILATERAL));
@@ -1095,6 +1115,16 @@ class IntelligentPrescriptionTest {
                 }
                 int weekly=result.plan().sessions().stream().mapToInt(s->new SessionDurationCalculator().mainSeconds(s,pool)).sum();
                 assertTrue(weekly<=ceiling);
+                var service=new PrescriptionGeneration(null,null,null,null,engine,null,null,null,null,null,null,null,null,null);
+                var response=TrainingPlanResponse.builder().plan(days).summary("DEV").build();
+                response.setSessionGuides(guides);
+                service.summarizeDuration(response,c,result,false);
+                assertTrue(response.getSummary().contains("Principal "+PrescriptionGeneration.weeklyTime(weekly)+" de 6:15:00"));
+                int all=guides.values().stream().mapToInt(g->g.totalSeconds()).sum();
+                assertTrue(response.getSummary().contains("Total das seis fases "+PrescriptionGeneration.weeklyTime(all)));
+                assertTrue(response.getSummary().contains("Faltam "+PrescriptionGeneration.weeklyTime(22500-weekly)));
+                assertTrue(response.getSummary().contains("Meta semanal inviável"));
+                assertFalse(response.getSummary().contains("Proposta para revisão"));
                 assertTrue(weekly>=7958,"Regressão na distribuição semanal de referência");
                 assertTrue(result.plan().sessions().stream().allMatch(s->new SessionDurationCalculator().mainSeconds(s,pool)>=1314));
                 assertTrue(TrainingQuality.assessPlan(result.plan(),pool).gaps().isEmpty());
