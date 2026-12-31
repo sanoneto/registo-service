@@ -1193,6 +1193,102 @@ class IntelligentPrescriptionTest {
                 capacities, restrictions, Set.of(ProtocolRegistry.NASM_MODEL)));
         return row;
     }
+    // Offline comparison only. Keep proposals out of the verified snapshot and the Coordinator report.
+    private static void compareProposals(PrescriptionOrchestrator engine,ExerciseEligibilityFilter eligibility,
+            List<ExerciseCatalogMetadata> rows,List<Exercises> entities,ExerciseRepository exercises,ObjectMapper mapper) throws Exception {
+        var ctx=mainBudget(focusedWeek(weeklyExamples().getFirst(),EnumSet.allOf(Equipment.class)),75);
+        var original=engine.currentCandidates(ctx);
+        var old=eligibility.technical;
+        int count=rows.size();
+        var report=new ArrayList<String>();
+        try(var factory=jakarta.validation.Validation.buildDefaultValidatorFactory();
+            var stream=IntelligentPrescriptionTest.class.getResourceAsStream("/catalog-technical-v1.json")){
+            var proposals=mock(com.aneto.registo_horas_service.planos.repository.ExerciseClassificationProposalRepository.class);
+            var technical=new TechnicalCatalogue(proposals,exercises,factory.getValidator());
+            technical.loadEvidence();
+            eligibility.technical=technical;
+            for(var x:mapper.readTree(stream)){
+                long id=x.required("id").asLong();
+                if(rows.stream().anyMatch(r->r.getExerciseId()==id))continue;
+                var row=new ExerciseCatalogMetadata(id);
+                row.setState(State.PENDING_REVIEW);
+                row.setRevision(1);
+                rows.add(row);
+                entities.add(Exercises.builder().id(id).name(x.required("name").asText())
+                    .category(x.path("category").asText(null)).subcategory(x.path("subcategory").asText(null))
+                    .clinicalIndications(x.path("tags").asText(null)).build());
+            }
+            var pool=engine.currentCandidates(ctx);
+            var extra=pool.values().stream().filter(c->!original.containsKey(c.id())).toList();
+            assertFalse(extra.isEmpty());
+            assertTrue(extra.stream().allMatch(c->TechnicalCatalogue.inferred(c.revision())));
+            assertTrue(pool.keySet().containsAll(original.keySet()));
+            report.add("verified="+original.size()+" technical="+extra.size());
+            var result=engine.generate(ctx);
+            assertNotNull(result.plan(),result.issues().toString());
+            assertTrue(WeeklyFocus.issues(ctx,result.plan(),pool).isEmpty());
+            assertTrue(TrainingQuality.assessPlan(result.plan(),pool).gaps().isEmpty());
+            var calc=new SessionDurationCalculator();
+            int sum=0;
+            for(var day:result.plan().sessions()){
+                int main=calc.mainSeconds(day,pool);
+                assertTrue(main>0 && main<=4500);
+                sum+=main;
+                report.add(day.day()+" "+main+" proposals="+day.blocks().stream().flatMap(b->b.items().stream())
+                    .map(i->i.dose().exerciseId()).filter(id->!original.containsKey(id)).toList());
+            }
+            report.add("seconds="+sum+" ceiling="+engine.weeklyCeiling(ctx).orElse(-1));
+            // Measure each option independently: combinations can hide losses on individual days.
+            var pending=List.copyOf(rows.subList(count,rows.size()));
+            var inventory=List.copyOf(entities.subList(count,entities.size()));
+            var selected=new ArrayList<Integer>();
+            for(int i=0;i<pending.size();i++){
+                long id=pending.get(i).getExerciseId();
+                if(!pool.containsKey(id))continue;
+                rows.subList(count,rows.size()).clear();
+                entities.subList(count,entities.size()).clear();
+                rows.add(pending.get(i));
+                entities.add(inventory.get(i));
+                var trialPool=engine.currentCandidates(ctx);
+                assertEquals(original.size()+1,trialPool.size());
+                var trial=engine.generate(ctx);
+                if(trial.plan()==null || !WeeklyFocus.issues(ctx,trial.plan(),trialPool).isEmpty()
+                    || !TrainingQuality.assessPlan(trial.plan(),trialPool).gaps().isEmpty())continue;
+                var times=trial.plan().sessions().stream().mapToInt(s->calc.mainSeconds(s,trialPool)).toArray();
+                assertEquals(5,times.length);
+                assertTrue(Arrays.stream(times).allMatch(seconds->seconds>0 && seconds<=4500));
+                var uses=trial.plan().sessions().stream().flatMap(s->s.blocks().stream()).flatMap(b->b.items().stream())
+                    .filter(item->item.dose().exerciseId()==id).count();
+                if(uses>0)selected.add(i);
+                if(uses>0)report.add("single "+id+" "+Arrays.stream(times).sum()+" "+Arrays.toString(times));
+            }
+            // Restrict pair comparisons to options actually selected, with a bounded offline workload.
+            var shortlist=selected.stream().limit(8).toList();
+            for(int i:shortlist)for(int j:shortlist){
+                if(i>=j)continue;
+                rows.subList(count,rows.size()).clear();
+                entities.subList(count,entities.size()).clear();
+                rows.addAll(List.of(pending.get(i),pending.get(j)));
+                entities.addAll(List.of(inventory.get(i),inventory.get(j)));
+                var trialPool=engine.currentCandidates(ctx);
+                var trial=engine.generate(ctx);
+                if(trial.plan()==null || !WeeklyFocus.issues(ctx,trial.plan(),trialPool).isEmpty()
+                    || !TrainingQuality.assessPlan(trial.plan(),trialPool).gaps().isEmpty())continue;
+                var times=trial.plan().sessions().stream().mapToInt(s->calc.mainSeconds(s,trialPool)).toArray();
+                var used=trial.plan().sessions().stream().flatMap(s->s.blocks().stream()).flatMap(b->b.items().stream())
+                    .map(item->item.dose().exerciseId()).filter(id->!original.containsKey(id)).distinct().sorted().toList();
+                if(used.size()==2 && Arrays.stream(times).min().orElseThrow()>=1270 && Arrays.stream(times).sum()>7394)
+                    report.add("pair "+used+" "+Arrays.stream(times).sum()+" "+Arrays.toString(times));
+            }
+            java.nio.file.Files.write(java.nio.file.Path.of("target/proposal-review.txt"),report);
+        }finally{
+            rows.subList(count,rows.size()).clear();
+            entities.subList(count,entities.size()).clear();
+            eligibility.technical=old;
+        }
+        assertEquals(original.keySet(),engine.currentCandidates(ctx).keySet());
+    }
+
     @Test
     @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="fitness.snapshot",matches=".+")
     void fitnessCoexistence() throws Exception {
@@ -1236,6 +1332,7 @@ class IntelligentPrescriptionTest {
         // Exercise the non-certified engine with this verified snapshot before entering either fixed route.
         verifyWeeklyCatalog(engine, "weekly-fitness-matrix");
         measureWeekly(engine);
+        if(Boolean.getBoolean("training.comparison")) compareProposals(engine,eligibility,rows,entities,exercises,mapper);
         for(String id:List.of("P7","P8")){
             var profile=com.aneto.registo_horas_service.planos.dto.request.UserProfileRequest.builder().fitnessRoute(id).build();
             try(var scope=new FitnessScope(routes,profile)){

@@ -1,5 +1,19 @@
 # Fila prioritária de revisão profissional
 
+## Training #12 · comparação de cinco dias em DEV
+
+O perfil de teste pede 75 minutos principais por dia e dispõe de todos os equipamentos. Das 29 fichas verificadas, 25 eram elegíveis. O motor admitiu 15 das 85 propostas técnicas na simulação isolada. As propostas continuam pendentes de avaliação humana. O ensaio não consulta rejeições atuais do catálogo instalado.
+
+| Cenário | Principal semanal | Sessão mais curta |
+| --- | ---: | ---: |
+| Apenas fichas verificadas | 2h03m14s | 21m10s |
+| #206 e #210 em avaliação | 2h19m24s | 26m00s |
+| Todas as propostas elegíveis em avaliação | 2h26m53s | 18m30s |
+
+Para revisão, começar por **#206 Gémeos na máquina** e **#210 Crossover na polia média**. O par empata com outras sete combinações no total e na duração mínima. A alternativa #294 Gémeos sentado na máquina com #210 obteve os mesmos tempos. Confirmar identidade, movimento, equipamento, grupos diretos e indiretos, limitações, elegibilidade por fase, referências e vídeo. Verificar as decisões existentes antes de considerar qualquer alteração. Nenhum cenário satisfaz os 375 minutos semanais.
+
+Para reproduzir, executar `IntelligentPrescriptionTest#fitnessCoexistence` com `-Dtraining.comparison=true` e `-Dfitness.snapshot` a apontar para o conjunto de 29 fichas verificadas. O relatório `target/proposal-review.txt` mantém-se separado do relatório do Coordinator. A comparação utiliza apenas propostas selecionadas individualmente, até oito, para formar os pares. Sem alteração de interface, permissões, capturas ou PDF.
+
 Inventário de referência com 453 IDs. As linhas são pedidos de revisão. Os títulos e categorias são os originais. A hipótese de cobertura não atribui compatibilidade NASM, contraindicação ou VERIFIED.
 
 | Objectivo de cobertura | Fichas candidatas | Revisão solicitada |
