@@ -1,5 +1,13 @@
 # Motor inteligente de prescrição da ProAct
 
+## Revisão de complementos de força em DEV
+
+Nos pedidos com duração principal, compare os minutos pedidos com o tempo calculado de cada dia. O limite semanal indicado para hipertrofia é uma estimativa otimista com os exercícios elegíveis. Ignora algumas restrições adicionais, como o esforço indireto. Não é uma dose recomendada.
+
+Quando sobra tempo, o resumo pode sugerir um único exercício de força para revisão profissional. A proposta identifica dia, exercício, séries, repetições, intensidade, cadência, pausa e acréscimo estimado. Não integra a prescrição nem os tempos apresentados. Antes de aprovar, o especialista deve confirmar a adequação ao cliente, editar o dia e revalidar a semana. A edição substitui o resumo anterior.
+
+Sem opção elegível, reveja a duração e os grupos por dia. Não use o cardio, o aquecimento ou o retorno à calma para completar artificialmente o bloco principal. Os planos existentes permanecem inalterados. A revisão mantém as capturas e o PDF do módulo porque utiliza o resumo e a revisão já documentados, sem novos controlos ou alterações às permissões.
+
 ## Activação e compatibilidade
 
 O motor está disponível para pré-visualização com o perfil Spring **dev** ou **test** e com training.prescription.preview=true. Os perfis **prod** e **production** excluem o controlador, mesmo que a opção esteja ligada. Os dois métodos exigem identidade Bearer de especialista.

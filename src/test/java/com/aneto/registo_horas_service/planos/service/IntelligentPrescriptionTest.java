@@ -1043,10 +1043,24 @@ class IntelligentPrescriptionTest {
         assertNotNull(result.plan(),result.issues().toString());
         assertTrue(TrainingQuality.assessPlan(result.plan(),engine.currentCandidates(c)).gaps().isEmpty());
         var times=result.plan().sessions().stream().map(s->new SessionDurationCalculator().mainSeconds(s,engine.currentCandidates(c))).toList();
+        var trimmed=new Plan(result.plan().protocolVersion(),result.plan().policyVersion(),
+                result.plan().sessions().stream().map(s->new Session(s.day(),s.blocks().stream()
+                        .filter(b->b.items().getFirst().dose().exerciseId()<1009 || b.purpose()==Purpose.CORE)
+                        .toList(),s.preparation())).toList());
+        assertNotNull(engine.validateManual(c,trimmed).plan());
+        String snapshot=trimmed.toString();
+        String note=engine.complementReview(c,trimmed);
+        assertTrue(note.contains("Proposta para revisão profissional") && note.contains("acréscimo estimado"),note);
+        assertEquals(snapshot,trimmed.toString());
+        var reduced=new Context(c.protocolId(),c.readiness(),c.experience(),Recovery.REDUCED,c.equipment(),
+                c.declaredConditions(),c.availability(),c.requiredPatterns(),Set.of(),tolerated,Set.of(),2,Set.of(),null,true);
+        assertEquals("",engine.complementReview(reduced,trimmed));
+        assertEquals("",engine.complementReview(base,trimmed));
         assertTrue(times.contains(4500),()->times.toString()+result.plan().sessions().stream().map(s->s.blocks().stream().map(b->b.items().getFirst().dose().exerciseId()+"x"+b.items().getFirst().dose().sets()).toList()).toList());
     }
 
     private static void measureWeekly(PrescriptionOrchestrator engine) throws Exception {
+        // Evaluate optional complements independently of the approved time totals.
         var lines=new ArrayList<String>();
         for(int n:List.of(1,2,3)) {
             var c=mainBudget(context("nasm_hipertrofia",Goal.HYPERTROPHY,Level.HIGH,75,n,EnumSet.allOf(Equipment.class),Set.of()),75);
@@ -1060,13 +1074,52 @@ class IntelligentPrescriptionTest {
             assertNotNull(result.plan(),result.issues().toString());
             var pool=engine.currentCandidates(c);
             assertTrue(WeeklyFocus.issues(c,result.plan(),pool).isEmpty());
+            if(groups.size()==5 && m==75){
+                lines.add("review "+engine.complementReview(c,result.plan()));
+                var ceiling=engine.weeklyCeiling(c).orElseThrow();
+                assertTrue(ceiling<5*4500,"Expected unreachable target: "+ceiling);
+                var days=result.plan().sessions().stream().map(s ->
+                    new com.aneto.registo_horas_service.planos.dto.TrainingDay(s.day().name(),
+                    s.blocks().stream().flatMap(b -> b.items().stream()).map(i ->
+                    TrainingExercise.builder().name("Movimento").exerciseId(i.dose().exerciseId()).build()).toList())).toList();
+                var guides=GuidedSessionPlanner.build(c,result,days,"NASM",pool);
+                assertNotNull(guides);
+                var report=new ArrayList<Map<String,Object>>();
+                for(var day:result.plan().sessions()){
+                    var guide=guides.get(day.day().name());
+                    var phases=new TreeMap<String,Integer>();
+                    guide.phases().forEach(x->phases.put(x.key(),x.seconds()));
+                    assertEquals(6,phases.size());
+                    assertEquals(new SessionDurationCalculator().mainSeconds(day,pool),phases.get("WORK"));
+                    report.add(Map.of("day",day.day().name(),"requested",4500,"total",guide.totalSeconds(),"phases",phases));
+                }
+                int weekly=result.plan().sessions().stream().mapToInt(s->new SessionDurationCalculator().mainSeconds(s,pool)).sum();
+                assertTrue(weekly<=ceiling);
+                assertTrue(weekly>=7394,"Regressão na duração semanal do cenário de referência");
+                assertTrue(result.plan().sessions().stream().allMatch(s->new SessionDurationCalculator().mainSeconds(s,pool)>=1270));
+                result.muscleVolume().forEach((muscle,volume)->{
+                    var work=volume.byPurpose().getOrDefault(Purpose.WORK,new Counts(0,0));
+                    var core=volume.byPurpose().getOrDefault(Purpose.CORE,new Counts(0,0));
+                    int direct=work.direct()+core.direct();
+                    assertTrue(direct<=12 && direct+work.indirect()+core.indirect()<=16);
+                    if(Boolean.getBoolean("training.comparison") && (direct==12 || direct+work.indirect()+core.indirect()==16))
+                        lines.add("limit "+muscle+" direct="+direct+" indirect="+(work.indirect()+core.indirect()));
+                });
+                new ObjectMapper().writeValue(java.nio.file.Path.of(Boolean.getBoolean("training.comparison") ? "target/comparison-validation.json" : "target/training-validation.json").toFile(),
+                        Map.of("ceiling",ceiling,"days",report));
+            }
             for(var day:result.plan().sessions()){
                 int work=new SessionDurationCalculator().mainSeconds(day,pool);
                 assertTrue(work>0 && work<=m*60);
+                if(Boolean.getBoolean("training.comparison") && m==75 && groups.size()==5)
+                    lines.add("selection "+day.day()+" "+day.blocks().stream().map(block->{
+                        var dose=block.items().getFirst().dose();
+                        return dose.exerciseId()+"x"+dose.sets()+"r"+dose.reps();
+                    }).toList());
                 lines.add(groups.size()+" days "+m+" "+day.day()+" main="+work+" total="+result.sessionSeconds().get(day.day()));
             }
         }
-        java.nio.file.Files.write(java.nio.file.Path.of("target/six-duration.txt"),lines);
+        java.nio.file.Files.write(java.nio.file.Path.of(Boolean.getBoolean("training.comparison") ? "target/comparison-duration.txt" : "target/six-duration.txt"),lines);
     }
 
     private static void verifyWeeklyCatalog(PrescriptionOrchestrator engine, String reportName) throws Exception {
@@ -1147,6 +1200,7 @@ class IntelligentPrescriptionTest {
         var rows = new ArrayList<ExerciseCatalogMetadata>();
         var entities = new ArrayList<Exercises>();
         for(var x: mapper.readTree(java.nio.file.Path.of(System.getProperty("fitness.snapshot")).toFile())){
+            assertEquals("VERIFIED",x.path("state").asText());
             var row=new ExerciseCatalogMetadata();
             row.setExerciseId(x.path("id").asLong());
             row.setRevision(x.path("revision").asLong());

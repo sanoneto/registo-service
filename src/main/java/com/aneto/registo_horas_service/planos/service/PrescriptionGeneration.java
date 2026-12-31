@@ -379,6 +379,15 @@ public class PrescriptionGeneration {
                 if(guides==null || guides.size()!=response.getPlan().size())throw refused("SESSION_GUIDE_INCOMPLETE");
                 var available=PrescriptionValidator.availability(evaluation.context());
                 int shortDays=0;
+                int requestedSeconds=result.plan().sessions().stream().mapToInt(s->available.get(s.day())*60).sum();
+                if(!FitnessScope.active() && FitnessScope.policy(hybrid)==null) {
+                    var ceiling=orchestrator.weeklyCeiling(evaluation.context());
+                    if(ceiling.isPresent() && requestedSeconds>ceiling.getAsInt()){
+                        response.setSummary(response.getSummary()+" · Meta semanal inviável com o catálogo elegível e os limites de volume. "+
+                            "Pediu "+requestedSeconds/60+" min. Mesmo no cenário mais favorável, o bloco principal não ultrapassa "+
+                            Math.ceilDiv(ceiling.getAsInt(),60)+" min por semana. Reveja a duração por dia com o especialista.");
+                    }
+                }
                 for(int i=0;i<response.getPlan().size();i++){
                     var guide=guides.get(response.getPlan().get(i).getDay());
                     int target=available.get(result.plan().sessions().get(i).day())*60;
@@ -386,7 +395,8 @@ public class PrescriptionGeneration {
                     if(main<target)shortDays++;
                 }
                 if(shortDays>0)response.setSummary(response.getSummary()+" · Sessões abaixo da duração principal pedida: "+shortDays+
-                        ". Rever a dose e o equipamento com o especialista antes de aprovar.");
+                        ". Rever a dose e o equipamento com o especialista antes de aprovar."
+                        +(Boolean.TRUE.equals(request.getMaintenance()) ? "" : orchestrator.complementReview(evaluation.context(),result.plan())));
             }
             var quality = TrainingQuality.assess(result, orchestrator.currentCandidates(evaluation.context()));
             if ((v1() || FitnessScope.policy(hybrid) != null) && !quality.gaps().isEmpty())
@@ -734,7 +744,7 @@ public class PrescriptionGeneration {
             profile.setObjective("Redução de massa gorda");
         }
         // Reserve time before planning and warm-up allocation. Never shrink an archived intake.
-        boolean mainOnly = Boolean.TRUE.equals(profile.getMainBlockDuration()) && !FitnessScope.active();
+        boolean mainOnly = Boolean.TRUE.equals(profile.getMainBlockDuration());
         var budget = v1() && owner!=null && !mainOnly ? availability.stream()
                 .map(a->new Availability(a.day(),a.minutes()*(100-marginPercent)/100)).toList()
                 : List.copyOf(availability);

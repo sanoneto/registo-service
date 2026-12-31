@@ -81,6 +81,28 @@ public class PrescriptionOrchestrator {
     }
 
     @Transactional(readOnly = true)
+    java.util.OptionalInt weeklyCeiling(Context context) {
+        return planner.weeklyCeiling(context,registry.require(context.protocolId()),currentCandidates(context));
+    }
+
+    String complementReview(Context context, Plan plan) {
+        if(!context.mainBlockDuration() || !TrainingQuality.v1Profile(context) || FitnessScope.active()
+                || FitnessScope.policy(hybrid)!=null || context.recovery()!=Recovery.NORMAL
+                || !context.declaredConditions().isEmpty() || !context.highEffortIds().isEmpty()) return "";
+        var pool=currentCandidates(context);
+        var option=planner.complement(context,registry.require(context.protocolId()),pool,plan);
+        if(option.isEmpty())return " Sem complemento de força elegível para acrescentar diretamente. Rever a duração por dia.";
+        var proposal=option.get();
+        if(validateManual(context,proposal.preview()).plan()==null)return "";
+        var dose=proposal.block().items().getFirst().dose();
+        return " Proposta para revisão profissional, fora do plano e dos tempos apresentados. Dia "+proposal.day()+
+                " · "+proposal.exercise().name()+" · "+dose.sets()+" × "+dose.reps()+
+                (proposal.exercise().metadata().laterality()==com.aneto.registo_horas_service.planos.dto.ExerciseMetadata.Laterality.BILATERAL?"":" por lado")+
+                " · "+dose.percent1rm()+"% de 1RM · cadência 2-0-2 · pausa "+proposal.block().restAfterRoundSeconds()+
+                " s · acréscimo estimado "+proposal.seconds()/60+" min "+proposal.seconds()%60+" s. Revalidar a semana antes de aprovar.";
+    }
+
+    @Transactional(readOnly = true)
     public Map<Long, Candidate> currentCandidates(Context context) {
         var rule = registry.require(context.protocolId());
         return optPolicy.preparationIssues(rule, context.readiness()).isEmpty()

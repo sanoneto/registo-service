@@ -103,7 +103,31 @@ public class WeeklyPrescriptionPlanner {
                 .flatMap(b -> b.items().stream()).anyMatch(i -> pool.get(i.dose().exerciseId()).metadata().goals().contains(ctx.readiness().goal()));
     }
 
-    // Expand only a validated week. Clinical limits, not the clock, determine the last feasible dose.
+    // Optimistic upper bound for generated single-exercise hypertrophy blocks only.
+    // Charge each lift to one prime mover. Ignoring indirect load can only raise this bound.
+    OptionalInt weeklyCeiling(Context ctx, Rule rule, Map<Long,Candidate> pool) {
+        if (!TrainingQuality.v1Profile(ctx) || rule.paired()) return OptionalInt.empty();
+        var dose=rule.sequence().getFirst();
+        if (dose.tempo()!=Tempo.CONTROLLED_202) return OptionalInt.empty();
+        var coverage=new EnumMap<Muscle,Integer>(Muscle.class);
+        var lifts=pool.values().stream().filter(c->!TrainingQuality.core(c.id(),c.metadata())).toList();
+        for(var lift:lifts) for(var m:lift.metadata().primaryMuscles()) coverage.merge(m,1,Integer::sum);
+        var seconds=new EnumMap<Muscle,Integer>(Muscle.class);
+        for(var lift:lifts) {
+            var meta=lift.metadata();
+            if(meta.primaryMuscles().isEmpty() || PrescriptionValidator.isIsometric(lift))
+                return OptionalInt.empty();
+            var primary=meta.primaryMuscles().stream().max(Comparator.<Muscle>comparingInt(coverage::get)
+                    .thenComparing(Muscle::name)).orElseThrow();
+            int repTime=dose.reps().max()*4;
+            if(meta.laterality()!=Laterality.BILATERAL)repTime=2*repTime+SessionDurationCalculator.CHANGE_SIDE_SECONDS;
+            int transition=Math.ceilDiv(SessionDurationCalculator.CHANGE_BLOCK_SECONDS,dose.sets().min());
+            seconds.merge(primary,repTime+rule.restAfterBlockSeconds().max()+transition,Math::max);
+        }
+        return OptionalInt.of(policy.limits(ctx,rule).directSets()*seconds.values().stream().mapToInt(Integer::intValue).sum());
+    }
+
+    // Expand only a validated week within clinical limits.
     Draft fitMain(Context ctx, Rule rule, Map<Long,Candidate> pool, Draft seed) {
         if (!ctx.mainBlockDuration() || !seed.issues().isEmpty() || !TrainingQuality.v1Profile(ctx)
                 || ctx.recovery()!=Recovery.NORMAL || !ctx.highEffortIds().isEmpty()) return seed;
@@ -174,6 +198,49 @@ public class WeeklyPrescriptionPlanner {
             if(!validChange(ctx,rule,pool,seed.plan(),week))week.set(i,current);
         }
         return describe(ctx,pool,new Plan(seed.plan().protocolVersion(),seed.plan().policyVersion(),List.copyOf(week)));
+    }
+
+    // A single optional proposal, never added to the prescribed plan or its recorded times.
+    record Complement(int day, Candidate exercise, Block block, int seconds, Plan preview) {}
+
+    Optional<Complement> complement(Context ctx,Rule rule,Map<Long,Candidate> pool,Plan original){
+        if(!ctx.mainBlockDuration() || !TrainingQuality.v1Profile(ctx) || ctx.recovery()!=Recovery.NORMAL
+                || !ctx.highEffortIds().isEmpty() || !ctx.declaredConditions().isEmpty()
+                || rule.paired() || !validator.validate(ctx,original,rule,pool).isEmpty())return Optional.empty();
+        var slots=PrescriptionValidator.availability(ctx);
+        var limits=policy.limits(ctx,rule);
+        var layout=new WeekComposition(ctx,rule,pool,validator,duration,targetPercent);
+        var candidates=pool.values().stream()
+                .filter(c->!TechnicalCatalogue.inferred(c.revision()) && !TrainingQuality.core(c.id(),c.metadata())
+                        && !HybridTrainingPolicy.cardio(c) && !spinalDemand(c) && !extraRisk(ctx,c)
+                        && !PrescriptionValidator.isIsometric(c) && c.metadata().goals().contains(ctx.readiness().goal()))
+                .map(c->ranker.rank(c,ctx,Set.of(),Map.of()))
+                .sorted(Comparator.comparingInt(Ranked::score).reversed().thenComparingLong(r->r.candidate().id())).toList();
+        var order=new ArrayList<>(original.sessions());
+        order.sort(Comparator.comparingInt(s->duration.mainSeconds(s,pool)-slots.get(s.day())*60));
+        for(var day:order){
+            int index=original.sessions().indexOf(day);
+            int minutes=slots.get(day.day());
+            int before=duration.mainSeconds(day,pool);
+            if(before>=minutes*60 || day.blocks().size()>=30)continue;
+            for(var rank:candidates){
+                var c=rank.candidate();
+                if(ctx.weeklyGroups()!=null && WeeklyFocus.priority(ctx.weeklyGroups().get(index),c)==0)continue;
+                if(day.blocks().stream().flatMap(b->b.items().stream())
+                        .anyMatch(item->redundant(c,pool.get(item.dose().exerciseId()))))continue;
+                var week=new ArrayList<>(original.sessions());
+                var trial=new Session(day.day(),new ArrayList<>(day.blocks()),day.preparation());
+                week.set(index,trial);
+                if(!tryBlock(ctx,List.of(rank),rule,week,trial,minutes,pool,limits,true))continue;
+                var block=trial.blocks().getLast();
+                var ordered=layout.order(trial);
+                week.set(index,ordered);
+                if(!validChange(ctx,rule,pool,original,week))continue;
+                var preview=new Plan(original.protocolVersion(),original.policyVersion(),List.copyOf(week));
+                return Optional.of(new Complement(index+1,c,block,duration.mainSeconds(ordered,pool)-before,preview));
+            }
+        }
+        return Optional.empty();
     }
 
     private boolean extraRisk(Context ctx,Candidate c){
@@ -898,14 +965,39 @@ public class WeeklyPrescriptionPlanner {
         for (var days : calendars) {
             var budget = new EnumMap<>(available);
             for (int i = 0; i < days.size(); i++) {
-                if (WeeklyFocus.trunk(ctx.weeklyGroups().get(i))) {
+                if (!ctx.mainBlockDuration() && WeeklyFocus.trunk(ctx.weeklyGroups().get(i))) {
                     budget.computeIfPresent(days.get(i), (d,m) -> m - CORE_SEARCH_RESERVE_MINUTES);
                 }
             }
+            Draft best = null;
+            long deficit = Long.MAX_VALUE;
+            var layout=new WeekComposition(ctx,rule,pool,validator,duration,targetPercent);
+            // Keep the first feasible calendar. Compare rotations and dose strategies on that calendar only.
             for (int offset = 0; offset < days.size(); offset++) {
-                var draft = construct(days, budget, ctx, rule, pool, limits, offset, true, false, false, false);
-                if (draft.plan() != null && validator.validate(ctx, draft.plan(), rule, pool).isEmpty()) return draft;
+                int strategies = ctx.mainBlockDuration() && TrainingQuality.v1Profile(ctx)
+                        && ctx.recovery() == Recovery.NORMAL && ctx.highEffortIds().isEmpty() ? 3 : 1;
+                for (int mode = 0; mode < strategies; mode++) {
+                    var draft = construct(days, budget, ctx, rule, pool, limits, offset,
+                            mode != 2, mode == 1, false, false);
+                    if (draft.plan() == null || !validator.validate(ctx, draft.plan(), rule, pool).isEmpty()) continue;
+                    if (strategies == 1) return draft;
+                    // All strategies construct unordered blocks. Compare only after sequencing each day.
+                    var ordered=new Plan(draft.plan().protocolVersion(),draft.plan().policyVersion(),
+                            draft.plan().sessions().stream().map(layout::order).toList());
+                    if(!validator.validateGenerated(ctx,ordered,rule,pool).isEmpty()) continue;
+                    draft=new Draft(ordered,draft.selection(),draft.issues());
+                    if (best != null && !TrainingQuality.assessPlan(best.plan(), pool).gaps()
+                            .containsAll(TrainingQuality.assessPlan(draft.plan(), pool).gaps())) continue;
+                    var preview=fitMain(ctx,rule,pool,draft);
+                    long candidate = shortfall(ctx, preview, pool, available);
+                    if (candidate < deficit) {
+                        best = draft;
+                        deficit = candidate;
+                    }
+                    if (deficit == 0) return best;
+                }
             }
+            if (best != null) return best;
         }
         return insufficient("WEEKLY_FOCUS_INCOMPATIBLE");
     }
@@ -929,7 +1021,7 @@ public class WeeklyPrescriptionPlanner {
             }
             // Try a second allocation using actual time, including unilateral work and rests.
             if (timeAware) allocation.sort(Comparator.comparingDouble(s ->
-                    (double) duration.calculate(s,catalogue).totalSeconds()/available.get(s.day())));
+                    (double) duration.budgetSeconds(context,s,catalogue)/available.get(s.day())));
             for (var session : allocation) {
                 var muscleSets = new EnumMap<Muscle, Integer>(Muscle.class);
                 var accumulated = volume.calculate(sessions, catalogue);
@@ -997,7 +1089,7 @@ public class WeeklyPrescriptionPlanner {
         }
         var coreOrder = new ArrayList<>(sessions);
         if (timeAware) coreOrder.sort(Comparator.comparingDouble(s ->
-                (double) duration.calculate(s,catalogue).totalSeconds()/available.get(s.day())));
+                (double) duration.budgetSeconds(context,s,catalogue)/available.get(s.day())));
         if (context.weeklyGroups() != null) {
             coreOrder.sort(Comparator.comparing(session -> !WeeklyFocus.trunk(context.weeklyGroups().get(days.indexOf(session.day())))));
         }
