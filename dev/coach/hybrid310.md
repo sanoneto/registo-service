@@ -1,0 +1,5 @@
+# Coach 3.10 · simulação DEV apenas
+
+Base 99ea97a com CoachPremium, CoachPrivacy, CoachSimulation e contrato CoachGeminiPilot.Simulator. Sem endpoint, perfil ativo ou transporte externo. CoachHybrid310IT e CoachBridge310IT requerem PostgreSQL descartável e consentimento sintético independente. A ponte com o frontend é exclusivamente de teste. Só um código chega ao simulador. A resposta precisa de coincidir exatamente com a opção permitida. A aplicação local conserva todos os dados e textos. Não ligar este adaptador a pedidos públicos nem confiar em decisões de segurança enviadas pelo navegador.
+
+Custo real de IA 0 €. [Preço de referência](https://ai.google.dev/gemini-api/docs/pricing) Gemini 3.1 Flash-Lite Standard, USD 0,25/1,50 por milhão de tokens de entrada/saída. Cenário hipotético mensal com 60 interações, 25% encaminhadas, 800 tokens de entrada e 300 de saída incluindo raciocínio. USD 0,00975 por cliente antes de impostos e infraestrutura. Não é um teto nem autorização de despesa.
