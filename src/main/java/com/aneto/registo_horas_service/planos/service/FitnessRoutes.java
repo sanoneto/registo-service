@@ -19,8 +19,8 @@ import java.util.*;
 final class FitnessRoutes {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Map<String,String> HASHES = Map.of(
-        "P7", "6aed9dcfae8f3b098bf0f2b308c40ad0b4c248e9440895764c3fe4dd1339f70b",
-        "P8", "0c0f416ec60f69039cc8aff43c3e031d0356580793223879dad72349fa92e3aa");
+        "P7", "e7487b9f65c573ac0da378513abacdbc9a48a9d2211e876d29fa32a9e92df0cb",
+        "P8", "15208391fde2cbd3a72dad54513ffa1f2ba306234025fba892e363bd6da4101c");
     private final Map<String,Approved> enabled = new HashMap<>();
     private final JsonNode media;
     private final ExerciseRepository catalogue;

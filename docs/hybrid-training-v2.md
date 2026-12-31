@@ -84,8 +84,10 @@ A seleção exige histórico compatível, recuperação READY, três sessões e 
 
 | Percurso | Seg, qua e sex (min:s) | Repetições dinâmicas nas semanas 1 a 4 |
 |---|---|---|
-| P7 | 48:43, 47:22, 46:16 | 510, 456, 510, 456 |
-| P8 | 57:12, 53:52, 55:44 | 536, 480, 536, 480 |
+| P7 | 48:43, 47:22, 40:01 | 480, 429, 480, 429 |
+| P8 | 57:12, 53:52, 49:29 | 506, 453, 506, 453 |
+
+Nos dois percursos, o curl com halteres é bilateral. Na sexta-feira foi retirada a puxada repetida para respeitar o volume semanal de bíceps. Os planos existentes mantêm os dados originais.
 
 A preparação padrão já está contabilizada. Não importar a preparação de outro plano. Uma prescrição diferente requer revisão individual fora do percurso controlado. A associação continua sujeita à validação do destinatário. Confirmar a revisão, validade e acesso Fitness antes da ativação.
 

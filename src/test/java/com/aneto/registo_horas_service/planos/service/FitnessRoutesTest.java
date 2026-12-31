@@ -34,7 +34,7 @@ class FitnessRoutesTest {
             when(result.sessionSeconds()).thenReturn(a.seconds());
             when(review.weeks()).thenReturn(a.weeks());
             a.verify(result,review);
-            assertEquals(level==Level.MODERATE ? List.of(510,456,510,456):List.of(536,480,536,480),
+            assertEquals(level==Level.MODERATE ? List.of(480,429,480,429):List.of(506,453,506,453),
                 a.weeks().stream().map(w->w.dynamicReps()).toList());
             when(review.weeks()).thenReturn(Collections.nCopies(4,a.weeks().getFirst()));
             assertThrows(ResponseStatusException.class,()->a.verify(result,review));
