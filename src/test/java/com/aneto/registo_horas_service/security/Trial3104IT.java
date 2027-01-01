@@ -37,7 +37,7 @@ class Trial3104IT {
             assertEquals("local",result.visible());
         }
         for(int id=1;id<=100;id++)trial.simulate(id,"local",mock);
-        assertEquals(17,calls.get());
-        assertEquals(17,new org.springframework.jdbc.core.JdbcTemplate(db).queryForObject("SELECT count(*) FROM coach_trial3104.attempt",Integer.class));
+        assertEquals(16,calls.get());
+        assertEquals(16,new org.springframework.jdbc.core.JdbcTemplate(db).queryForObject("SELECT count(*) FROM coach_trial3104.attempt",Integer.class));
     }
 }

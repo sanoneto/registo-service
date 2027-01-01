@@ -38,7 +38,7 @@ class Diagnostics31051IT {
         check(BODY.replace(OK,"Olá"),LENGTH_CHARS);
         check(BODY.replace(OK,"a".repeat(701)),LENGTH_CHARS);
         check(BODY.replace(OK,"olá ".repeat(81)),LENGTH_WORDS);
-        check(BODY.replace(OK,"Agenda: tens tempo amanhã?"),CONTENT_CHARACTERS);
+        check(BODY.replace(OK,"Agenda: tens tempo amanhã?"),QUARANTINE);
         check(BODY.replace(OK,"Visita https://example.invalid"),CONTENT_LINK);
     }
     @Test void safety(){
@@ -101,11 +101,16 @@ class Diagnostics31051IT {
         restarted.resume(ids,b->{calls.incrementAndGet();return BODY.replace("STOP","SAFETY").getBytes(UTF_8);},
             (i,r)->{assertEquals(PROVIDER_BLOCK,r.code());ids.add(i);});
         assertEquals(2,calls.get());
-        restarted.resume(ids,b->{calls.incrementAndGet();return BODY.getBytes(UTF_8);},
-            (i,r)->{assertEquals(QUARANTINE,r.code());ids.add(i);});
-        assertEquals(16,calls.get());
-        assertEquals(17,new HashSet<>(ids).size());
-        assertTrue(restarted.remaining(ids).isEmpty());
-        assertEquals(17,new org.springframework.jdbc.core.JdbcTemplate(db).queryForObject("SELECT count(*) FROM coach_trial3104.attempt",Integer.class));
+        restarted.resume(ids,b->{
+            calls.incrementAndGet();
+            int next=trial.remaining(ids).get(0);
+            String answer=Grounded3109.PENDING.contains(next)?Grounded3109.route(next).options().get(0):OK;
+            return BODY.replace(OK,answer).getBytes(UTF_8);
+        },
+            (i,r)->{if(i==60){assertEquals(DISABLED,r.code());return;}assertEquals(QUARANTINE,r.code());ids.add(i);});
+        assertEquals(15,calls.get());
+        assertEquals(16,new HashSet<>(ids).size());
+        assertEquals(List.of(60),restarted.remaining(ids));
+        assertEquals(16,new org.springframework.jdbc.core.JdbcTemplate(db).queryForObject("SELECT count(*) FROM coach_trial3104.attempt",Integer.class));
     }
 }

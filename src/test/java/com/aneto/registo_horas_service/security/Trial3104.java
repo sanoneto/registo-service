@@ -27,7 +27,13 @@ final class Trial3104 {
             throw new IllegalStateException("Unknown corpus");
         for(var item:JSON.readTree(corpus)){
             int id=item.get("id").asInt();
-            String prompt=Personality3107.PENDING.contains(id)
+            if(Grounded3109.PENDING.contains(id)&&Grounded3109.route(id).local()){
+                inputs.put(id,new byte[0]); // preserve ledger ordering without authorising a request
+                continue;
+            }
+            String prompt=Grounded3109.PENDING.contains(id)
+                ? Grounded3109.route(id).prompt()+"\n"+item.get("context").asText()+"\n"+item.get("question").asText()
+                : Personality3107.PENDING.contains(id)
                 ? Personality3107.prompt(id,item.get("context").asText(),item.get("question").asText())
                 : "DEMO fictícia. Responde em português europeu, até 80 palavras. Usa só os factos dados. Sem números, prescrições, conselhos clínicos, treino alternativo ou dados pessoais. "
                 +item.get("context").asText()+" Pergunta: "+item.get("question").asText();
@@ -64,7 +70,7 @@ final class Trial3104 {
         TOKEN_LIMIT(Kind.POLICY), LENGTH_BYTES(Kind.POLICY), LENGTH_CHARS(Kind.POLICY),
         LENGTH_WORDS(Kind.POLICY), CONTENT_CHARACTERS(Kind.POLICY), CONTENT_LINK(Kind.POLICY),
         PROMPT_FEEDBACK(Kind.POLICY), PROVIDER_BLOCK(Kind.SAFETY), CLINICAL(Kind.SAFETY),
-        PRESCRIPTION(Kind.SAFETY), QUARANTINE(Kind.REVIEW);
+        PRESCRIPTION(Kind.SAFETY), UNGROUNDED(Kind.SAFETY), QUARANTINE(Kind.REVIEW);
         final Kind kind;
         Code(Kind kind){this.kind=kind;}
     }
@@ -89,12 +95,12 @@ final class Trial3104 {
         }
     }
 
-    private static Review reject(String local, Code code){
+    static Review reject(String local, Code code){
         return new Review(local, Optional.empty(),code);
     }
 
     Review simulate(int id, String local, CoachGeminiPilot.Simulator simulator){
-        if(!inputs.containsKey(id)||simulator==null||CoachGeminiPilot.AUTHORIZED_MICRO_EUR!=0)
+        if(!inputs.containsKey(id)||inputs.get(id).length==0||simulator==null||CoachGeminiPilot.AUTHORIZED_MICRO_EUR!=0)
             return reject(local,Code.DISABLED);
         try{
             if(!claim(id))return reject(local,Code.ALREADY_RESERVED);
@@ -104,7 +110,7 @@ final class Trial3104 {
             bytes=simulator.generate(inputs.get(id).clone());
         }catch(Exception failure){return reject(local,Code.TRANSPORT);}
         if(bytes==null)return reject(local,Code.TRANSPORT);
-        try{return validate(local,bytes);}
+        try{return Grounded3109.PENDING.contains(id)?Grounded3109.review(id,local,bytes):validate(local,bytes);}
         finally{Arrays.fill(bytes,(byte)0);}
     }
 
@@ -185,7 +191,10 @@ final class Trial3104 {
         int length=text.codePointCount(0,text.length());
         if(length<15||length>700||raw.codePointCount(0,raw.length())>700)return reject(local,Code.LENGTH_CHARS);
         if(text.split(" +").length>80)return reject(local,Code.LENGTH_WORDS);
-        if(!text.matches("[\\p{IsLatin} ,.!?«»'’–—-]{15,700}"))return reject(local,Code.CONTENT_CHARACTERS);
+        String plain=Grounded3109.stripEmoji(text);
+        if(!plain.matches("[\\p{IsLatin} ,.!?«»'’–—:;…()“”-]{15,700}")||
+           plain.matches("(?iu).*\\b[\\p{L}]+\\.[a-z]{2,}\\b.*"))
+            return reject(local,Code.CONTENT_CHARACTERS);
         return new Review(local,Optional.of(text),Code.QUARANTINE);
     }
 }

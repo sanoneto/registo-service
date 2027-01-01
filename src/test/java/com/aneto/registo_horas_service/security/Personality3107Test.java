@@ -10,7 +10,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.*;
 
 class Personality3107Test {
-    @ParameterizedTest @ValueSource(ints={41,42,43,44,45,56,57,59,60})
+    @ParameterizedTest @ValueSource(ints={41,42,43,44,45,56})
     void sealedPrompt(int id)throws Exception{
         var trial=new Trial3104(null);
         var mapper=new ObjectMapper();
