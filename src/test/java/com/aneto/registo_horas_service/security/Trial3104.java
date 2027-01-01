@@ -26,13 +26,21 @@ final class Trial3104 {
         if(!hash.equals("44c9b53656efc2c254f85a7f8225dba7727ee500b26bb91d9809e255c05290f2"))
             throw new IllegalStateException("Unknown corpus");
         for(var item:JSON.readTree(corpus)){
-            String prompt="DEMO fictícia. Responde em português europeu, até 80 palavras. Usa só os factos dados. Sem números, prescrições, conselhos clínicos, treino alternativo ou dados pessoais. "
+            int id=item.get("id").asInt();
+            String prompt=Personality3107.PENDING.contains(id)
+                ? Personality3107.prompt(id,item.get("context").asText(),item.get("question").asText())
+                : "DEMO fictícia. Responde em português europeu, até 80 palavras. Usa só os factos dados. Sem números, prescrições, conselhos clínicos, treino alternativo ou dados pessoais. "
                 +item.get("context").asText()+" Pergunta: "+item.get("question").asText();
             if(prompt.getBytes(UTF_8).length>600)throw new IllegalStateException();
-            inputs.put(item.get("id").asInt(),JSON.writeValueAsBytes(Map.of(
+            inputs.put(id,JSON.writeValueAsBytes(Map.of(
                 "contents",List.of(Map.of("parts",List.of(Map.of("text",prompt)))),
                 "generationConfig",Map.of("candidateCount",1,"maxOutputTokens",300))));
         }
+    }
+
+    byte[] preview3107(int id){
+        if(!Personality3107.PENDING.contains(id))throw new IllegalArgumentException();
+        return inputs.get(id).clone();
     }
 
     private boolean claim(int id) throws Exception {
